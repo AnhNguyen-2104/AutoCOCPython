@@ -560,6 +560,7 @@ def test_app_applies_scan_result_and_preserves_selected_endpoint(tmp_path: Path)
         SimpleNamespace(
             _closed=False,
             _device_endpoints=(),
+            _device_scan=SimpleNamespace(active=False),
             view_model=view_model,
             device_menu=menu,
             connect_button=connect_button,
@@ -567,6 +568,9 @@ def test_app_applies_scan_result_and_preserves_selected_endpoint(tmp_path: Path)
             device_endpoint=SimpleNamespace(
                 get=lambda: "127.0.0.1:16384",
                 set=lambda value: selected_values.append(value),
+            ),
+            _render_device_controls=lambda selected=None: (
+                AutoCOCApp._render_device_controls(app, selected)
             ),
         ),
     )
@@ -604,6 +608,7 @@ def test_app_empty_scan_disables_dropdown_and_connect(tmp_path: Path) -> None:
         SimpleNamespace(
             _closed=False,
             _device_endpoints=(),
+            _device_scan=SimpleNamespace(active=False),
             view_model=view_model,
             device_menu=menu,
             connect_button=connect_button,
@@ -611,6 +616,9 @@ def test_app_empty_scan_disables_dropdown_and_connect(tmp_path: Path) -> None:
             device_endpoint=SimpleNamespace(
                 get=lambda: "",
                 set=lambda value: selected_values.append(value),
+            ),
+            _render_device_controls=lambda selected=None: (
+                AutoCOCApp._render_device_controls(app, selected)
             ),
         ),
     )
@@ -648,6 +656,7 @@ def test_app_scan_error_clears_stale_devices_and_reports_error(
         SimpleNamespace(
             _closed=False,
             _device_endpoints=("127.0.0.1:7555",),
+            _device_scan=SimpleNamespace(active=False),
             view_model=view_model,
             device_menu=menu,
             connect_button=connect_button,
@@ -655,6 +664,9 @@ def test_app_scan_error_clears_stale_devices_and_reports_error(
             device_endpoint=SimpleNamespace(
                 get=lambda: "127.0.0.1:7555",
                 set=lambda value: selected_values.append(value),
+            ),
+            _render_device_controls=lambda selected=None: (
+                AutoCOCApp._render_device_controls(app, selected)
             ),
         ),
     )
