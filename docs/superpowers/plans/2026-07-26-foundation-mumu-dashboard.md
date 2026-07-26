@@ -206,8 +206,8 @@ def test_invalid_config_is_backed_up_and_replaced(tmp_path: Path) -> None:
 Run:
 
 ```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+uv venv --python 3.12 .venv
+uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
 .\.venv\Scripts\python.exe -m pytest tests/config/test_store.py -v
 ```
 
@@ -2012,8 +2012,8 @@ Append to `README.md`:
 ## Development
 
 ```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+uv venv --python 3.12 .venv
+uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
 .\.venv\Scripts\python.exe scripts/import_reference_assets.py `
   --source D:\COC\AutoCOCVN `
   --destination assets
