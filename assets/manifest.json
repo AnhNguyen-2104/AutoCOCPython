@@ -1,0 +1,4775 @@
+{
+  "source": "D:\\COC\\AutoCOCVN",
+  "files": [
+    {
+      "relative_path": "defaults/clan_games.json",
+      "sha256": "ed49bdde69255951ce4a2e4719b377f4c3b6adb37a03a3f775b1b1f8d51057da",
+      "size": 5230
+    },
+    {
+      "relative_path": "defaults/config.json",
+      "sha256": "adf3b006066ae4bb4183ff3b36f0c2bd11cc7894a521535ffaf226cb5723e047",
+      "size": 2410
+    },
+    {
+      "relative_path": "defaults/coords.json",
+      "sha256": "ffe190d95d8409e9bcec24e27859b9d35e1723781554385ce81302de9e13d535",
+      "size": 40319
+    },
+    {
+      "relative_path": "defaults/custom_combos.json",
+      "sha256": "fda7b30cf8ee507273ff32da8eaee5437552fbb5dc4bcc313922d58d25cd85f5",
+      "size": 2126
+    },
+    {
+      "relative_path": "models/deploy_zone.onnx",
+      "sha256": "8bb9fdeb55f4188c7ac35fff3adbb207b7b542a287ca824e47bff8ca43fa6105",
+      "size": 47879062
+    },
+    {
+      "relative_path": "models/smart_farm.onnx",
+      "sha256": "06b067110fee3afc6fde890280ee87f8789c29f9bbf06ee40ffc5a93c84e810f",
+      "size": 12172121
+    },
+    {
+      "relative_path": "models/spell_target.onnx",
+      "sha256": "4e4ced8baa68030d5c88c2d59ef90862e5486f6822c213c9f5694862c3edef92",
+      "size": 6106640
+    },
+    {
+      "relative_path": "templates/0s_1.png",
+      "sha256": "3a38772a129cb1b94c4cbc5369d31b51a19d7d2b39d5627e7a6dac2b4993e645",
+      "size": 7877
+    },
+    {
+      "relative_path": "templates/0s_2.png",
+      "sha256": "1ff7554abcd041ea209e2472f180f93681f10485e20766f184e125cd4f745220",
+      "size": 8759
+    },
+    {
+      "relative_path": "templates/0s_3.png",
+      "sha256": "50cc48cbae956b8359848bf1b743423d1f11773b1a6aabf0686bc083c50233a4",
+      "size": 7320
+    },
+    {
+      "relative_path": "templates/0s_4.png",
+      "sha256": "23bde5c77e1c0ccd89c79d9665dfa80f5e264bc102b8ded57ce5f6e5ec658b28",
+      "size": 7398
+    },
+    {
+      "relative_path": "templates/0s_5.png",
+      "sha256": "8ef4461fe1c79018414a88e01641c671828817cd97ef1786ab9db7429d3f22b7",
+      "size": 9053
+    },
+    {
+      "relative_path": "templates/0star.png",
+      "sha256": "d9fef42585857ae5ed15ca64e97bcb004446ca16aad6b367ebffab0d3fa1ef04",
+      "size": 210766
+    },
+    {
+      "relative_path": "templates/1s.png",
+      "sha256": "ac3af0f8bed068a9df7381cf7d50b9d765442ac9dab37ed3dddf2b2d44b745e6",
+      "size": 8711
+    },
+    {
+      "relative_path": "templates/1star.png",
+      "sha256": "94810bf9198c1f10d94799ad0793ae190ccc415b3261bad85f292b1138f143c1",
+      "size": 224755
+    },
+    {
+      "relative_path": "templates/2s.png",
+      "sha256": "6de779eaaafbb79ba7de9704ec301c9a1f91801787d81587be66dea12d4e1a4c",
+      "size": 9586
+    },
+    {
+      "relative_path": "templates/2star.png",
+      "sha256": "dfe440d426cbc0b773fde0f1a8d9e890dd01ad78b31125b5771504225b40f8be",
+      "size": 222271
+    },
+    {
+      "relative_path": "templates/3s_done.png",
+      "sha256": "c4d17d0544df18fd60a15c6c5952e2f166bc7bd7b53df4f7855336a3e41b86c7",
+      "size": 8546
+    },
+    {
+      "relative_path": "templates/3star.png",
+      "sha256": "1a2558332de7e99fa577614b2ae6b315fc7ea9c49014bcba8818a79ccb64e60b",
+      "size": 230783
+    },
+    {
+      "relative_path": "templates/55s.png",
+      "sha256": "17b52f1825616dbab9a38c8f80c7ddc6c7da0ccc8b0478c6eb05ad05d013225b",
+      "size": 4798
+    },
+    {
+      "relative_path": "templates/archer.png",
+      "sha256": "721e2b898c67e5b5c79c80851c1e7b2accd6a502d1f014cf1f7efaff90bb032f",
+      "size": 13573
+    },
+    {
+      "relative_path": "templates/archer_click.png",
+      "sha256": "0097e48f0fbc983a6ddd88023c77888f4b8441b7cda336ec7d6fed55645d12b1",
+      "size": 10811
+    },
+    {
+      "relative_path": "templates/assign.png",
+      "sha256": "e61fe983fdad9ff0c319e6619b239257f34a6a5f870def889b45effc53c04636",
+      "size": 6086
+    },
+    {
+      "relative_path": "templates/attack_button.png",
+      "sha256": "29b4fd210de45607f0d7990b6d08649660f9a174a4fdb0e3221292528addd2ee",
+      "size": 5695
+    },
+    {
+      "relative_path": "templates/attack_raid0.png",
+      "sha256": "2851f0fccedab46702a3a1ef82b1bf558b46fae842263b4f4906dc95852ac947",
+      "size": 4188
+    },
+    {
+      "relative_path": "templates/attack_raid1.png",
+      "sha256": "6b05dac8f6d6582abbf9bb1c687095473e7451395890531f8ab70411ddba49a9",
+      "size": 4532
+    },
+    {
+      "relative_path": "templates/attacks_completed.png",
+      "sha256": "260f24fe74c44ce085e4735ab13815d34ecd8bdcb2c6192bc2cdecbffb3eac6e",
+      "size": 22193
+    },
+    {
+      "relative_path": "templates/axe.png",
+      "sha256": "0db48d64f318deab4524e4888a5265592f96c3cfb36b37efe75ea0fce2b2f4e5",
+      "size": 6280
+    },
+    {
+      "relative_path": "templates/axe_1.png",
+      "sha256": "b21e42fb3f1f74ad5b4a1b2f054917929512496a86ce051999b8a2d9d256206c",
+      "size": 3162
+    },
+    {
+      "relative_path": "templates/axe_2.png",
+      "sha256": "3b6f9f56e5b3507fed8f4744b5813cae1d0dac3a01dba89f7e3103ce2d764dce",
+      "size": 2834
+    },
+    {
+      "relative_path": "templates/baby_dragon.png",
+      "sha256": "79d68905b013ad06c619a8bef295e933217a297cded9c96c222986047cee0544",
+      "size": 14698
+    },
+    {
+      "relative_path": "templates/baby_dragon_builder.png",
+      "sha256": "43307ea2383480ba2240560371f816a8ca11c6c9d5a954ebc7452c9843f2d675",
+      "size": 7490
+    },
+    {
+      "relative_path": "templates/baby_dragon_builder_click.png",
+      "sha256": "87bd7b7cbec5137c06858b8f3379a3d74810944589a25d3d17c6fd3d915df7e8",
+      "size": 8131
+    },
+    {
+      "relative_path": "templates/baby_dragon_click.png",
+      "sha256": "5390351ee1ee7b2b9e33413304cfa856d11661a0a4abb7b78bb89ed6d86aacc6",
+      "size": 11021
+    },
+    {
+      "relative_path": "templates/ballon.png",
+      "sha256": "bdd4b2ab426c32ea17f24d6ad5575a20a86410f5f49b7f9376d6452c169c4f36",
+      "size": 17485
+    },
+    {
+      "relative_path": "templates/ballon_click.png",
+      "sha256": "c01cac3606a9fc6cc11f632fa9cd40643cce8cac4ae0696b75095e287c9e582c",
+      "size": 12513
+    },
+    {
+      "relative_path": "templates/bang.png",
+      "sha256": "0573ec9a98244d1eca8dc13e6a70723adc3b118dc492d2d62e9a98833a13742a",
+      "size": 13901
+    },
+    {
+      "relative_path": "templates/bang_click.png",
+      "sha256": "25d3d356c65b89bc03b0fde889871caf340cb2ea971873b8bee641623c196a91",
+      "size": 11491
+    },
+    {
+      "relative_path": "templates/banh_kem.png",
+      "sha256": "3e101010118b5142e9cddd534113a00a4d440694625a324302b2e121cb26dcce",
+      "size": 4511
+    },
+    {
+      "relative_path": "templates/bantumlumrong.png",
+      "sha256": "fb288be83043588b2d41a5a2591dbfa38f4bd50a16f4cf8630c923ac7858cf1b",
+      "size": 6432
+    },
+    {
+      "relative_path": "templates/barbarian.png",
+      "sha256": "4b8071e394b9f876eaf8feb902565b7e0aadeb48fa4fa0fd7a72a249ee7981de",
+      "size": 12922
+    },
+    {
+      "relative_path": "templates/barbarian_camp.png",
+      "sha256": "c612e35f0adffd6cdc0ff85820e08b93387f092bd895a128ea4974a8ab2927b3",
+      "size": 12083
+    },
+    {
+      "relative_path": "templates/barbarian_click.png",
+      "sha256": "15ae5df9c6a377c89e3f1d3446b3b5d310a74964e892d15ca25c49c3bd389660",
+      "size": 9348
+    },
+    {
+      "relative_path": "templates/bat_spell.png",
+      "sha256": "68eafff4b67f1222d6d3c95ba7d42171fb70a9b77eabc9ee4d3ae9b0ed79b377",
+      "size": 13895
+    },
+    {
+      "relative_path": "templates/bat_spell_click.png",
+      "sha256": "6e8098a07dd239b826cf4419837982c602ba712399d42b144cde848a2807709b",
+      "size": 10367
+    },
+    {
+      "relative_path": "templates/battle_bimp.png",
+      "sha256": "5bbd2a2a96ba82f66acedb14b474d89733625b3f2870057c39fa7a4d8fa7baba",
+      "size": 8056
+    },
+    {
+      "relative_path": "templates/battle_bimp_click.png",
+      "sha256": "b79fc3a1e12341663a4410ede377163c96dd3b3b475c58e000620038f71d18a8",
+      "size": 63237
+    },
+    {
+      "relative_path": "templates/battle_copter.png",
+      "sha256": "a52639864cedb496fab5e476e068e62f69d21fd290c41327c5f4f2b74b242af0",
+      "size": 17486
+    },
+    {
+      "relative_path": "templates/battle_copter_a.png",
+      "sha256": "a77549c12ed3a92b7be3191db5fd39162c3474ae469e126f93c11877bf155d38",
+      "size": 28365
+    },
+    {
+      "relative_path": "templates/battle_drill.png",
+      "sha256": "3d7c0fe761f282017383ec92cc61be75e1d610a9d6ab728e3eb3ffe269b40f22",
+      "size": 7515
+    },
+    {
+      "relative_path": "templates/battle_drill_click.png",
+      "sha256": "a5c0dca020b8546b7a337a8ca2930c0b6027b47d2791e32e486085844365f37f",
+      "size": 60856
+    },
+    {
+      "relative_path": "templates/battle_machine.png",
+      "sha256": "94f5b84e46fe89c8ad2942b760945e1029e5c2665a6b0f5cd157439d97c01b6c",
+      "size": 16919
+    },
+    {
+      "relative_path": "templates/battle_machine2.png",
+      "sha256": "f7527b5814b3be2cc224481badd34f9f73a2d42ca380bff441efaec20573b1b2",
+      "size": 22961
+    },
+    {
+      "relative_path": "templates/battle_machine_a.png",
+      "sha256": "f38ad8fe214e64b5cf7ec33146e521dfa6b8670d0abd75d4e70d5f005bfd1cf1",
+      "size": 28012
+    },
+    {
+      "relative_path": "templates/beta_minion.png",
+      "sha256": "c8b19d7efdb82a1179cc1528143fb18bb61847d6b36c87d7d8554fc73b30e5c2",
+      "size": 9455
+    },
+    {
+      "relative_path": "templates/beta_minion_click.png",
+      "sha256": "0da026d8a06077dd120762b7414770572ef780560db27751761b2f0263169add",
+      "size": 9724
+    },
+    {
+      "relative_path": "templates/bomber.png",
+      "sha256": "e66ac5326708a4dce683747801f15e72f0ec335a7f0aba6d85073865c41bd31f",
+      "size": 6930
+    },
+    {
+      "relative_path": "templates/bomber_click.png",
+      "sha256": "55cee8f5a7c9b824cadbfbe48418ec810ea40f76039ccbb8a70b8f9b81eb344c",
+      "size": 9155
+    },
+    {
+      "relative_path": "templates/bonus.png",
+      "sha256": "7e7d4b6c24a8f22a805789c4abf675b0e6cb460e7b7048c0362280aadfb2498a",
+      "size": 5499
+    },
+    {
+      "relative_path": "templates/boost.png",
+      "sha256": "54c5c5192f6e294b2e0e205c74725c12cde083dabdb6cf3bcaa1c258f1cc28e1",
+      "size": 10087
+    },
+    {
+      "relative_path": "templates/botIcon.ico",
+      "sha256": "7c2b508f9cb58e550860c73e189f4342223d86f8c7f3fdf632a77696dd6d4b48",
+      "size": 134934
+    },
+    {
+      "relative_path": "templates/bottom.png",
+      "sha256": "8f4f3516ee27f7e119f3b29d6b324d547e5f55b383fd19c3d0c03d4b265f6783",
+      "size": 6902784
+    },
+    {
+      "relative_path": "templates/bowler.png",
+      "sha256": "eb61c6d5d2c60210d91c874313a3613b328af0fc75c9ded1c07fed0926eb2c7b",
+      "size": 12269
+    },
+    {
+      "relative_path": "templates/bowler_click.png",
+      "sha256": "d5b5c09a4368665e1df62d228722983bfb1a83b160be080a28f6a5496e852c81",
+      "size": 10764
+    },
+    {
+      "relative_path": "templates/boxer_giant.png",
+      "sha256": "2cc8f92f417f5e9f8b21e16059209704baeed20e981e58d76ee58b96993b4b78",
+      "size": 8864
+    },
+    {
+      "relative_path": "templates/boxer_giant_click.png",
+      "sha256": "2fc1e6131ba06444cc1f1093e8bd49f2342c6a8cdffd7e93e95d4d89d240a901",
+      "size": 9680
+    },
+    {
+      "relative_path": "templates/builder_available.png",
+      "sha256": "6a04ff3238376090ec1c970a1122d728f7e605740eb43bd52377918bc09d21aa",
+      "size": 5331
+    },
+    {
+      "relative_path": "templates/camp_fire.png",
+      "sha256": "b82fcab4db1f9356148734f1d55d05fbde17a5ca3fecb7a59047c035f4ed4f7b",
+      "size": 3018
+    },
+    {
+      "relative_path": "templates/camp_fire_2.png",
+      "sha256": "da995fb8a2436a127c0a9a8503c5b0c4ce88e60902890282481bb337beb53e88",
+      "size": 6147
+    },
+    {
+      "relative_path": "templates/camp_fire_3.png",
+      "sha256": "860ea1bcb6c1d7d865e27eaeaf40a982685111b03b31deb3a53e67db209199ea",
+      "size": 4028
+    },
+    {
+      "relative_path": "templates/camp_fire_4.png",
+      "sha256": "b26cd5384962098d6b581da2d6f552c0219e1e497a75b4953fa19358f81c474d",
+      "size": 5790
+    },
+    {
+      "relative_path": "templates/cancel.png",
+      "sha256": "2d8ba8cc856a2b11bcf69751838f56660375d7abf33011e8ac5fede384107268",
+      "size": 7445
+    },
+    {
+      "relative_path": "templates/cannon_cart.png",
+      "sha256": "490d84146e7f7777fdafc1f44f48c79394690258992fbc8d793126dec7bd5cb6",
+      "size": 8373
+    },
+    {
+      "relative_path": "templates/cannon_cart_click.png",
+      "sha256": "58626a1117034a03b2fcc93bcba29319881bd4889fa75798b3a28b9f37406bf3",
+      "size": 9105
+    },
+    {
+      "relative_path": "templates/capital_full.png",
+      "sha256": "82a0cb7682fab1ea5a2e6dc3eaa9ebfc3b2357258be9996298a44ea0f06daea9",
+      "size": 10369
+    },
+    {
+      "relative_path": "templates/capital_map.png",
+      "sha256": "a97761632920bb53166e7614230e6c951c63d9313f4a696f8cbc5e1798263b26",
+      "size": 5383
+    },
+    {
+      "relative_path": "templates/capital_map1.png",
+      "sha256": "1d89f5a2abcf77621fc71f9cae722c66547e28fbb47afbb46937b9c98e3b94d9",
+      "size": 15360
+    },
+    {
+      "relative_path": "templates/capital_resources.png",
+      "sha256": "3d0b2e01cc31afdbfc978bc013d790a174e573c693d5c3043b5f60f7ef9e96bc",
+      "size": 1641
+    },
+    {
+      "relative_path": "templates/capital_upgrade.png",
+      "sha256": "c238be8fcfb80641dda8a8b1a64cdfc9644e5fdcd43d71b3eb385962bdd0c0b5",
+      "size": 5747
+    },
+    {
+      "relative_path": "templates/capital_upgrade_click.png",
+      "sha256": "8a1a8fa0b7a7a90b2b98db47145756b5a5adcfe0295336c9791d7628f3b8224e",
+      "size": 9044
+    },
+    {
+      "relative_path": "templates/capital_upgrade_confirm.png",
+      "sha256": "c6022a1a953c06274e44a6401cf5f823f4745085e27ac8c23b3cf9dbed359e46",
+      "size": 5417
+    },
+    {
+      "relative_path": "templates/challenge_process.png",
+      "sha256": "bf00f9e0428f9f0c02041c90e76e6586950fdf3707627244f9fdc5771d283513",
+      "size": 16027
+    },
+    {
+      "relative_path": "templates/check_task.png",
+      "sha256": "0c3b44d9836289f4d59bfec34d15fc931fffdf3c3a1ea8727fc5b921980e5880",
+      "size": 2194
+    },
+    {
+      "relative_path": "templates/chon_combo.png",
+      "sha256": "2c07d2e8e1e4c5ad51ddc57361cb3eda6d7830415890924be8849144769d2b59",
+      "size": 9306
+    },
+    {
+      "relative_path": "templates/claim.png",
+      "sha256": "59880bdc5de5470c8fba83c69c03385548695f11537a5205bc0b9b7ff87ea486",
+      "size": 10914
+    },
+    {
+      "relative_path": "templates/claim_elixir_n1.png",
+      "sha256": "2dbb2599df10cb37042dc24a01dee3426968b42eb137d66025698d41453ec6ba",
+      "size": 11663
+    },
+    {
+      "relative_path": "templates/claim_elixir_n2.png",
+      "sha256": "bd9c8b017f280fb8c056070b353efda9d29ff44da3ca2fb3dc0347f806bd64d0",
+      "size": 12454
+    },
+    {
+      "relative_path": "templates/claim_elixir_n3.png",
+      "sha256": "680c8229b3575f7bdb470a820768a1cbe3f8feb3e4cad8aa848339f694704f9d",
+      "size": 14314
+    },
+    {
+      "relative_path": "templates/claim_elixir_n4.png",
+      "sha256": "e8ea7f67ec72ab8f06edd42136cef53075a5a559e97dbc63baf673c1a3201d44",
+      "size": 14138
+    },
+    {
+      "relative_path": "templates/claim_elixir_n5.png",
+      "sha256": "82a6a6964717012bc23a7cb9ab8caa7e42ce69651b3b996d5799fec09f2b4c23",
+      "size": 6189
+    },
+    {
+      "relative_path": "templates/claim_elixir_n6.png",
+      "sha256": "1b25673e568a2607bf41248cae4229ee62c475066728ea66ca2906fb1228ebec",
+      "size": 6777
+    },
+    {
+      "relative_path": "templates/claim_elixir_n7.png",
+      "sha256": "982250f53fc027b3afa390c431caeff54702e7458218a81d4c3250cb27390814",
+      "size": 4640
+    },
+    {
+      "relative_path": "templates/claim_elixir_n8.png",
+      "sha256": "a9ad9f5cecc33135c93de225b1e5bb1ea196eedcad70f38e69b228c416af9288",
+      "size": 4629
+    },
+    {
+      "relative_path": "templates/claim_gold.png",
+      "sha256": "3bef7aa7821585b7e8324576a9293d587a58f005e65a99fa601580022f1f2880",
+      "size": 1894
+    },
+    {
+      "relative_path": "templates/claim_reward.png",
+      "sha256": "16e442d63f68d2208ed77348fd4dbb4df220021d1bfcb11c360edc7630412a2a",
+      "size": 6645
+    },
+    {
+      "relative_path": "templates/clan_capital/battle_ram.png",
+      "sha256": "e58d58699412e28e56dff3bb5f4795b368c3fa4d6e28df519c96998b55b255e2",
+      "size": 13538
+    },
+    {
+      "relative_path": "templates/clan_capital/flying_fortress.png",
+      "sha256": "034c31e04d96ada5683e57505b2f6bcca164d296b2d42cbbbf8063e59aa0ebfd",
+      "size": 12103
+    },
+    {
+      "relative_path": "templates/clan_capital/frost_spell.png",
+      "sha256": "c440468962008eebf79566832948711c1c0ac12b54550efd2d3741e48e4548c7",
+      "size": 13170
+    },
+    {
+      "relative_path": "templates/clan_capital/graveyard_spell.png",
+      "sha256": "92e065e09939eaac8dc20f4e7a19ed7b4fe0049994b35939c5f7310197af91df",
+      "size": 12200
+    },
+    {
+      "relative_path": "templates/clan_capital/haste_spell.png",
+      "sha256": "b240a248775f8a6a8e0a2aed11a620908569640ef1d29cf306004455ff194570",
+      "size": 12755
+    },
+    {
+      "relative_path": "templates/clan_capital/healing_spell.png",
+      "sha256": "034a457c04ea93fb6238b94f111c58d59bbc8c02a53daa451809ffed177a442a",
+      "size": 12911
+    },
+    {
+      "relative_path": "templates/clan_capital/hog_raiders.png",
+      "sha256": "ef629e61317f9a51c9c3297245f4027ea9cfa6fb36c9f76df8fab61523bc723e",
+      "size": 15453
+    },
+    {
+      "relative_path": "templates/clan_capital/inferno_dragon.png",
+      "sha256": "7234552bc66c6238f5348c1dc50e0c0111d2e6b346016359ea2aaabebf8e3400",
+      "size": 14476
+    },
+    {
+      "relative_path": "templates/clan_capital/jump_spell.png",
+      "sha256": "a5a0551fe1581bc2f530405685246e4176b3cee61dd6f7e529ccf757a06cbe5f",
+      "size": 11661
+    },
+    {
+      "relative_path": "templates/clan_capital/lightning_spell.png",
+      "sha256": "6056297242cb341005a7de88b038231e1a534766214ec57dd61d306201be04f1",
+      "size": 14339
+    },
+    {
+      "relative_path": "templates/clan_capital/mega_sparky.png",
+      "sha256": "45c9d2742fff803abd3a2ec8a660502aac07714b387782f4f1c36dcab6e9ff1e",
+      "size": 13008
+    },
+    {
+      "relative_path": "templates/clan_capital/minion_horde.png",
+      "sha256": "8e188d5fd18635c5c6ed703e1a5cf2d7ff868d0e4e68a77a0cb425e7ef85540a",
+      "size": 14860
+    },
+    {
+      "relative_path": "templates/clan_capital/mountain_golem.png",
+      "sha256": "313dad28ccf084db1d396664cea87f07f578c7a20bf98d63075471d0e75686dd",
+      "size": 16130
+    },
+    {
+      "relative_path": "templates/clan_capital/power_pekka.png",
+      "sha256": "51cb069adc1afaa4cf0ef4762dccb2698deddbc95fa2af9e3993cd45e07a1654",
+      "size": 12883
+    },
+    {
+      "relative_path": "templates/clan_capital/rage_spell.png",
+      "sha256": "ab49511baa570f3e0a4c5e702103b0b63b302f6b439f3ff7857e56b8b66e4d37",
+      "size": 13288
+    },
+    {
+      "relative_path": "templates/clan_capital/raid_cart.png",
+      "sha256": "da3ba910df804c7a681b40349381e9890835e24e159190f43ef93ffa27e4be86",
+      "size": 15039
+    },
+    {
+      "relative_path": "templates/clan_capital/rocket_ballons.png",
+      "sha256": "c5346bcda3499fe1aa231d366b18fba018634c5a53a3192e882e0924df240ff9",
+      "size": 15091
+    },
+    {
+      "relative_path": "templates/clan_capital/skeleton_barrels.png",
+      "sha256": "48095e6acf41a3fadb7ab2edec4188fbeb032bb0d64df0c6864150706907b6ef",
+      "size": 12869
+    },
+    {
+      "relative_path": "templates/clan_capital/sneaky_archers.png",
+      "sha256": "50886c5309ac01e30a521da626c2733bce0171a7e47bf81ae9721682f56e2943",
+      "size": 14486
+    },
+    {
+      "relative_path": "templates/clan_capital/super_barbarian.png",
+      "sha256": "b1d5136519eaaa4d2e11611cb5d36d4f8e3226e57f3340882ef3d0b89672f0b2",
+      "size": 14064
+    },
+    {
+      "relative_path": "templates/clan_capital/super_dragon.png",
+      "sha256": "03c6779e9972241444856d2aa212bcf7ca51c4608a545b90e13f909ef948471c",
+      "size": 16508
+    },
+    {
+      "relative_path": "templates/clan_capital/super_giant.png",
+      "sha256": "b7fa4ee72bd825965b27f47ad0052783764964c4a414c6aac67a37a0ba5076d7",
+      "size": 14298
+    },
+    {
+      "relative_path": "templates/clan_capital/super_miner_raid.png",
+      "sha256": "5ac40d03e2778acb28438684544ce27be07630f8885e7dfb4216441e9b2be5df",
+      "size": 13476
+    },
+    {
+      "relative_path": "templates/clan_capital/super_wizard.png",
+      "sha256": "d68e42b8942cfbe787008fe46e9c0a2d72129a945f4f7f6dd21476a724d3e840",
+      "size": 12820
+    },
+    {
+      "relative_path": "templates/clan_full.png",
+      "sha256": "cdb79a256011abb3b90c99731d3647893453607a247305000878a715e8837e75",
+      "size": 6308
+    },
+    {
+      "relative_path": "templates/clan_game.png",
+      "sha256": "3b473537da39fa7ef806fd2c66a4a959395cd2a29ec9fb4c942fefe011d6d37c",
+      "size": 133209
+    },
+    {
+      "relative_path": "templates/clan_games/axe.png",
+      "sha256": "0db48d64f318deab4524e4888a5265592f96c3cfb36b37efe75ea0fce2b2f4e5",
+      "size": 6280
+    },
+    {
+      "relative_path": "templates/clan_games/cbuilder.png",
+      "sha256": "0f7c2e8403162b1b8da2f989472194a2362739a8bc68d83ec30d0f1fb855423e",
+      "size": 2014
+    },
+    {
+      "relative_path": "templates/clan_games/challenge_process.png",
+      "sha256": "bf00f9e0428f9f0c02041c90e76e6586950fdf3707627244f9fdc5771d283513",
+      "size": 16027
+    },
+    {
+      "relative_path": "templates/clan_games/choose.png",
+      "sha256": "40acbe569788f20570911995e29f5ccae684c8967e9116abf7b520b6ff2882a8",
+      "size": 1944
+    },
+    {
+      "relative_path": "templates/clan_games/cmulti.png",
+      "sha256": "48046c29e034c204ecc5af5373a8700a35b5f395145ae6eca44ad53f13e84aac",
+      "size": 3269
+    },
+    {
+      "relative_path": "templates/clan_games/collect_star.png",
+      "sha256": "344644f666aef580f688e8e6aa368ffde140056c12c04457484da81221cb5386",
+      "size": 24675
+    },
+    {
+      "relative_path": "templates/clan_games/collect_star1.png",
+      "sha256": "d13b31b96e9ca869a20c3846457d4a1be6ea81f538ee23f6f851e4827e1900f8",
+      "size": 26409
+    },
+    {
+      "relative_path": "templates/clan_games/collect_star_fast.png",
+      "sha256": "4f9272be24d3ab1542fac048bcd288d40055184b83e7b5c58561699fd6241f8e",
+      "size": 26580
+    },
+    {
+      "relative_path": "templates/clan_games/collect_star_fast_builder.png",
+      "sha256": "cbab8e71261d8ef6d796e7a613d3ef7510521302ded67cec251b9b45098e4131",
+      "size": 23369
+    },
+    {
+      "relative_path": "templates/clan_games/complete_task.png",
+      "sha256": "0af930e22af7575467e5264cdddb64bb6f88c0674e732d0f654e08109525768a",
+      "size": 1722
+    },
+    {
+      "relative_path": "templates/clan_games/complete_task1.png",
+      "sha256": "079fe8581b01ac2d1b1214247c26cd6acaaf3d29116b7d25ee1ab7d90f897465",
+      "size": 9772
+    },
+    {
+      "relative_path": "templates/clan_games/deploy_housing_space.png",
+      "sha256": "4087090961f93733f38af0d362aa705cff98fd69d946847b2349417141a52a2a",
+      "size": 22047
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_200b.png",
+      "sha256": "d502932073839f47dff4e6a918cfdc63d5e664ed2e2ac0d1a86abb75496706c1",
+      "size": 26956
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_air_defense.png",
+      "sha256": "ae123969e25564c91917c4b07ed62bbb7450020d8ff9119135a735efcde8833c",
+      "size": 25591
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_air_defense1.png",
+      "sha256": "a2c386cb0b309fe6c6b026beabe8209c5ff756d98658924b2db9afffbeb3e904",
+      "size": 28171
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_air_sweeper.png",
+      "sha256": "8cb2dc459d3bcaaf9c439e211159cfbdc4369e6d78faaa7286257129d5d41117",
+      "size": 24602
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_airbomb.png",
+      "sha256": "6b6a6bf5d21f10ae36d7a19af953713c70e0b4abbf1f205185a9ff51826c7fc0",
+      "size": 29613
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_airbomb1.png",
+      "sha256": "f75e4d632a4758fa2fc6879b25c9514ee2f5459e143568c7e7429743dcd54684",
+      "size": 26981
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_airbomb2.png",
+      "sha256": "7fb06e5ac8d51a96c48b838d1227aa7e070185d29de5a63bbc2f5a8872f6bf70",
+      "size": 27977
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_archer.png",
+      "sha256": "de501c3794571906b747b7263f6a0d1134a627a785bb8e5cd83dd70b8127bab8",
+      "size": 27522
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_archer1.png",
+      "sha256": "430b1ca169a3af2d06276861b436c5b4a8e965fb114c32fe4f473567933dbb11",
+      "size": 26881
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_archer_builder.png",
+      "sha256": "a4ef60e41ba4d453c2d424937fd6ceda2de7f728cee9042599115500ff6da68c",
+      "size": 28440
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_bomb_tower.png",
+      "sha256": "b79ed0e001dee58b562f528947fbbc51f0d3d97ed6a826ecfee110790bd20621",
+      "size": 27633
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_bomb_tower1.png",
+      "sha256": "6bc9f923b34f5bbefd316b5f5b1544a693b1d1bf6aa772ad6c546642a28486c3",
+      "size": 26725
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_builder.png",
+      "sha256": "845471374f59b400c0c5214e163bf5a034b90164830fb0f6f71a06905a089a67",
+      "size": 32596
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_builder1.png",
+      "sha256": "77acada9a96c0915ea1d10955e5d5a19ae6ab3f0f5c3c5b781def86e22d55afc",
+      "size": 34280
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_builder2.png",
+      "sha256": "80104d6e394a79190973311657384aa656eb36392f888a72e649c1895c2fdc8e",
+      "size": 31793
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_builder_archer.png",
+      "sha256": "092d03135e6a57c7a1ffea9dfaf7142c2a0884028fb8af2c074b2c2b941b5d88",
+      "size": 28549
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_builder_archer2.png",
+      "sha256": "bd06e01fa9aced9e849e17ebcd9992daabc48d5ab7e3e8f14f27613aa8142346",
+      "size": 28892
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_builder_mmotar.png",
+      "sha256": "557e3ffcb6f028638777c2e4f864abea33d6e3a20666e26486502cf04019fe7b",
+      "size": 30221
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_builder_mmotar1.png",
+      "sha256": "7813d9b91c2497e7c04709934279841461c43dcdace1fb3a3e6d094ae9e5cdda",
+      "size": 29965
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_building.png",
+      "sha256": "06ef6bfe1b39f2057c1ae79013254e2e939d4ff068f789b6f06daa09b246b775",
+      "size": 30414
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_camp.png",
+      "sha256": "7c4b6acf9d2c70a09fce63dd73674e576041ed608cf2e10b978269c46530c28e",
+      "size": 23912
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_camp1.png",
+      "sha256": "a5bd740edaf89895c3ad2e5629f9f0f1cd7c00c57cc84b4c44a8a37a9d589c2d",
+      "size": 18806
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_cannon.png",
+      "sha256": "eccf14ff84a0643c0f26a79750afe95ac60ec1cb51ceaea01d1efd7776e88a6b",
+      "size": 24479
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_cannon1.png",
+      "sha256": "499a2e32d27fd33646866818e0528310580ea1fc03aad375cfc8227209e175f2",
+      "size": 25261
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_clan_castle.png",
+      "sha256": "08427f86cd0cd241fbae539a8a963962a1f1138c41a8ba47262523a29778fc25",
+      "size": 26347
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_clock_tower.png",
+      "sha256": "2cc5a7760edca2fad5398056ef7242810441219ca36500f48ccb6fe1648d36ca",
+      "size": 31652
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_clock_tower1.png",
+      "sha256": "35a01e20f76b253690841d34d75686be05dfd3e15ff30ef4eb8c75e89dcd0c76",
+      "size": 29448
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_crusher.png",
+      "sha256": "5a43c2277928260d670867f5e83497fb4f4582a963b98cba8c3b9be72e03cfbb",
+      "size": 25199
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_crusher1.png",
+      "sha256": "48bf02bb96d1b0920d9fc23c1f2513db6fec97e7dfb98bed77347b816971c2d0",
+      "size": 23566
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_crusher2.png",
+      "sha256": "1e01a5d9c8da5d81ac2ca0d3718b7750a83e59688876f6357ae53d8d09695043",
+      "size": 27622
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_dark_elixir_storage.png",
+      "sha256": "c9fd86278e46fb224af8aa0d68265252fdf0205e94811975934777150afc9475",
+      "size": 25276
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_dark_spell.png",
+      "sha256": "0b0adb408498d5c01c7e125475438bc9ffa14c47aff268f141d22b2b50d8adfa",
+      "size": 23493
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_dark_spell1.png",
+      "sha256": "f42990f4d034ca10e2925c7c31eeb327242ae4dd6bc88e1b2badd3f76a04cf60",
+      "size": 24785
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_dark_spell2.png",
+      "sha256": "06614c945481e7bde0c5f1f588284092594290a5288272b0cfe5eeeebed5e474",
+      "size": 23390
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_darkelixir_drill.png",
+      "sha256": "5b568abfd09746698ba76db926f04c70a26eecc33545a1434454aa9bf75904d6",
+      "size": 27720
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_darkelixir_drill1.png",
+      "sha256": "e01a28fd5b6ebc1da265af1040e91bf49a8c79675155a88e49b042b39b8e1437",
+      "size": 25155
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_double_cannon.png",
+      "sha256": "f8b1146303abcd667506f744c9ab8e3b8f5e3d2720d97b6bf562f296d9d512be",
+      "size": 26120
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_double_cannon2.png",
+      "sha256": "fb5fa45a5d138102583fddc9e1320516c7b20e4b787b3e82225cb5889ffa0ab1",
+      "size": 25452
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_double_cannon3.png",
+      "sha256": "fdb1ae046ce90b16ef59b6ab78c5c262584603364570a2f239ef334da87d6c57",
+      "size": 26121
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_elixir_collecter.png",
+      "sha256": "fdcb7c2c482ba636fb4b5aa1807afabad015278881fa43228905e48493cab684",
+      "size": 28675
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_elixir_collecter1.png",
+      "sha256": "4cf0f5c1994f6a568bf251ef35fa954776a74f9e8777f20e84fe8a69311fc7ea",
+      "size": 26740
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_elixir_storage.png",
+      "sha256": "d72009d2cab005a56d04729b6391e2897d3454a6bc93dd494256d4f094ff8646",
+      "size": 24830
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_elixir_storage1.png",
+      "sha256": "f33ebb6e09aa53f8ce1894f68af401dad056762d5c825bc33ef5b619c3391ee8",
+      "size": 22375
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_elixir_storage2.png",
+      "sha256": "cc07a322a9acb3b81c6817accea559a917c8d93e5531a34697b180baa2434365",
+      "size": 22519
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_firecracker.png",
+      "sha256": "b9bf818048e4f6ec3cf8ad447c3b6e376e0b2da905705590b4d59c5cf0f4372f",
+      "size": 28884
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_firecracker1.png",
+      "sha256": "57a24cc1348740f7e2e6f401e65e8d9baa1ec310e5fe67a6609cafe9dad7f400",
+      "size": 26824
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_firecracker2.png",
+      "sha256": "1cb6d25c3b488c3da8c4ac1e5f3b27d9bf8a6f42662542ca0845f2245f8a0231",
+      "size": 24915
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_furnace.png",
+      "sha256": "5116c0f6fc33ab4a61e9083a08910f1b14c347deade9ab72016e4a9cbbf5c84a",
+      "size": 28273
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_gem_mine.png",
+      "sha256": "df999ee3252415495a21e7614ad858e333fc73de89169b37d7f63682c36eb1f8",
+      "size": 29852
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_gem_mine1.png",
+      "sha256": "65294e31ac8ffd1fcb156966cdc2b87b4bfa2909f152f902d919dfdc699478d8",
+      "size": 28856
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_giant_cannon.png",
+      "sha256": "87e197b19551a41f5e6a71b44ac609069630c1bef07aa357bc255dd5ca9641dd",
+      "size": 28422
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_giant_cannon1.png",
+      "sha256": "4f5ab9418fe0c8e33570d9c79176b1fbc681ccb97a4787d0f3024d930b5b1170",
+      "size": 28185
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_gold_mine.png",
+      "sha256": "45e89919782addd777a9dc8f771d4e17ee865ccd159498ac9ca61f06299a8f9f",
+      "size": 23426
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_gold_mine1.png",
+      "sha256": "3597d7f88ca26637da301920a1ba2063a03f67942c5c63c39f6b8180ccf49b17",
+      "size": 26589
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_gold_storage.png",
+      "sha256": "7bac5335c3db235345826f0363ff0eafb5058daf41fccfc3308ec834588436ca",
+      "size": 28847
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_guard_post.png",
+      "sha256": "dbfe2ef62c53c9a2cc1fc0b4aa72e4050f10df4dc4005f69cfa48f2992c5b23c",
+      "size": 25303
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_healing_hut.png",
+      "sha256": "4eca8d6a349b900f60e3e36f0e08adb1b084f17064c49914e28d3e5c25eef808",
+      "size": 29876
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_hut.png",
+      "sha256": "9e5185d57d20f6301a9eee4ce4577c061a80be71471ff9fcc11584ff909ccd2c",
+      "size": 23046
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_inferno.png",
+      "sha256": "e1ad5cc0a37acdb8b613bb24293d8e57b42430133262f8dfe0cbdadb95e87393",
+      "size": 22201
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_laboratory.png",
+      "sha256": "38a865832815fa7dcfd5a1ed5b74668cd68a1415d5cb768a8598d4a8a02dd05d",
+      "size": 30713
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_laboratory1.png",
+      "sha256": "074b4b355058ad087825bd306fbb6a6d5bdbf37112a12132bf88f26fb9c8888d",
+      "size": 29962
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_laboratory2.png",
+      "sha256": "04c8903eedcfd1b0dbe49d96460c19de88a81b69acc2e71f3bfeae2bb2468e97",
+      "size": 31985
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_laboratory_builder.png",
+      "sha256": "8928900453baf6199ccb69e2744aa68eb2cd07742bfce61e73edd21eff469640",
+      "size": 30848
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_laboratory_builder1.png",
+      "sha256": "c6b4cde0e1f4feb5fe0bd9f4aba9ef84b4963eb64788afbdce34130204b3067b",
+      "size": 31196
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_laboratory_builder2.png",
+      "sha256": "b1ff103720bfd49eecdd91ea4628462df63a1dc8a8f2faeda930ff418b59573a",
+      "size": 29220
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_lava_launcher.png",
+      "sha256": "ec8f5103a7ce72f0b4abc6c5739a3a2d583882b2a973e000c1ea8f779e0fa4f3",
+      "size": 23816
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_main.png",
+      "sha256": "76e5101d492c209bea9e1d75472b298035a4ac1bb132b9172f4106b23ecf1a34",
+      "size": 28295
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_mega_tesla.png",
+      "sha256": "16a8e20dc1827ec167682d7a8ad4ff2924a0e2ab58be66f2fb37756d76d066c2",
+      "size": 27735
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_mortar.png",
+      "sha256": "3b175463a666d36111233ef1240281adaa374e247afc6b3f3eeb2d59d4b86866",
+      "size": 24215
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_otto_outpost.png",
+      "sha256": "3fde09cc094fbf7e1a7194bff533223c1a30b97c53f21349853014ffec12a1f4",
+      "size": 26685
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_roaster.png",
+      "sha256": "fef6b7c03dd84ee216afe5f254d45bebe06421dbdd1c8ac58ee6fbfa283e6ca3",
+      "size": 26293
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_roaster1.png",
+      "sha256": "a1d6edf8f80ebb68c958b1fc6fdcdc1be181619398be00ec0368a9bdb4cdc353",
+      "size": 25832
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_roaster2.png",
+      "sha256": "fa75230913180b33e61f5d1fb44a42f2bb1cf06bee620e033e98c1c006d3ca68",
+      "size": 25688
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_scattershots.png",
+      "sha256": "b4d66cb72230d4d7ca9f367da0215daa0bc1dae8179438dbd44dbb297b9791a9",
+      "size": 28940
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_spell_factory.png",
+      "sha256": "30869cfd5de28045800814219e4357b1c9dad2c94aefdd0afb7814749ba387d3",
+      "size": 29550
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_tesla.png",
+      "sha256": "58e146f646419c56e438ae779657f4db4b20958c10d82b7ec8a9811f45cdb48d",
+      "size": 24011
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_wall.png",
+      "sha256": "8aa5e46d3aca186481d813df55c6d7bc5d9d2386d63dc5f9354d91a3929ff5ee",
+      "size": 28763
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_wizard.png",
+      "sha256": "d2df12f153529f367c5910329af9dd8b8ee9b266c462e56621d207f4a31b10b6",
+      "size": 26591
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_wizard1.png",
+      "sha256": "0bb5a0d4afbbfb7d5ce210d9cd224dcf0ff65eac1bcffec7b33f7af72426df51",
+      "size": 25312
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_xbow.png",
+      "sha256": "bd2a0a2556a0a1b8b7d2433a1b5af40986dbf91d2d0bd6efbf372153a0f4df10",
+      "size": 26770
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_xbow1.png",
+      "sha256": "d28d2a48126428b163191fbb43318abb12b5e226079fdd2bfd37d4fb82764b9e",
+      "size": 26404
+    },
+    {
+      "relative_path": "templates/clan_games/destroy_xbowb.png",
+      "sha256": "37264ef94f1c29016a370ab4bdf8f3755b1af6200a4dcde060e94ca7eb93b306",
+      "size": 29842
+    },
+    {
+      "relative_path": "templates/clan_games/kill_heroes.png",
+      "sha256": "146eadd73731c343757844a96d022342b6a14ed2c519ad1c7e7e58f8fd29d060",
+      "size": 29860
+    },
+    {
+      "relative_path": "templates/clan_games/kill_king.png",
+      "sha256": "6c4ddb4a09d7a1fce1e2e1de475892629edbfcea366efcabc0dd06fd563f0620",
+      "size": 24541
+    },
+    {
+      "relative_path": "templates/clan_games/kill_queen.png",
+      "sha256": "79417b1b84a627a6c43bf069a5d38174e0d7d6e7771ef3a42026729f99c0fd4a",
+      "size": 24814
+    },
+    {
+      "relative_path": "templates/clan_games/kill_royal.png",
+      "sha256": "0dbf3c099ca13b3d0a79b6b3cb8ad62c924fd8ef565aaecb3ff73eea521c9746",
+      "size": 24028
+    },
+    {
+      "relative_path": "templates/clan_games/kill_warden.png",
+      "sha256": "be9689a6e5e3c89b06a4cb763efc0ab0a4301f65958e40bca96ceabcb082b9d5",
+      "size": 23658
+    },
+    {
+      "relative_path": "templates/clan_games/loot_dark.png",
+      "sha256": "bda1bc53862d5528da7b00711f4a2b7dee671cc9beddcaa420abe0ccb25a68f1",
+      "size": 26837
+    },
+    {
+      "relative_path": "templates/clan_games/loot_dark1.png",
+      "sha256": "84910f274777dae52f8f765a37b45dfd51c69241a23266b55f19945a219d9ea8",
+      "size": 30349
+    },
+    {
+      "relative_path": "templates/clan_games/loot_elixir.png",
+      "sha256": "b846bcc33a0d5a5ba84ca57f8d77d34859eeb55d155fa9f6b7020ae2f11b3fea",
+      "size": 19221
+    },
+    {
+      "relative_path": "templates/clan_games/loot_elixir1.png",
+      "sha256": "7c9ce054487049b649c209e3226b63f3b815feefc76cbc22c4e1e3ae02486981",
+      "size": 29433
+    },
+    {
+      "relative_path": "templates/clan_games/loot_gold.png",
+      "sha256": "7da32ed04c36d0235878d34f579e530d1f7cc227a381b55dff2a8f61855293f7",
+      "size": 31865
+    },
+    {
+      "relative_path": "templates/clan_games/loot_gold1.png",
+      "sha256": "4de7440babed37d0fe4f09a12fa958a06a83d2e464d729b2ce922f61c619827d",
+      "size": 20317
+    },
+    {
+      "relative_path": "templates/clan_games/map.png",
+      "sha256": "c63815d40afcaffd037566dd6140585aa47d4816d1f1de80b3c77e2174e2a4a9",
+      "size": 4449
+    },
+    {
+      "relative_path": "templates/clan_games/start_clan_games.png",
+      "sha256": "a0641fc6c5784bbeb5724540e41149ccb2fe9673b382bdc89f0c9bbf355be383",
+      "size": 3955
+    },
+    {
+      "relative_path": "templates/clan_games/switch_builder.png",
+      "sha256": "e0ed643cbc4b6683b6c7c7dcc456446d33cd3ab45619251942eeba157fadc618",
+      "size": 2751
+    },
+    {
+      "relative_path": "templates/clan_games/switch_multi.png",
+      "sha256": "680e623a80d51e5521d9b0797ab004a4e42a547fe80266b1a553a3efeb4b60e4",
+      "size": 2948
+    },
+    {
+      "relative_path": "templates/clan_games/use_archer.png",
+      "sha256": "488a18b36136fc7bd38f9c307e48d991ad19c4e2182ce9623e13b0ab3fd19ff9",
+      "size": 29053
+    },
+    {
+      "relative_path": "templates/clan_games/use_baby_dragon.png",
+      "sha256": "1ab5ca00378baf9fc08cfd57a01742f03d265400cd509cb32b14dd7d8118e315",
+      "size": 29466
+    },
+    {
+      "relative_path": "templates/clan_games/use_ballon.png",
+      "sha256": "7d093bece9b28beec211db1621bee509891ca5141e892c49f9d21566a87c5e36",
+      "size": 32567
+    },
+    {
+      "relative_path": "templates/clan_games/use_barbarian.png",
+      "sha256": "89bb7df25b9de075c10031c0dc7658ea9287bfef2c034eceadb95120a1b7240c",
+      "size": 26332
+    },
+    {
+      "relative_path": "templates/clan_games/use_barracks.png",
+      "sha256": "f6cfe913b7410cb1d7d16b7e43de6e9cdddb35ba070757023d1a12eccb56fb98",
+      "size": 30378
+    },
+    {
+      "relative_path": "templates/clan_games/use_bat_spell.png",
+      "sha256": "cf24cf9de03470aa373769b75d50e8dcef73c94e27581b3a3842b403ff41b40a",
+      "size": 26059
+    },
+    {
+      "relative_path": "templates/clan_games/use_battle_bimp.png",
+      "sha256": "082a54c6b89ca2dae51f414adf6b5798e2831da827e45758931db79650f831f1",
+      "size": 30999
+    },
+    {
+      "relative_path": "templates/clan_games/use_beta_minion.png",
+      "sha256": "318ba35beabd35718321f107eae26660c75764aa2fbdb0edce7ffff10a9f28c8",
+      "size": 33053
+    },
+    {
+      "relative_path": "templates/clan_games/use_blimp.png",
+      "sha256": "b45a068a823681fb41426b81a85f77b4768c25d6c3037c01ab3454f5af623b19",
+      "size": 32297
+    },
+    {
+      "relative_path": "templates/clan_games/use_bomber.png",
+      "sha256": "675d4ba3e7a913eaf58f5e5ad5a8ae0bdeb783a055bc489c4e1591dc07f0bb13",
+      "size": 29187
+    },
+    {
+      "relative_path": "templates/clan_games/use_bowler.png",
+      "sha256": "c25b9d8f670ca262baa2578cf8f4ff1ae8f8f540ec57ca2717541590cb289c83",
+      "size": 27178
+    },
+    {
+      "relative_path": "templates/clan_games/use_boxer_giant.png",
+      "sha256": "ceb22ea249768225bfe1aad718eaa9f58f0868d19956e4f3008782aa37887e5e",
+      "size": 31559
+    },
+    {
+      "relative_path": "templates/clan_games/use_buider_babarian.png",
+      "sha256": "7064c5ee622eafba746103817f9c7ae415d1276f23530bbac1a6f4035aaad404",
+      "size": 25044
+    },
+    {
+      "relative_path": "templates/clan_games/use_cannon_cart.png",
+      "sha256": "8a95c5dcd6c44448cf690f26c4c9c14d8f1cdf78c0016c38ef7459d002113bb4",
+      "size": 31068
+    },
+    {
+      "relative_path": "templates/clan_games/use_clone_spell.png",
+      "sha256": "52b6d2edcc7aa18501c2fd7adb2cf19d9ed33ebce178cd5b20082f295492b641",
+      "size": 26620
+    },
+    {
+      "relative_path": "templates/clan_games/use_dragon.png",
+      "sha256": "4c584a7d91b1f1224aedb2d33296550fe0b8a088ca3c0f6d1f92cfd7b5c6ec68",
+      "size": 30128
+    },
+    {
+      "relative_path": "templates/clan_games/use_dragon_rider.png",
+      "sha256": "0f2f881da51b25e14be39d9cedecedf08c36f32311f17a6bafbe4989fc336c8b",
+      "size": 35234
+    },
+    {
+      "relative_path": "templates/clan_games/use_drop_ship.png",
+      "sha256": "762afe69ab32f92869d13cabeaf2b0b9e7696de6b2cbe182a9624115665a8baa",
+      "size": 36966
+    },
+    {
+      "relative_path": "templates/clan_games/use_earthquake_spell.png",
+      "sha256": "bc415462c97bde621d45b007c73562bc66b8cd510f7a7f92e0c13d048451b66c",
+      "size": 22797
+    },
+    {
+      "relative_path": "templates/clan_games/use_electro_dragon.png",
+      "sha256": "881fc1063153b7146b1e869edfec3110a945bad1b93dc6b4c7ec671ece7b2852",
+      "size": 32462
+    },
+    {
+      "relative_path": "templates/clan_games/use_electrofire_wizard.png",
+      "sha256": "762512e8091861275e9763ca43b4dbb75c2c5747f82a0bb9c2a1855970089563",
+      "size": 31225
+    },
+    {
+      "relative_path": "templates/clan_games/use_freeze_spell.png",
+      "sha256": "834e112d0599968b0e6c71c3fc2a37feaa06e86739c5b046ac6c5a56f5850f04",
+      "size": 26697
+    },
+    {
+      "relative_path": "templates/clan_games/use_giant.png",
+      "sha256": "3916e8a9a19945e4152eb344ef67756750a5c47ba39aeaedb47dbcaf9e319eb9",
+      "size": 29263
+    },
+    {
+      "relative_path": "templates/clan_games/use_goblin.png",
+      "sha256": "a52e97468e46e507ab40db7a935760da6f0f65cd4b9a1e44c8caa29c98ca307c",
+      "size": 30016
+    },
+    {
+      "relative_path": "templates/clan_games/use_golem.png",
+      "sha256": "812a2227f7c7334512ef49066405e31f730418a00bd6df3d033f52df4f51c806",
+      "size": 32329
+    },
+    {
+      "relative_path": "templates/clan_games/use_haste_spell.png",
+      "sha256": "79f6c60e21b15189520f08e0209772f68f59c1b5c8814bcb4edbbbeca5455489",
+      "size": 23747
+    },
+    {
+      "relative_path": "templates/clan_games/use_headhunter.png",
+      "sha256": "3c9c4c91d4448fa8953e8d1ff312d5ae5d12b3b18bb7537399048f1d677e84f9",
+      "size": 29280
+    },
+    {
+      "relative_path": "templates/clan_games/use_healer.png",
+      "sha256": "dcb053aed640e8701bd66308ed13e38d0bec7ce94ecd5b1e5ad1629a26964c18",
+      "size": 33252
+    },
+    {
+      "relative_path": "templates/clan_games/use_healing_spell.png",
+      "sha256": "5ad9daf1e940619b8f98ddfa85513499d81bcf21d67cccb949c36ca4964293c5",
+      "size": 24600
+    },
+    {
+      "relative_path": "templates/clan_games/use_hog_glider.png",
+      "sha256": "243feeda64cce0f544493c890ef2f536a142ff5066b05665a4eafa0e31ee2b74",
+      "size": 31851
+    },
+    {
+      "relative_path": "templates/clan_games/use_hog_rider.png",
+      "sha256": "9ce29920f1523204f3f865321d20ad2352aeb53e78f6e68a58bd61ef6735f050",
+      "size": 29943
+    },
+    {
+      "relative_path": "templates/clan_games/use_ice_golem.png",
+      "sha256": "4f9251a15075222e0cab0a29d163441f0132206966862d30d3c71810c1a15935",
+      "size": 28293
+    },
+    {
+      "relative_path": "templates/clan_games/use_invisibility_spell.png",
+      "sha256": "fb23145b77645b22f0928f39f3f4e8ae1f6d1598c42a951894f43aaf40680c78",
+      "size": 18622
+    },
+    {
+      "relative_path": "templates/clan_games/use_jump_spell.png",
+      "sha256": "1ae56e29624498e268d5c3d4ba3e78172a27f2e99fe646a047d49c8adda12c68",
+      "size": 24819
+    },
+    {
+      "relative_path": "templates/clan_games/use_lava.png",
+      "sha256": "7d1d036c5b4df64cf08633a9897d92c719f33038dae99b60004f843bafdf3692",
+      "size": 32951
+    },
+    {
+      "relative_path": "templates/clan_games/use_lightning_spell.png",
+      "sha256": "b0e4e6c2345c43367a60493db8ad742ed280e62aea9b78682a8b403f6ee097d2",
+      "size": 26680
+    },
+    {
+      "relative_path": "templates/clan_games/use_log_launcher.png",
+      "sha256": "5e107ef9d1a046d0cfd25b7ea418cd99cb0e892e7413ce7583274a0fe52a6a6a",
+      "size": 27119
+    },
+    {
+      "relative_path": "templates/clan_games/use_main_minion.png",
+      "sha256": "450fde8187346b1d801ce7d6c0cb4ea6d05194147ca87584eceb1d6954b501cb",
+      "size": 32186
+    },
+    {
+      "relative_path": "templates/clan_games/use_miner.png",
+      "sha256": "8f04ab35abc0d46415784d67d421a2fe343cf640b658f91d1365b050754a6875",
+      "size": 28437
+    },
+    {
+      "relative_path": "templates/clan_games/use_minion.png",
+      "sha256": "eea66b49a8114119176add29edb1a83ff7758a9961f3b009a68a895b6c6911c1",
+      "size": 31104
+    },
+    {
+      "relative_path": "templates/clan_games/use_night_witch.png",
+      "sha256": "faaf0381885a29622b829ff2c0aab89bc97830287297473526e39336395b5d8c",
+      "size": 29778
+    },
+    {
+      "relative_path": "templates/clan_games/use_pekka.png",
+      "sha256": "bfb6f107d06d16d96888ba0b8f8f335aac8075786ad9066568656292d139ad97",
+      "size": 29048
+    },
+    {
+      "relative_path": "templates/clan_games/use_poison_spell.png",
+      "sha256": "b3b1b60481dd9259f836bda763069912c4435b7fb7c163ed589d47fdb784650f",
+      "size": 23492
+    },
+    {
+      "relative_path": "templates/clan_games/use_power_pekka.png",
+      "sha256": "26f750c5c24380d0c0a4121d6029d8f8b2261c88f69d3e4f8d35995bd9a9b1f0",
+      "size": 30908
+    },
+    {
+      "relative_path": "templates/clan_games/use_rage_spell.png",
+      "sha256": "3851a4af193a5b87af32e908ff07f0d6840d297b34ca2e361c1b91334364dee8",
+      "size": 25837
+    },
+    {
+      "relative_path": "templates/clan_games/use_raged_barbarian.png",
+      "sha256": "d797040c6e9b8574a478e8d56ed7edd2e3e132ff2da328c8ea4c6e5b066b4a8d",
+      "size": 26117
+    },
+    {
+      "relative_path": "templates/clan_games/use_siege_barracks.png",
+      "sha256": "2e167f5a8e6c6f53f210461aee898070417e0e09cc612359c5b1a96b28898fd0",
+      "size": 28198
+    },
+    {
+      "relative_path": "templates/clan_games/use_skeleton_spell.png",
+      "sha256": "ed11a273be0a152ffe6e6c0236f11f9ccc527eb7bbd3c434b6782f75d3fb2900",
+      "size": 26087
+    },
+    {
+      "relative_path": "templates/clan_games/use_sky_wagon.png",
+      "sha256": "4a0a91d46adf81aa025dbb31c0325350b561a3b94fc285fe46dd58cade0f2556",
+      "size": 9739
+    },
+    {
+      "relative_path": "templates/clan_games/use_sneaky_archer.png",
+      "sha256": "7754b84532d516230f01449a61f4019b3350bb3d86bfce8f3c0f7b74cba8b54b",
+      "size": 32443
+    },
+    {
+      "relative_path": "templates/clan_games/use_stone_slammer.png",
+      "sha256": "5d2198d67b3a9378fa6a16dacf2c341c87c3c9b4891a974266b017c4b5974f8f",
+      "size": 26715
+    },
+    {
+      "relative_path": "templates/clan_games/use_valkyrie.png",
+      "sha256": "a03515e831517fae6bd59017530602a424aca6e5c33eeb37e097129544cf0bdd",
+      "size": 31946
+    },
+    {
+      "relative_path": "templates/clan_games/use_wall_breaker.png",
+      "sha256": "d702f3ebc8da774ce207d1760d2bec1f535e536943c6f7084680dcc467efc1bc",
+      "size": 33835
+    },
+    {
+      "relative_path": "templates/clan_games/use_wall_wrecker.png",
+      "sha256": "ce2c717545a13fa6dac57247723424c02a46c64ddeb3862e2020dadab4f08798",
+      "size": 26921
+    },
+    {
+      "relative_path": "templates/clan_games/use_witch.png",
+      "sha256": "d65f069931929cea05908b27ca6e05b2c5eec71fec4c1d9da6d6487ca4f74681",
+      "size": 29783
+    },
+    {
+      "relative_path": "templates/clan_games/use_wizard.png",
+      "sha256": "ff2c1e770e3b4034a2c52d8b93d78d3efd018764b761c3872878cf75376fb4de",
+      "size": 28992
+    },
+    {
+      "relative_path": "templates/clan_games/use_wrecker.png",
+      "sha256": "caccf52fbf8b50b5936f6a0744fb34bedbd87190fa54261eae932ad0a53f7df8",
+      "size": 27752
+    },
+    {
+      "relative_path": "templates/clan_games/use_yeti.png",
+      "sha256": "f0016e5b481ca2d714cfdd2d5fc7c5e421baf3e5905b551a9fb6496025b34e84",
+      "size": 27469
+    },
+    {
+      "relative_path": "templates/clan_games/win_streak.png",
+      "sha256": "185222b006d78a97bb2b05eb42025c1970b6abca17b64ba9d06e09163019cf1f",
+      "size": 28054
+    },
+    {
+      "relative_path": "templates/clan_games/x_clan_games.png",
+      "sha256": "39659319abd7218eb4b4c6482c87c6c7fad3d5914f75e4107445a3b8021c5731",
+      "size": 3084
+    },
+    {
+      "relative_path": "templates/clock.png",
+      "sha256": "2ceee9ce26872f1f7829d99daf3ea364b81a2df34cc939d013e104de509fc93e",
+      "size": 1950
+    },
+    {
+      "relative_path": "templates/clock1.png",
+      "sha256": "1d44631a82f83714fc8f00fb8364966c63393e2ad04aa85bf42f668d279f667b",
+      "size": 1607
+    },
+    {
+      "relative_path": "templates/clock2.png",
+      "sha256": "3da03aa7142a29cfa65eb1655a134bb2292cfb459178919302c40abf70fbc382",
+      "size": 2498
+    },
+    {
+      "relative_path": "templates/clock_available.png",
+      "sha256": "89b6bdac112b545d654254a9e1ded85175d7306b354de932479afd2fe6ee0b74",
+      "size": 3032
+    },
+    {
+      "relative_path": "templates/clone_spell.png",
+      "sha256": "b6236a1d44ddbb59e495ddce496d0f1d4f4795400cc304bf1225b84b1b3924d8",
+      "size": 15706
+    },
+    {
+      "relative_path": "templates/clone_spell_click.png",
+      "sha256": "90bf44bde7d29bd098e95c7be855f8054aab5a8ce14ea6512f2acbaca5ad0f56",
+      "size": 11105
+    },
+    {
+      "relative_path": "templates/coclan.png",
+      "sha256": "71a5dacb12553261960b9323e92621562d08166e69cbdb34cbad4c25f7a87cdb",
+      "size": 3880
+    },
+    {
+      "relative_path": "templates/collect.png",
+      "sha256": "ee5349d668a3550347c2c5480fd56336f3c4c70d51bac498b2c55ce7fbaea2ca",
+      "size": 7380
+    },
+    {
+      "relative_path": "templates/common.png",
+      "sha256": "a1d4579bedc75a4b44b0e7103ae048015a8aebf51c5ce11fe854fb9dcacf8037",
+      "size": 8508
+    },
+    {
+      "relative_path": "templates/complete_task.png",
+      "sha256": "0af930e22af7575467e5264cdddb64bb6f88c0674e732d0f654e08109525768a",
+      "size": 1722
+    },
+    {
+      "relative_path": "templates/complete_taskk.png",
+      "sha256": "af38047a7195d494f6e79b188d88151c6382adb09ac214043c13f3236c54b165",
+      "size": 3018
+    },
+    {
+      "relative_path": "templates/complete_upgrade.png",
+      "sha256": "0237e73e5699e84201605089dc2b6c1ecac8d59e056da76335f963933c90981e",
+      "size": 27316
+    },
+    {
+      "relative_path": "templates/confirm_assgin.png",
+      "sha256": "abfc8a88ce7d194b5ef2889bd1211f3a236a1c8d497dc5e5d283885e61ded5fa",
+      "size": 10835
+    },
+    {
+      "relative_path": "templates/confirm_trash.png",
+      "sha256": "81772ea1b9dac0258a4ac0eb62dd34d1af0d18268e5c1f6fb1d5e8463926ef8e",
+      "size": 6833
+    },
+    {
+      "relative_path": "templates/continue_reward.png",
+      "sha256": "be51610f0f89f6b4b52065d4dbe1af7e626d22f846f81d300e4e474f4fdec629",
+      "size": 8486
+    },
+    {
+      "relative_path": "templates/cungthu.png",
+      "sha256": "721e2b898c67e5b5c79c80851c1e7b2accd6a502d1f014cf1f7efaff90bb032f",
+      "size": 13573
+    },
+    {
+      "relative_path": "templates/da_xin.png",
+      "sha256": "5fb147065bdfa20f2b4518c280dd35cceaf346e6b783ccaea8bef1d7fe0d3859",
+      "size": 1203
+    },
+    {
+      "relative_path": "templates/dark_elixir_transparent.png",
+      "sha256": "f1974c0d88ae0b144261d31ded3ca6657e7a540864ead824faa796a46dad7d04",
+      "size": 144834
+    },
+    {
+      "relative_path": "templates/dauhang.png",
+      "sha256": "282a866a2e66c8a0668d179b2d991d78cce0d6fe3da6b9ee22544e2b48e25e2f",
+      "size": 6317
+    },
+    {
+      "relative_path": "templates/digits/0.png",
+      "sha256": "1435781e12e771e70c461ead911e53f70f3ab169b8f41dd2df7ba7acbddd5d22",
+      "size": 834
+    },
+    {
+      "relative_path": "templates/digits/0r.png",
+      "sha256": "df6b8957ac3d81c0882f68cb5b9775780e18a9c8465f858bea9e9021b10eda72",
+      "size": 794
+    },
+    {
+      "relative_path": "templates/digits/1.png",
+      "sha256": "bc743aae72916603b98be76df1c939ccd10e48cfbe4cb053d8e9c93f0880946a",
+      "size": 416
+    },
+    {
+      "relative_path": "templates/digits/11.png",
+      "sha256": "d1ac7b3f20d56f4d7c3e4837b25b8e5018163df52a12e69712bee1b21395081a",
+      "size": 831
+    },
+    {
+      "relative_path": "templates/digits/1r.png",
+      "sha256": "66e0064e01d245f0592fa9e30dc81a739fe372484a9891b427bc0c9d25989fe9",
+      "size": 442
+    },
+    {
+      "relative_path": "templates/digits/2.png",
+      "sha256": "9a3a07b0f3c162f6590240db76991a67a28bf987bfc13908868b1675d55a5faf",
+      "size": 750
+    },
+    {
+      "relative_path": "templates/digits/2r.png",
+      "sha256": "d8907bbbf6bba6c4de7140001850114af65363103fbe3212e4fb85a1174f0d3a",
+      "size": 753
+    },
+    {
+      "relative_path": "templates/digits/3.png",
+      "sha256": "ca06c161367a6edf3b8195833bd52b60fd7eb0c85a1b8c040f8efef9d9fc35a6",
+      "size": 887
+    },
+    {
+      "relative_path": "templates/digits/3r.png",
+      "sha256": "59d55ac592bd1fd7c5415716d80578b85e04fa8cb0276204afd80538384cc6f7",
+      "size": 923
+    },
+    {
+      "relative_path": "templates/digits/4.png",
+      "sha256": "8155b401e90ff6c64ec26f7f64d75bb7ecb54e26480b800b54b8c4b35f4d7c46",
+      "size": 908
+    },
+    {
+      "relative_path": "templates/digits/4_night.png",
+      "sha256": "e6a21f7ad12d98a8750a9d49bb7875592857d5a5979602e1eaa9561f7a346cd0",
+      "size": 939
+    },
+    {
+      "relative_path": "templates/digits/4r.png",
+      "sha256": "b3fa0654cf2bc473f35496a95c6b86ec4e38066a31b27f612c9882f4b14e79f0",
+      "size": 1035
+    },
+    {
+      "relative_path": "templates/digits/5.png",
+      "sha256": "36823fe8b81c772ce3a428a6a54298a583fcffd6b204b6a5f0fa930c4c7bafc3",
+      "size": 889
+    },
+    {
+      "relative_path": "templates/digits/5r.png",
+      "sha256": "2e2ee3001f65ffe5e1cbabb5f6ed6b542ae3731ff6b8c560148af4b016ab1e51",
+      "size": 855
+    },
+    {
+      "relative_path": "templates/digits/6.png",
+      "sha256": "3e938f0763f4c3edeef0d2766af6bca9baa3a91a144a21e9fbdc507d83810496",
+      "size": 884
+    },
+    {
+      "relative_path": "templates/digits/6r.png",
+      "sha256": "e1508d33919ae7e4fbebce9fb9f729dd1d3e0a13d4eb5606b9c28c3f214cf8ec",
+      "size": 842
+    },
+    {
+      "relative_path": "templates/digits/7.png",
+      "sha256": "92956d8c4b0360609ebb0b0e810ae6fe01807bca557024218b8785e1ab3c8139",
+      "size": 750
+    },
+    {
+      "relative_path": "templates/digits/7r.png",
+      "sha256": "924a9ca1230d2827efea91a3d7718f58a2bd6218535fa6c35cf0f2ced75eff9e",
+      "size": 761
+    },
+    {
+      "relative_path": "templates/digits/8.png",
+      "sha256": "1fd8d0b8e8b8649a26b6a3eb393f8def26fd6c406ad34a7aedee1080a50f87a8",
+      "size": 918
+    },
+    {
+      "relative_path": "templates/digits/8r.png",
+      "sha256": "ae1ccc3c78eec94a39aba23b72541b317b9be2bf9e7f6207795d8b551c6be536",
+      "size": 896
+    },
+    {
+      "relative_path": "templates/digits/9.png",
+      "sha256": "a6104ac04e05bbd8174b052155d476c48dbe5e0ca0da6c98abd97a07300c863f",
+      "size": 903
+    },
+    {
+      "relative_path": "templates/digits/9r.png",
+      "sha256": "bd5bfd9085abfbcc6388aae7dd5cfd8fb53d44a764477d0c498a94162da6428e",
+      "size": 894
+    },
+    {
+      "relative_path": "templates/digits/attack/0.png",
+      "sha256": "af4aaed8e36e4432dd6192b02c8d859efcdc8692aac7557b6369ee622032b638",
+      "size": 1796
+    },
+    {
+      "relative_path": "templates/digits/attack/1.png",
+      "sha256": "d86accd31558574213e56611e8d757d6dc668e290f7b0d12b2bac0b9df3f215f",
+      "size": 1217
+    },
+    {
+      "relative_path": "templates/digits/attack/2.png",
+      "sha256": "c0384cc61ccd8355033e018c6b157ddd300ea87220817d5de44c586ee0e4f8ad",
+      "size": 1476
+    },
+    {
+      "relative_path": "templates/digits/attack/3.png",
+      "sha256": "3a65a1015025f4c5c5ab76748b4ab2422fd12eb79fad584b017524642aca5ab1",
+      "size": 1734
+    },
+    {
+      "relative_path": "templates/digits/attack/4.png",
+      "sha256": "605a90f3a45aef4f6a13d135787155b9ef0d599c90142eedfd4e4feaa6ca5497",
+      "size": 1859
+    },
+    {
+      "relative_path": "templates/digits/attack/5.png",
+      "sha256": "64281af2cb1d1a1d8fd23c75eb9bb2758807d23bec162f0e014aa593e3bc144e",
+      "size": 1563
+    },
+    {
+      "relative_path": "templates/digits/attack/6.png",
+      "sha256": "5740ab08a77083d74bb9991f88666248666d26bddfec935f4ba9d47a83705fb8",
+      "size": 1738
+    },
+    {
+      "relative_path": "templates/digits/attack/7.png",
+      "sha256": "08e5de7e83c1d6136614464729405d0691e44cc19c6dbe73036f39657a049e18",
+      "size": 1666
+    },
+    {
+      "relative_path": "templates/digits/attack/8.png",
+      "sha256": "1645c8331e775ba5ac89fa8d2bfd776f22b9466975deedc4515f540854f2a2aa",
+      "size": 1638
+    },
+    {
+      "relative_path": "templates/digits/attack/9.png",
+      "sha256": "96d5b6175d766383a35435903178e0c419ca0b4e967da8fcf47bb6f4aa9185e9",
+      "size": 1724
+    },
+    {
+      "relative_path": "templates/digits/attack/pt.png",
+      "sha256": "858faff7390fc5967e11d7d381b1d9947ecc227a0b9a2dc13fc2ec3f38ad037b",
+      "size": 2175
+    },
+    {
+      "relative_path": "templates/digits/clan_capital/0.png",
+      "sha256": "165b98eb04b8c05bfdbd1294a68451fd22445f19f36e9886e3f1a750704b877a",
+      "size": 1835
+    },
+    {
+      "relative_path": "templates/digits/clan_capital/1.png",
+      "sha256": "e12a68c015ab8b088547dba9652f62a0493ee5c097c0b93cccb685268227bc09",
+      "size": 1203
+    },
+    {
+      "relative_path": "templates/digits/clan_capital/2.png",
+      "sha256": "6940040dd5b858f9f63acc589cb201373148801b719bbde36ac38e856f526468",
+      "size": 1461
+    },
+    {
+      "relative_path": "templates/digits/clan_capital/3.png",
+      "sha256": "2e65d00714070ed5e905b0da1fefedf3cd504f850d9e166797e63c93abed8723",
+      "size": 1545
+    },
+    {
+      "relative_path": "templates/digits/clan_capital/4.png",
+      "sha256": "6488e449d0922b948d6a39cc8c3bbfb903cfd3e2980af7b511f1f1daff02753e",
+      "size": 1483
+    },
+    {
+      "relative_path": "templates/digits/clan_capital/5.png",
+      "sha256": "0eb252c222f51e19f56c78d35b295e5a2a50d1df2a05b479fd6c24d5a2f25ec6",
+      "size": 1541
+    },
+    {
+      "relative_path": "templates/digits/gach.png",
+      "sha256": "de4a480156f10ea0be3dde58aefcf605a9ab38221e815d90f023023fe973472f",
+      "size": 370
+    },
+    {
+      "relative_path": "templates/digits/upgrade/0.png",
+      "sha256": "3f246956fe2ff94361a2de49cc7b4420ee16e4ddeefbf76bc6c94c33b8700251",
+      "size": 1496
+    },
+    {
+      "relative_path": "templates/digits/upgrade/1.png",
+      "sha256": "dccea8e0aa1c37832e1588adc320aafe58706e2a2f47cbfa128f0996d9322f18",
+      "size": 1030
+    },
+    {
+      "relative_path": "templates/digits/upgrade/2.png",
+      "sha256": "91fd64cda59325ad8fb8b5eea599e9097eb374e672533ff6c5dcb0f20163ef2a",
+      "size": 1443
+    },
+    {
+      "relative_path": "templates/digits/upgrade/3.png",
+      "sha256": "83d9f07240790b343d14fa200cf58cbf660abe767f46c627409603ada8028b82",
+      "size": 1559
+    },
+    {
+      "relative_path": "templates/digits/upgrade/4.png",
+      "sha256": "f18631952660372861817b20d23a02d9e90801205acf312461b2b63d16e50fc8",
+      "size": 1520
+    },
+    {
+      "relative_path": "templates/digits/upgrade/5.png",
+      "sha256": "ff3d49f482fe9428d7f2f01caf382c9d560bb9c3ad5c0a5ef399c2412de6f2e9",
+      "size": 1500
+    },
+    {
+      "relative_path": "templates/digits/upgrade/6.png",
+      "sha256": "49b630b3f7a52db9c225b3769333871f19e517660ad85a68ddc2570a7bfa820e",
+      "size": 1590
+    },
+    {
+      "relative_path": "templates/digits/upgrade/gach.png",
+      "sha256": "cbdf067459da91751c1cfb2258d92bb832449e5090e2c5df83b79c6b39d58a6d",
+      "size": 1604
+    },
+    {
+      "relative_path": "templates/doi.png",
+      "sha256": "70778f150ab6a7e2992e5f5f19cb5f1f2c7f541da6f9dc43df515ad60607e225",
+      "size": 14701
+    },
+    {
+      "relative_path": "templates/doi_linh.png",
+      "sha256": "943e139d896f9c34fcc6c2dfb928dbadac6b68b81c021970680ac164a3363ba5",
+      "size": 12762
+    },
+    {
+      "relative_path": "templates/doiacc.png",
+      "sha256": "b533a14c7318cca993adf2b48a4bb5ae622c76cba881b29efa2a4526d6e34769",
+      "size": 4410
+    },
+    {
+      "relative_path": "templates/donate/0.png",
+      "sha256": "42df6cae127aa896cc59fb504cbb1224e0dbb6321d487a60726a1f17316d8bd1",
+      "size": 667
+    },
+    {
+      "relative_path": "templates/donate/1.png",
+      "sha256": "ff690e545d1f028c0e1cfb8f69b12852f891726dec8269dab64f2b96af7cf5f8",
+      "size": 443
+    },
+    {
+      "relative_path": "templates/donate/2.png",
+      "sha256": "5f7709fbd171707bc382e8ad954f4c99d313c5c52d368832f2236aac9f895059",
+      "size": 662
+    },
+    {
+      "relative_path": "templates/donate/3.png",
+      "sha256": "4d4a7ddf37b82568c1e5ad4a8fbea2a7d5cefb8d543f692a90f4342d0ae04f09",
+      "size": 753
+    },
+    {
+      "relative_path": "templates/donate/4.png",
+      "sha256": "d4d4dc6e1d8937cba8af822edabe4b45877b3492d3498229dc1951605c27c431",
+      "size": 616
+    },
+    {
+      "relative_path": "templates/donate/5.png",
+      "sha256": "493cf58d870646f3cf62e743e21808dc58e666305d5aed1c4f65ac8d3a57dee2",
+      "size": 661
+    },
+    {
+      "relative_path": "templates/donate/6.png",
+      "sha256": "6b2ddc4b50048017ff1bfc347ca6e7d2c81a4cc43c5b61c6314bf147b176a00d",
+      "size": 743
+    },
+    {
+      "relative_path": "templates/donate/7.png",
+      "sha256": "e14f4b8499fb874c307c71b459e167be2e33bb7ab61703dd85b83b201b781874",
+      "size": 595
+    },
+    {
+      "relative_path": "templates/donate/8.png",
+      "sha256": "2dd3aaf7952da5dd01539430fa8b0f784eb616c142861ccdd885ddc643902f16",
+      "size": 773
+    },
+    {
+      "relative_path": "templates/donate/9.png",
+      "sha256": "0d800657b6b8bad064470f89b8a08759df65517ab30eea1869ed478127246108",
+      "size": 702
+    },
+    {
+      "relative_path": "templates/donate/archer.png",
+      "sha256": "75c7ccb57bf98a7901ef8e72983b3b9e3ee8b5ba45c0382ac69a36725375c0a2",
+      "size": 8926
+    },
+    {
+      "relative_path": "templates/donate/archer_dnt.png",
+      "sha256": "000f13ddf4b5d69182d1598f4293071e7525b9abfddc087cfa2cb0019f9b0554",
+      "size": 4630
+    },
+    {
+      "relative_path": "templates/donate/baby_dragon.png",
+      "sha256": "9057f47feecda25afce64979f42511160ce73a4b14367007241ee256ed8f36da",
+      "size": 6883
+    },
+    {
+      "relative_path": "templates/donate/baby_dragon_dnt.png",
+      "sha256": "bae0487347d5fa603026797b1021bfc794d7e73be1cb729983489958c2be093e",
+      "size": 4739
+    },
+    {
+      "relative_path": "templates/donate/ballon.png",
+      "sha256": "68b61d1b2d0e006ca507551a10955bea4cbc1860b01d2b20c0159279f1020c98",
+      "size": 9891
+    },
+    {
+      "relative_path": "templates/donate/ballon_dnt.png",
+      "sha256": "1d8e478989578323bddd5229e0f3cffcdb70e4f21c6f98b5756cedad1b1416ad",
+      "size": 5463
+    },
+    {
+      "relative_path": "templates/donate/barbarian.png",
+      "sha256": "c9ab0ada64a47695688a8f74ae16d436d5492c43d137c81b3145b93ef933a208",
+      "size": 9095
+    },
+    {
+      "relative_path": "templates/donate/barbarian_dnt.png",
+      "sha256": "25cbe1764eaadbf5956bcc6717f7338d1cfce6a05e28c95522c8262de8a4dba9",
+      "size": 4049
+    },
+    {
+      "relative_path": "templates/donate/bat_spell.png",
+      "sha256": "3303662de6a36077f8b73350ba05ca6ab0e9416362b2bc1e5749d795f2195da7",
+      "size": 9653
+    },
+    {
+      "relative_path": "templates/donate/bat_spell_dnt.png",
+      "sha256": "ab1376ace288ed92adcb74ee7e81ae118cbd562311e74629c0348915a0d5fc33",
+      "size": 4281
+    },
+    {
+      "relative_path": "templates/donate/battle_bimp.png",
+      "sha256": "dad296179c4c9007081f540291cdf4819705599c09d07ad0225f22da47ca4374",
+      "size": 9169
+    },
+    {
+      "relative_path": "templates/donate/battle_bimp_dnt.png",
+      "sha256": "727c8aa91e8c73074b23bfb437a8cedceed86a33b9733f6405fbd991b7db3e58",
+      "size": 4874
+    },
+    {
+      "relative_path": "templates/donate/battle_drill.png",
+      "sha256": "8cb9637b8cfe7e6e3f6e4e9cb37f1965af917316fa4b1ce2aed9762e2eb8d4d0",
+      "size": 8457
+    },
+    {
+      "relative_path": "templates/donate/battle_drill_dnt.png",
+      "sha256": "29e7d14c3c60d6a213f12db2ad7798b5d01de8438a80d1f6ea6a6e573221c948",
+      "size": 5213
+    },
+    {
+      "relative_path": "templates/donate/bowler.png",
+      "sha256": "f37b454c4f224ec50431b8b2145b5c8be01451aa02f24cfce0bbb1708e703cb9",
+      "size": 7789
+    },
+    {
+      "relative_path": "templates/donate/bowler_dnt.png",
+      "sha256": "9fa2bb45520dffcea7d75ec0d1e5a762d698272a211703d76b921c658e085bec",
+      "size": 4119
+    },
+    {
+      "relative_path": "templates/donate/clone_spell.png",
+      "sha256": "9cba03ad1b977f61d4a912d798a38da60b0504b904f80c992e53bef89f52e86d",
+      "size": 8517
+    },
+    {
+      "relative_path": "templates/donate/clone_spell_dnt.png",
+      "sha256": "54e451e02169b97899192b4efc530bb14ccf2a8e6e6d10f029ac35a613eda9df",
+      "size": 4215
+    },
+    {
+      "relative_path": "templates/donate/close_chat.png",
+      "sha256": "b1d1c873c2eae2616e3f916063c58f5694a2da3eda6f87dde489fd2fa42914cd",
+      "size": 1514
+    },
+    {
+      "relative_path": "templates/donate/donate_button.png",
+      "sha256": "efc6923bf620ea0f714c0027ce92ec4eaa8e230109d7e97dbbb43340bbbde7f2",
+      "size": 3934
+    },
+    {
+      "relative_path": "templates/donate/dragon.png",
+      "sha256": "34b482c10cfc83ef11c4a988e677a7ce495531a4351ccc56df6ed48acd5165d5",
+      "size": 8454
+    },
+    {
+      "relative_path": "templates/donate/dragon_dnt.png",
+      "sha256": "2a9d35bfc9983f04b584630df5752267da13e7d2a35509fa48f30a48ca9b12f5",
+      "size": 4875
+    },
+    {
+      "relative_path": "templates/donate/dragon_rider.png",
+      "sha256": "89f99c35f32b936f89d6040a4461acb11e58e53549d6c4609cb48743043f8a5f",
+      "size": 8685
+    },
+    {
+      "relative_path": "templates/donate/dragon_rider_dnt.png",
+      "sha256": "420fd1ed7de51803d0656621977dc25c76a774e8102a9e19a5314d9899dbea53",
+      "size": 5277
+    },
+    {
+      "relative_path": "templates/donate/druid.png",
+      "sha256": "726f0d6d9de2578856f068d3a53e4e4ccd0c0f6945b836700f6250177088b4e9",
+      "size": 8254
+    },
+    {
+      "relative_path": "templates/donate/druid_dnt.png",
+      "sha256": "e9cfa3b3173096bfe7623bf3c14df2c0706e11039ca04aebb43c2462572476f7",
+      "size": 4688
+    },
+    {
+      "relative_path": "templates/donate/earthquake_spell.png",
+      "sha256": "c415813ce71e68032fa44a35a02fc4cac6bed2dd9c7a4e0699f2f86fcb7ccb4b",
+      "size": 7025
+    },
+    {
+      "relative_path": "templates/donate/earthquake_spell_dnt.png",
+      "sha256": "ff10d53f3738019d9537d9c69702b759112e7c66ef8b38845b5e2ea4db71f596",
+      "size": 4038
+    },
+    {
+      "relative_path": "templates/donate/electro_dragon.png",
+      "sha256": "73c3af9a40a439b3271c7621cdd40fa4b0af15a59d4705e15de58faa06d1a78d",
+      "size": 8200
+    },
+    {
+      "relative_path": "templates/donate/electro_dragon_dnt.png",
+      "sha256": "5c11aed206a45fedc98c5b78771965b005a54572ee5782f82e53d265243e5ae0",
+      "size": 4857
+    },
+    {
+      "relative_path": "templates/donate/electro_titan.png",
+      "sha256": "a487df6b8dadcf9e88dccf2c10b401905f291e69316fb5cf516f2234ad800b90",
+      "size": 9917
+    },
+    {
+      "relative_path": "templates/donate/electro_titan_dnt.png",
+      "sha256": "9647dfdd57e8ca52989fe9f415e80a0c41ca821b9d0879c41c211f557a2ab41e",
+      "size": 4915
+    },
+    {
+      "relative_path": "templates/donate/flame_flinger.png",
+      "sha256": "a23558aeb79a6be3382c15523291a51330115afa7936b2cf8de44aac8ab34bbb",
+      "size": 7215
+    },
+    {
+      "relative_path": "templates/donate/flame_flinger_dnt.png",
+      "sha256": "4491c14dc0976cc7d5a0aa735f117a5b4168c996ce634dc83468502779dae911",
+      "size": 5212
+    },
+    {
+      "relative_path": "templates/donate/freeze_spell.png",
+      "sha256": "55d769dfec13076a64d750718bf2ae1cc5fb0565dd9cc11820381629489966ff",
+      "size": 7458
+    },
+    {
+      "relative_path": "templates/donate/freeze_spell_dnt.png",
+      "sha256": "95ebdca4f8ba6c761ffd03a9681e0074540981d0db4ff4470605260ea674f9de",
+      "size": 4038
+    },
+    {
+      "relative_path": "templates/donate/furnace.png",
+      "sha256": "69be1bf8835c312d0862289389dc3064334428db9d9a83c3f2d09be93c265276",
+      "size": 8735
+    },
+    {
+      "relative_path": "templates/donate/furnace_dnt.png",
+      "sha256": "ca9bf03b6a80403261b90c83c3143713b65d99fe3e942cc639d305d5e2a8a3b2",
+      "size": 5482
+    },
+    {
+      "relative_path": "templates/donate/gach.png",
+      "sha256": "d3b7c4ebd6d3d9fbb762be69baf085592403a079f8ecd3ac340f4ae5c870dd5e",
+      "size": 679
+    },
+    {
+      "relative_path": "templates/donate/giant.png",
+      "sha256": "863e2c51f5320fa283cb5540847f59fef98cf036d4c9f6f23e053971d4bf6072",
+      "size": 8981
+    },
+    {
+      "relative_path": "templates/donate/giant_dnt.png",
+      "sha256": "e75b4d1db0048a6b3695df9b62630495c5b035179a4309c4e07f396368c71ba7",
+      "size": 4129
+    },
+    {
+      "relative_path": "templates/donate/goblin.png",
+      "sha256": "26858cc826b38c1d860eaf990897df06a5a7b8679d0e7954caec82a37c64bac5",
+      "size": 9008
+    },
+    {
+      "relative_path": "templates/donate/goblin_dnt.png",
+      "sha256": "82eed31ba4c4deedf5b4cf72b8dd999538d1ee7ae1972da5fa2097f8cbac8559",
+      "size": 4856
+    },
+    {
+      "relative_path": "templates/donate/golem.png",
+      "sha256": "8bb9592ad9406c5eb29048260bb1c7b39a36246b411c539dfc29991d7c73f57e",
+      "size": 8278
+    },
+    {
+      "relative_path": "templates/donate/golem_dnt.png",
+      "sha256": "d2daff3e19836d70b1c1198cab42f93f203b755ad8737094adb6e9321abd3a8d",
+      "size": 4665
+    },
+    {
+      "relative_path": "templates/donate/haste_spell.png",
+      "sha256": "526228790163b34a7021b74df02b3021a02896eff3657640d8ff392d77e2cc6b",
+      "size": 6431
+    },
+    {
+      "relative_path": "templates/donate/haste_spell_dnt.png",
+      "sha256": "0f5794df41249879b34666dd7e650223ee14ad00101aa7d0066389355f081bd9",
+      "size": 4034
+    },
+    {
+      "relative_path": "templates/donate/headhunter.png",
+      "sha256": "593fd332315c6256fb1a759c0a18f057e4a2741e006a4f3e8e20a4ad55f88d95",
+      "size": 7282
+    },
+    {
+      "relative_path": "templates/donate/headhunter_dnt.png",
+      "sha256": "055504062e9531b796b14e040f375eecfcfec2f0555c1406debdb553ee801e88",
+      "size": 4341
+    },
+    {
+      "relative_path": "templates/donate/healer.png",
+      "sha256": "435bad7d45a9d382c323c1cb264871e2f3b3c8b69efbddf1d2c6b163f7ab4e01",
+      "size": 9142
+    },
+    {
+      "relative_path": "templates/donate/healer_dnt.png",
+      "sha256": "af021e25514b1d92062820efc76fcfed6dbb896cf124dcf2f6e4a680906d5841",
+      "size": 4824
+    },
+    {
+      "relative_path": "templates/donate/healing_spell.png",
+      "sha256": "a80203a036253ada6c6992a09930f3441b611c53e432dcbe99c903f1f6475e2b",
+      "size": 8440
+    },
+    {
+      "relative_path": "templates/donate/healing_spell_dnt.png",
+      "sha256": "1c17d4d6cce732e225514907564235c55eb9f8ae59aed3fdc764b50edf3cd29c",
+      "size": 4006
+    },
+    {
+      "relative_path": "templates/donate/hog_rider.png",
+      "sha256": "05c0c9a778d99a79e8e2f520c8b85daed7cbb2bef5f5a486c53fba5cf7f102f5",
+      "size": 7965
+    },
+    {
+      "relative_path": "templates/donate/hog_rider_dnt.png",
+      "sha256": "229e6e66dfb23a0053b256c484e2588d2793b24b0e65f20f1eaceaf8fa412ced",
+      "size": 5088
+    },
+    {
+      "relative_path": "templates/donate/ice_block_spell.png",
+      "sha256": "5204ec2860c7ce17f1f2d373b681e2d52ff011938588ac8e7075dbc3ffb43191",
+      "size": 5621
+    },
+    {
+      "relative_path": "templates/donate/ice_block_spell_dnt.png",
+      "sha256": "6c60d3a6c675cc760a5c5026a456fa20d111fb69932fc4aa0f77ec56c94ef231",
+      "size": 4221
+    },
+    {
+      "relative_path": "templates/donate/ice_golem.png",
+      "sha256": "4a84fcc39596367634b0b9de4d1f78ed9e123fbf4c57cdd135d3d105a36a1f3e",
+      "size": 8237
+    },
+    {
+      "relative_path": "templates/donate/ice_golem_dnt.png",
+      "sha256": "2939a1b4a6c901a240084fd00846693afe39d4a24d655494843175cb69babe0d",
+      "size": 4180
+    },
+    {
+      "relative_path": "templates/donate/ice_hound.png",
+      "sha256": "3832a60c3fe9127f1912e1d5e1a9c2f3ceb046db30b8edc7b97ba3c558d17f2b",
+      "size": 8300
+    },
+    {
+      "relative_path": "templates/donate/ice_hound_dnt.png",
+      "sha256": "93cc155f36d9088ad5608449139f40f02900c854d43b18d27c6cfb15fe150cfe",
+      "size": 4927
+    },
+    {
+      "relative_path": "templates/donate/inferno_dragon.png",
+      "sha256": "8b174c880487b2104d55bf5e9ce91c154466a630136897d1d8b48a0ea7904253",
+      "size": 8415
+    },
+    {
+      "relative_path": "templates/donate/inferno_dragon_dnt.png",
+      "sha256": "29b0350c952cf70b00097e53d565de7500795bbcb8b27e7203c7f4d708281392",
+      "size": 5161
+    },
+    {
+      "relative_path": "templates/donate/invisibility_spell.png",
+      "sha256": "684a04f320dcb78f1452a2d7d0662eb6ca71c1a409bcb2bf23eb19698c357c51",
+      "size": 5856
+    },
+    {
+      "relative_path": "templates/donate/invisibility_spell_dnt.png",
+      "sha256": "d77357f1515c5d55538bbd7e5f9cffc6454d55bcad389ddf43c7cbe5e05155f1",
+      "size": 3526
+    },
+    {
+      "relative_path": "templates/donate/jump_spell.png",
+      "sha256": "0769ce58946a9b4b8b3d2bda81d3e8f03eee432874f400a95187d4c1c508c089",
+      "size": 6840
+    },
+    {
+      "relative_path": "templates/donate/jump_spell_dnt.png",
+      "sha256": "ce4573f590a37182f9df348a5c5b0654cd67319c27a02c4ad542d33ad6c1722d",
+      "size": 4311
+    },
+    {
+      "relative_path": "templates/donate/lava.png",
+      "sha256": "011652e16d6c4e4f981814089f8251a75cb3f482e8c17bf7f611c6923acd84bc",
+      "size": 7596
+    },
+    {
+      "relative_path": "templates/donate/lava_dnt.png",
+      "sha256": "f4bd5bc66c554766dd8a60a0ad1d9085fe7e345ff7862e5e069ae389f1df6cc6",
+      "size": 4564
+    },
+    {
+      "relative_path": "templates/donate/lightning_spell.png",
+      "sha256": "7abf910519a3bbc12eb887470ccca1fc2fb2dd327f1969a34868474ab0996c4f",
+      "size": 6731
+    },
+    {
+      "relative_path": "templates/donate/lightning_spell_dnt.png",
+      "sha256": "53cd294aa62b528d3ab2c9df8632b07b23ece18c5f1198add911a947388e93da",
+      "size": 3688
+    },
+    {
+      "relative_path": "templates/donate/log_launcher.png",
+      "sha256": "a17fd67330fa44dcaf4fd267997813e80dce8f2f41ccf04e12d299eca8107331",
+      "size": 6231
+    },
+    {
+      "relative_path": "templates/donate/log_launcher_dnt.png",
+      "sha256": "b5a89741cafabd38b2ce70eda3df68e4118b858702d071a753e5bb6f58fb2efa",
+      "size": 4455
+    },
+    {
+      "relative_path": "templates/donate/meteor_golem.png",
+      "sha256": "87b7dca1d516f9870b878d2a97fb31eb5e6f6f7967af584444a23b8622d85840",
+      "size": 9428
+    },
+    {
+      "relative_path": "templates/donate/meteor_golem_dnt.png",
+      "sha256": "c2c946e93ea230bbf9e5086bbfc8f40866c804991b29f872597f5f5eb74167d2",
+      "size": 5186
+    },
+    {
+      "relative_path": "templates/donate/miner.png",
+      "sha256": "9d3a5576cd9af10876dde761fdc4a400a74829ed9423fb8a4446b70a78bf2bc0",
+      "size": 7760
+    },
+    {
+      "relative_path": "templates/donate/miner_dnt.png",
+      "sha256": "04ed09d41dd46b03e46f44fce9c6360228604da05f1859e1f8ad7b5f3f94ea21",
+      "size": 4574
+    },
+    {
+      "relative_path": "templates/donate/mini_warden.png",
+      "sha256": "a97a79c71b35ebee919fa005575e3d9e984a1ed402b945f4a8fab86e5797593d",
+      "size": 6406
+    },
+    {
+      "relative_path": "templates/donate/mini_warden_dnt.png",
+      "sha256": "c9ec524c7a57c80491fbe1e76cdb78652d8b2a2f26955257a0692215903db17d",
+      "size": 4323
+    },
+    {
+      "relative_path": "templates/donate/minion.png",
+      "sha256": "95edc70cd67047850b80db302e03930ecddd93aae56ffd45ec15f0e441d2271f",
+      "size": 8333
+    },
+    {
+      "relative_path": "templates/donate/minion_dnt.png",
+      "sha256": "a6f01f7dbd2fa6b5fc1b238c551067cd59e641a17139fb6f047dba7ee3c5c52f",
+      "size": 4628
+    },
+    {
+      "relative_path": "templates/donate/open_chat.png",
+      "sha256": "b4d7e17046528f683b562908546e7849d11a23c4df44a4ff3b6674b69e570eec",
+      "size": 1875
+    },
+    {
+      "relative_path": "templates/donate/overgrowth_spell.png",
+      "sha256": "56643225459c1b12ecf13d5d2a9d33113dc55141ac7f762910d35edad0a7a4a7",
+      "size": 8136
+    },
+    {
+      "relative_path": "templates/donate/overgrowth_spell_dnt.png",
+      "sha256": "7b63798d066761e470248301abbe8ecb41300e92794402da53025217ae696ad5",
+      "size": 4413
+    },
+    {
+      "relative_path": "templates/donate/pekka.png",
+      "sha256": "192148a64136596aaff39ca0af10708003c0aaf256765c0bbe7fa9f1beb26eb6",
+      "size": 7328
+    },
+    {
+      "relative_path": "templates/donate/pekka_dnt.png",
+      "sha256": "838ede45ba71aaa1facd4ce36792d463311a7e04ef5ec819cfee24d6ed86de5a",
+      "size": 4318
+    },
+    {
+      "relative_path": "templates/donate/poison_spell.png",
+      "sha256": "e60973bd75f972848665e7e76252b54783c186f6f6c0e868e6fb28c26771b51c",
+      "size": 6177
+    },
+    {
+      "relative_path": "templates/donate/poison_spell_dnt.png",
+      "sha256": "c2058b14c38d585b660249ef944210a43e0aa61cae138396ed255abd06142e38",
+      "size": 4068
+    },
+    {
+      "relative_path": "templates/donate/rage_spell.png",
+      "sha256": "6f401a899e69c3efea49f81e975ba5e0005b99bd93db172911911ecb80b622b7",
+      "size": 7317
+    },
+    {
+      "relative_path": "templates/donate/rage_spell_dnt.png",
+      "sha256": "9288b34110c0d7ac31fc3be4822338d58bd0afdc29310cf0fd7cc587715de3db",
+      "size": 4343
+    },
+    {
+      "relative_path": "templates/donate/recall_spell.png",
+      "sha256": "8ee82b94dde71645a74ec982f25e4b021a00ebc2c7a74ba7b340052d1cc51196",
+      "size": 5918
+    },
+    {
+      "relative_path": "templates/donate/recall_spell_dnt.png",
+      "sha256": "f19edd8ef10ae9dbcb7de88703b5531ca2adf80f3ea272619f58a6d364749d8c",
+      "size": 3403
+    },
+    {
+      "relative_path": "templates/donate/revive_spell.png",
+      "sha256": "0e955a245301d6b02ddecd77c39917b75bdeec2d134313abb658481aa177dc39",
+      "size": 6525
+    },
+    {
+      "relative_path": "templates/donate/revive_spell_dnt.png",
+      "sha256": "33f21cb2657b0637fac8c63bb98def9cc4b0b30c5bffc18bd76176f60fc8c50c",
+      "size": 4124
+    },
+    {
+      "relative_path": "templates/donate/rocket_ballon.png",
+      "sha256": "6660a1129d3f55e1093287af3371e21509645f507c9e1609cae11bb226e9de09",
+      "size": 9587
+    },
+    {
+      "relative_path": "templates/donate/rocket_ballon_dnt.png",
+      "sha256": "f8fbd50cc24795c01f35bd75d4db488bd1dfada0330241078af67d357ef73327",
+      "size": 5070
+    },
+    {
+      "relative_path": "templates/donate/root_rider.png",
+      "sha256": "4bd6ca5f4d69d317c2c5b552d350d2517ac2615ba7d901e13885a2f5c080fe0d",
+      "size": 8241
+    },
+    {
+      "relative_path": "templates/donate/root_rider_dnt.png",
+      "sha256": "e5a490735eb7c2a6eb584a9c2148b8123a151f95b785dede25f3eff40e7c4629",
+      "size": 4983
+    },
+    {
+      "relative_path": "templates/donate/siege_barracks.png",
+      "sha256": "b9688f2fe5f4ae9b9aabea2d5259ff82bf39624f770449345884399d1a7c9181",
+      "size": 8269
+    },
+    {
+      "relative_path": "templates/donate/siege_barracks_dnt.png",
+      "sha256": "ac73204495cee8c4ac3e2c781969a02d1aa656fd4493957ef7d54e60aff71ef1",
+      "size": 4883
+    },
+    {
+      "relative_path": "templates/donate/skeleton_spell.png",
+      "sha256": "cbf7d82500a833495bc4fdc1349353f93eb2fa58404d04d069da0f196f9333cf",
+      "size": 8219
+    },
+    {
+      "relative_path": "templates/donate/skeleton_spell_dnt.png",
+      "sha256": "feb1694abe9078a866be797965ad57997085e0dffcabaf5687da70c1393fdca5",
+      "size": 4139
+    },
+    {
+      "relative_path": "templates/donate/sky_wagon.png",
+      "sha256": "7dd438809bfb788cd69617fd02d4fedee5d374c7e264a925ffc8b74b9355a80e",
+      "size": 12201
+    },
+    {
+      "relative_path": "templates/donate/sky_wagon_dnt.png",
+      "sha256": "a0f2208cf17c40dd2d084fe5efbe400380fdc9ee594c36ba1042a048ddfff415",
+      "size": 6407
+    },
+    {
+      "relative_path": "templates/donate/sneaky_goblin.png",
+      "sha256": "d8096f9790584d882a13aa57c7f3ce61eb87cb000ff18dbdc0e56d115f26c80c",
+      "size": 8741
+    },
+    {
+      "relative_path": "templates/donate/sneaky_goblin_dnt.png",
+      "sha256": "6261eec7ca8da4c695a539a58d766edafe552d3c758e0ea842647e52b6bcc41e",
+      "size": 4385
+    },
+    {
+      "relative_path": "templates/donate/stone_slammer.png",
+      "sha256": "af8732c23b460ad76e3b868586e364407a673057d8f4a6de26498a7100aa9ef9",
+      "size": 7771
+    },
+    {
+      "relative_path": "templates/donate/stone_slammer_dnt.png",
+      "sha256": "4085405f1af625bf490d7b1939890313905a52cf23687dafefe0cecfa3a1dd6e",
+      "size": 4835
+    },
+    {
+      "relative_path": "templates/donate/super_archer.png",
+      "sha256": "8189642863b1e993ae63ed94670fd8c5044a5fb58df3526ac935fb5a47893209",
+      "size": 8986
+    },
+    {
+      "relative_path": "templates/donate/super_archer_dnt.png",
+      "sha256": "319d4d1f42871320e7b12a0fca06e7566ebc8e6cc7a8c42e2fdeec1aaf47fe06",
+      "size": 4525
+    },
+    {
+      "relative_path": "templates/donate/super_barbarian.png",
+      "sha256": "f209be02954515f01746873885183891bccc2563b8e28c4bdc150297c53c94f3",
+      "size": 11202
+    },
+    {
+      "relative_path": "templates/donate/super_barbarian_dnt.png",
+      "sha256": "96207e6c24418663ad26c9bc17eb7199f70b7af4b1d8ac5979c7b6c28d862845",
+      "size": 5395
+    },
+    {
+      "relative_path": "templates/donate/super_bowler.png",
+      "sha256": "0f012ef821b169ccabb021d532c1de700ecbf96bc82c724db594c4fb0f8344c6",
+      "size": 8155
+    },
+    {
+      "relative_path": "templates/donate/super_bowler_dnt.png",
+      "sha256": "06e2c38da3899eb35e07a5fcfe7f05ba7ea01e38beacf95eff1885844fdd4159",
+      "size": 4676
+    },
+    {
+      "relative_path": "templates/donate/super_dragon.png",
+      "sha256": "fba85cf708da43e835973c5eeef91d0013dd8e84f40fdb936b9332c2e46f6aa5",
+      "size": 9466
+    },
+    {
+      "relative_path": "templates/donate/super_dragon_dnt.png",
+      "sha256": "6b54951f9ee27605222da07d16a3e796cf0fdecfae91a447d877a5ef305e040f",
+      "size": 5408
+    },
+    {
+      "relative_path": "templates/donate/super_giant.png",
+      "sha256": "b2f54cc7b5262f82ea5efb816684e0e152562358fc8452adc877c6452fecc109",
+      "size": 9582
+    },
+    {
+      "relative_path": "templates/donate/super_giant_dnt.png",
+      "sha256": "9781d278582b442e75624d3be927af857cfe42c41f26176ae68191fa5e42ad20",
+      "size": 4592
+    },
+    {
+      "relative_path": "templates/donate/super_hog_rider.png",
+      "sha256": "9b8ea905fe7252ebbe7712e8f71c3d853f159c79913ac5a97268e521f874b964",
+      "size": 8276
+    },
+    {
+      "relative_path": "templates/donate/super_hog_rider_dnt.png",
+      "sha256": "f655f31c90f9e3631e22e630d345ecb88e3fb6c74b9043c507e5116e4969c8d1",
+      "size": 4934
+    },
+    {
+      "relative_path": "templates/donate/super_miner.png",
+      "sha256": "ffcb161529004e6a2d2165301f5289e99b7f6c3bf4cf26abf43cf2b8fa19917a",
+      "size": 9534
+    },
+    {
+      "relative_path": "templates/donate/super_miner_dnt.png",
+      "sha256": "346660344e4472858fedfdbac3f8be560f4f30aa58b2d5b47a8fd2032e93646f",
+      "size": 5070
+    },
+    {
+      "relative_path": "templates/donate/super_minion.png",
+      "sha256": "47b8df9d669f2a981bc50b4b99503cce13d6b6d487213ea79719dcc0c8bc0a1b",
+      "size": 7961
+    },
+    {
+      "relative_path": "templates/donate/super_minion_dnt.png",
+      "sha256": "655fe5636c6b95ff642a546c9b4f96d4e241c4c9f1bedd7d5354e9594bc6d2ca",
+      "size": 4683
+    },
+    {
+      "relative_path": "templates/donate/super_valkyrie.png",
+      "sha256": "ce149b6a1376557e897b293eb11cbbe2c0c5194cf18b001872633f907890a4e0",
+      "size": 6573
+    },
+    {
+      "relative_path": "templates/donate/super_valkyrie_dnt.png",
+      "sha256": "c5638187c5576977bc675d605b4f9f59c58983b32fd24543f8b13ee32a41a786",
+      "size": 4385
+    },
+    {
+      "relative_path": "templates/donate/super_wall_breaker.png",
+      "sha256": "ca4588d1e6ec3fd193f47a89398311a03024e57067783ee6464d1a4daa3784f8",
+      "size": 8951
+    },
+    {
+      "relative_path": "templates/donate/super_wall_breaker_dnt.png",
+      "sha256": "f57d7bcd87a5cdf2889bd03d597af3133b9c7a11284b5efbbc909b2b38ef076b",
+      "size": 5386
+    },
+    {
+      "relative_path": "templates/donate/super_witch.png",
+      "sha256": "59f65ad05a4592c9dabc350466208d8b5367cea33199ccd9b6f9bcd6ac497641",
+      "size": 8680
+    },
+    {
+      "relative_path": "templates/donate/super_witch_dnt.png",
+      "sha256": "29350ca80051e92007423b73b9b3751301644a19c98cdb5ddb2098cf8128b19e",
+      "size": 5212
+    },
+    {
+      "relative_path": "templates/donate/super_wizard.png",
+      "sha256": "15e073b5fdbe90c62572ae4a3801e64615514584930308c09c6bb93289dc402e",
+      "size": 7798
+    },
+    {
+      "relative_path": "templates/donate/super_wizard_dnt.png",
+      "sha256": "e541b405015aeacf4cba48ec3b2abcc2284ba3d6dbece0574c3aa3cecb5abefd",
+      "size": 4872
+    },
+    {
+      "relative_path": "templates/donate/super_yeti.png",
+      "sha256": "571e541437120008043bfedf43f257ba756aec450c4a8c06efecddf132dd6d94",
+      "size": 8947
+    },
+    {
+      "relative_path": "templates/donate/super_yeti_dnt.png",
+      "sha256": "bd27874716268d951c7a958b14e92c7350e7ad80397ab8b6414fa4b548b5e138",
+      "size": 4844
+    },
+    {
+      "relative_path": "templates/donate/thrower.png",
+      "sha256": "23a193fbc9612b49a439c371d1b26ad49487591941f4ffe0b4d46fdb7baa1ec7",
+      "size": 9844
+    },
+    {
+      "relative_path": "templates/donate/thrower_dnt.png",
+      "sha256": "ed9c4a3600b724e2205479f68a2a23a7724b2cd8bd6193e7f21ba128aa289eeb",
+      "size": 4823
+    },
+    {
+      "relative_path": "templates/donate/totem_spell.png",
+      "sha256": "5102edc1a3e30d922b0a1de1f7481ced39a635a6ff0a39af771f6ccddfbbe9b9",
+      "size": 5442
+    },
+    {
+      "relative_path": "templates/donate/totem_spell_dnt.png",
+      "sha256": "ad8bb00fa3dbaa6812de31e7ddb06087fbb282716238d29c9bd67ee3016b8001",
+      "size": 4482
+    },
+    {
+      "relative_path": "templates/donate/troop_launcher.png",
+      "sha256": "cd6755f7611ade0e153ee717d1ac564c43ba8b1644340e473cbd2b3a94a8a59b",
+      "size": 8392
+    },
+    {
+      "relative_path": "templates/donate/troop_launcher_dnt.png",
+      "sha256": "eefbc3c5ac88e011c34f95d907588bd83b1deb55ce3eff0944d3b290c3f7e1cb",
+      "size": 5334
+    },
+    {
+      "relative_path": "templates/donate/valkyrie.png",
+      "sha256": "e62714123faa12136d1116fab686d4639cfa9313b06cea05c13b8d485979ac01",
+      "size": 8569
+    },
+    {
+      "relative_path": "templates/donate/valkyrie_dnt.png",
+      "sha256": "3ef835c58511a5ea2f01b7aa8f2cc506a71e58d980ccf01cda9247f7b6298352",
+      "size": 4623
+    },
+    {
+      "relative_path": "templates/donate/wall_breaker.png",
+      "sha256": "0e44dc93b55a5a0247dae94df92421d025ec3d247d9106b1c09f3485d61efcd0",
+      "size": 10401
+    },
+    {
+      "relative_path": "templates/donate/wall_breaker_dnt.png",
+      "sha256": "f201c9921eedb3c53f96b8635743d7e23adf41d82fcabcbf254dcf0fdfdf4b3c",
+      "size": 4815
+    },
+    {
+      "relative_path": "templates/donate/wall_wrecker.png",
+      "sha256": "9b8f139c42bf7a7cacddb44dc9be7f175ad493d304dfb28d3bc106080e400a77",
+      "size": 11492
+    },
+    {
+      "relative_path": "templates/donate/wall_wrecker_dnt.png",
+      "sha256": "b51d044f2d44b42ff2b2a39db83ddc515aad225601cd35dd207b4fd7ca916881",
+      "size": 4355
+    },
+    {
+      "relative_path": "templates/donate/witch.png",
+      "sha256": "05aeab941f52e02fbc691acd759ea66f6984fe4b6c872d976381cbd7a93571ba",
+      "size": 6578
+    },
+    {
+      "relative_path": "templates/donate/witch_dnt.png",
+      "sha256": "2ed72a3c8d218244e9b9297b371ef2546f18ff27665420fda1f3d863dba1a030",
+      "size": 4578
+    },
+    {
+      "relative_path": "templates/donate/wizard.png",
+      "sha256": "6d2186881847edadfed4d6cf136546ef38d205fa41d9ccf40d5aff66c4331a8c",
+      "size": 8477
+    },
+    {
+      "relative_path": "templates/donate/wizard_dnt.png",
+      "sha256": "3ef6defefdc6de70f0df6ac15ca9956375371db6bd266f978d1a537bc110ef05",
+      "size": 4965
+    },
+    {
+      "relative_path": "templates/donate/yeti.png",
+      "sha256": "cc51e1e8b10d70edaf3616c58a1223b3172f7da5c509302fefdf6a0f58dff62b",
+      "size": 7537
+    },
+    {
+      "relative_path": "templates/donate/yeti_dnt.png",
+      "sha256": "4fb6b20cf578e5090f9ec7b27df2c97b4061d3d8de1198be953ee2899551b562",
+      "size": 4219
+    },
+    {
+      "relative_path": "templates/dongdat.png",
+      "sha256": "9e6c8bafe978ce7f42dd6567c3fceee01113a1eabf05a14c8cbe1bd75ff50284",
+      "size": 11222
+    },
+    {
+      "relative_path": "templates/dragon.png",
+      "sha256": "b77eee28cef49fc9acd9a86a3f47383e65276b84f71fa4a8626d0b0f9042f2d6",
+      "size": 16350
+    },
+    {
+      "relative_path": "templates/dragon_click.png",
+      "sha256": "14ec8b478f6d8c856deea236d5d27bee1ca45bc8a059fb0db1d1e3703fc5a56b",
+      "size": 12663
+    },
+    {
+      "relative_path": "templates/dragon_duke.png",
+      "sha256": "5889b174576e93d8a8065802f2e062649ca9a19d2377ed794100cf3658596cb6",
+      "size": 11919
+    },
+    {
+      "relative_path": "templates/dragon_rider.png",
+      "sha256": "7fc51c5053c31d4c053eab5ca25589b4bc67e9648ae409d6e44c331ff558c7a9",
+      "size": 14390
+    },
+    {
+      "relative_path": "templates/dragon_rider_click.png",
+      "sha256": "c7bcbebcfcef40d072e18f3f7ef0e75344948a0834a67bc870c1770456106317",
+      "size": 10770
+    },
+    {
+      "relative_path": "templates/drop_ship.png",
+      "sha256": "08444ed41c52a65e195bb980b8a3ef76a4559615ca9b263ecca9af6b41c4c58a",
+      "size": 10380
+    },
+    {
+      "relative_path": "templates/drop_ship_click.png",
+      "sha256": "6a0e95f9519331fd10b218cf30c29dda3022795398733393861009dfcfba52cb",
+      "size": 11864
+    },
+    {
+      "relative_path": "templates/drop_t11.png",
+      "sha256": "c225b71f94dc9e7fb84815bdf7ca0392a4aad45949639c98c7a5b7c199f81e67",
+      "size": 3703
+    },
+    {
+      "relative_path": "templates/drop_t12.png",
+      "sha256": "81efb448a32c1e93958090674e505ed2e7b97fdd289bf3fabd5e2b3d5b0eae16",
+      "size": 6770
+    },
+    {
+      "relative_path": "templates/drop_t2.png",
+      "sha256": "d548fed671e961b3609a8fe937330b54adfa38b4872123eaf296c2d233a737e0",
+      "size": 2888
+    },
+    {
+      "relative_path": "templates/drop_t3.png",
+      "sha256": "282af71b7cced5e0166be2ddacdf197ff72ead40c9da113aaa707e8d479b9da7",
+      "size": 2980
+    },
+    {
+      "relative_path": "templates/drop_t4.png",
+      "sha256": "2b36f7bf1fd5055a0a2313d7b7298b4c0b1bd08ee9ca75c7aa294069529887a5",
+      "size": 3487
+    },
+    {
+      "relative_path": "templates/drop_t5.png",
+      "sha256": "3576e2ff3d949f47f2d153f34231e6776de8751041983bc9db656654d8cbf6c1",
+      "size": 4201
+    },
+    {
+      "relative_path": "templates/drop_t6.png",
+      "sha256": "2bcd597ca89b5002e7295fe6c148385e5b0e6fc439f33d79af90f8580e2cf035",
+      "size": 4471
+    },
+    {
+      "relative_path": "templates/drop_t7.png",
+      "sha256": "94234572bf9585df3373c6adb3eb7ccf5ae178876db5247d68dd2466c06af578",
+      "size": 2109
+    },
+    {
+      "relative_path": "templates/drop_t8.png",
+      "sha256": "f90889c0c28104af2f3dffde809c10fd28a44a0d0e88eb2256185fb93ceb8eeb",
+      "size": 1417
+    },
+    {
+      "relative_path": "templates/drop_target.png",
+      "sha256": "6a91268e03540908fe313e5bfdbc97b2b01217ed578f6a7c9cf195275314c400",
+      "size": 9398
+    },
+    {
+      "relative_path": "templates/drop_target2.png",
+      "sha256": "84a72c969790774927e611a949c03f0237889f03bd666d0525f3f6ddd59b5bcb",
+      "size": 7129
+    },
+    {
+      "relative_path": "templates/drop_target3.png",
+      "sha256": "81efb448a32c1e93958090674e505ed2e7b97fdd289bf3fabd5e2b3d5b0eae16",
+      "size": 6770
+    },
+    {
+      "relative_path": "templates/drop_target4.png",
+      "sha256": "c225b71f94dc9e7fb84815bdf7ca0392a4aad45949639c98c7a5b7c199f81e67",
+      "size": 3703
+    },
+    {
+      "relative_path": "templates/drop_target5.png",
+      "sha256": "c7588f688a78fbab41671c7afb4529a4ad7ebfb8052c7aab1b8d1c90f6094a57",
+      "size": 3083
+    },
+    {
+      "relative_path": "templates/dung_combo.png",
+      "sha256": "cf69906e99bb7353f85d6d5f91a7a4f07194d1289d77b2e4f45b3ca24f4b3a48",
+      "size": 2422
+    },
+    {
+      "relative_path": "templates/earthquake_spell.png",
+      "sha256": "9e6c8bafe978ce7f42dd6567c3fceee01113a1eabf05a14c8cbe1bd75ff50284",
+      "size": 11222
+    },
+    {
+      "relative_path": "templates/earthquake_spell_click.png",
+      "sha256": "7a03e5b4b9a4a26f096bddb3904e308682a242b8d14c0ec5620b41bc58db8623",
+      "size": 8429
+    },
+    {
+      "relative_path": "templates/electrofire_wizard.png",
+      "sha256": "6236fb55202ef90a08dabd00929e29d8129a4a07c819ce03430bdc0a34712032",
+      "size": 9750
+    },
+    {
+      "relative_path": "templates/electrofire_wizard_click.png",
+      "sha256": "57050d50baef15a08ba7f2b0b594eba3f4f25105ff361250b7d81443f6605bbc",
+      "size": 9472
+    },
+    {
+      "relative_path": "templates/elixir_confirm_n.png",
+      "sha256": "fba14fed78a6c522c9bde09a5114cae444a9776a7fce59643cf845eb00b41695",
+      "size": 9512
+    },
+    {
+      "relative_path": "templates/elixir_n.png",
+      "sha256": "74b190a01bd5157925a939e47369ac5c2229afa6ea3e21ec7db03baf143809b1",
+      "size": 5552
+    },
+    {
+      "relative_path": "templates/elixir_transparent.png",
+      "sha256": "83e6eb88c34cab44645cd7a875c5511e7e57efc0a30ca87fad64f87128967581",
+      "size": 223833
+    },
+    {
+      "relative_path": "templates/end_battle.png",
+      "sha256": "8816be441b4c8a424017964dfd83dcf9b0a5626959a4c4b00a2fd245ceec6006",
+      "size": 7486
+    },
+    {
+      "relative_path": "templates/event/builder/baby_dragon.png",
+      "sha256": "43307ea2383480ba2240560371f816a8ca11c6c9d5a954ebc7452c9843f2d675",
+      "size": 7490
+    },
+    {
+      "relative_path": "templates/event/builder/beta_minion.png",
+      "sha256": "c8b19d7efdb82a1179cc1528143fb18bb61847d6b36c87d7d8554fc73b30e5c2",
+      "size": 9455
+    },
+    {
+      "relative_path": "templates/event/builder/bomber.png",
+      "sha256": "e66ac5326708a4dce683747801f15e72f0ec335a7f0aba6d85073865c41bd31f",
+      "size": 6930
+    },
+    {
+      "relative_path": "templates/event/builder/boxer_giant.png",
+      "sha256": "28a88ba393e4b30c384d161acc43bf7e63efad86a6335efba67bb7ff4f6f186d",
+      "size": 8617
+    },
+    {
+      "relative_path": "templates/event/builder/cannon_cart.png",
+      "sha256": "490d84146e7f7777fdafc1f44f48c79394690258992fbc8d793126dec7bd5cb6",
+      "size": 8373
+    },
+    {
+      "relative_path": "templates/event/builder/drop_ship.png",
+      "sha256": "08444ed41c52a65e195bb980b8a3ef76a4559615ca9b263ecca9af6b41c4c58a",
+      "size": 10380
+    },
+    {
+      "relative_path": "templates/event/builder/electrofire_wizard.png",
+      "sha256": "87b1bf6c20d16d03535085481d0b167cafc9f6e3df383ffb8871162bc36c73d8",
+      "size": 9130
+    },
+    {
+      "relative_path": "templates/event/builder/hog_glider.png",
+      "sha256": "f04ce1ba02225ae5aaa44cd006daca9a0aab70cfaee414b0ce7446370db0d10a",
+      "size": 7609
+    },
+    {
+      "relative_path": "templates/event/builder/night_witch.png",
+      "sha256": "e557908970988d09dbbf41d33d3a4274947dcf9982a0c8ed2d8121541f055892",
+      "size": 8741
+    },
+    {
+      "relative_path": "templates/event/builder/power_pekka.png",
+      "sha256": "76cf8810c0df8023565541e7b9b3c2b4c876efe0e7433bbecd2f6a78bc0ae3dc",
+      "size": 6903
+    },
+    {
+      "relative_path": "templates/event/builder/raged_barbarian.png",
+      "sha256": "499787ea941b48489d140e2fb78dd9845a27d32601d4b6977b2dea381916d997",
+      "size": 6528
+    },
+    {
+      "relative_path": "templates/event/builder/sneaky_archer.png",
+      "sha256": "b6b2c6641b01b7a04b1e4609cfc77eb1442f239cdf9b109e64aef3f80237369f",
+      "size": 7690
+    },
+    {
+      "relative_path": "templates/event/main/archer.png",
+      "sha256": "721e2b898c67e5b5c79c80851c1e7b2accd6a502d1f014cf1f7efaff90bb032f",
+      "size": 13573
+    },
+    {
+      "relative_path": "templates/event/main/baby_dragon.png",
+      "sha256": "79d68905b013ad06c619a8bef295e933217a297cded9c96c222986047cee0544",
+      "size": 14698
+    },
+    {
+      "relative_path": "templates/event/main/ballon.png",
+      "sha256": "68b61d1b2d0e006ca507551a10955bea4cbc1860b01d2b20c0159279f1020c98",
+      "size": 9891
+    },
+    {
+      "relative_path": "templates/event/main/barbarian.png",
+      "sha256": "4b8071e394b9f876eaf8feb902565b7e0aadeb48fa4fa0fd7a72a249ee7981de",
+      "size": 12922
+    },
+    {
+      "relative_path": "templates/event/main/bowler.png",
+      "sha256": "eb61c6d5d2c60210d91c874313a3613b328af0fc75c9ded1c07fed0926eb2c7b",
+      "size": 12269
+    },
+    {
+      "relative_path": "templates/event/main/broom_witch.png",
+      "sha256": "b674ed47a6272fa87386e4ec24bd62762cf095667cc6dd9c877a6461af42655b",
+      "size": 16375
+    },
+    {
+      "relative_path": "templates/event/main/dragon.png",
+      "sha256": "34b482c10cfc83ef11c4a988e677a7ce495531a4351ccc56df6ed48acd5165d5",
+      "size": 8454
+    },
+    {
+      "relative_path": "templates/event/main/dragon_rider.png",
+      "sha256": "7fc51c5053c31d4c053eab5ca25589b4bc67e9648ae409d6e44c331ff558c7a9",
+      "size": 14390
+    },
+    {
+      "relative_path": "templates/event/main/druid.png",
+      "sha256": "726f0d6d9de2578856f068d3a53e4e4ccd0c0f6945b836700f6250177088b4e9",
+      "size": 8254
+    },
+    {
+      "relative_path": "templates/event/main/electro_dragon.png",
+      "sha256": "2bbd5eca50a6fbf03a88313b59b4d52b0dcb25e25ba8f7123e7b636fc0c59cdd",
+      "size": 14137
+    },
+    {
+      "relative_path": "templates/event/main/electro_titan.png",
+      "sha256": "a487df6b8dadcf9e88dccf2c10b401905f291e69316fb5cf516f2234ad800b90",
+      "size": 9917
+    },
+    {
+      "relative_path": "templates/event/main/furnace.png",
+      "sha256": "69be1bf8835c312d0862289389dc3064334428db9d9a83c3f2d09be93c265276",
+      "size": 8735
+    },
+    {
+      "relative_path": "templates/event/main/giant.png",
+      "sha256": "94555920ae0d85c09c4ba8e9706c58b3047c479c859dc651fbc74e10c865a6e9",
+      "size": 15573
+    },
+    {
+      "relative_path": "templates/event/main/goblin.png",
+      "sha256": "6cefb55478fced26e7467cdb33b19b155d1392a46ba50449089b345e956c5f5a",
+      "size": 13634
+    },
+    {
+      "relative_path": "templates/event/main/golden_dragon.png",
+      "sha256": "eb76c7584e51b177428af392b1ec042651bb0f93006058a17615fc1f3c01a5ef",
+      "size": 14512
+    },
+    {
+      "relative_path": "templates/event/main/golem.png",
+      "sha256": "43f84c0348b5038a97c406643a0660a7475687593c108872dfc78b36d1b47718",
+      "size": 13841
+    },
+    {
+      "relative_path": "templates/event/main/headhunter.png",
+      "sha256": "c8fc7953c878850daf248fcd5690bf17b6bb1757dea64c87a29a5364d569ee73",
+      "size": 13208
+    },
+    {
+      "relative_path": "templates/event/main/healer.png",
+      "sha256": "82dc14f26be9494854a3b2a88e0ac03a267452d0ae1404d789488b1db14021ce",
+      "size": 15263
+    },
+    {
+      "relative_path": "templates/event/main/hog_rider.png",
+      "sha256": "2fcf531235d9790fb390e1d4a867d75151521e70403dcfe3016e2d659ceba4fb",
+      "size": 13395
+    },
+    {
+      "relative_path": "templates/event/main/ice_golem.png",
+      "sha256": "96538762359897caee7cad9add9abe0986f935b2099e46b98a8ae3785df6b03b",
+      "size": 12485
+    },
+    {
+      "relative_path": "templates/event/main/ice_hound.png",
+      "sha256": "3832a60c3fe9127f1912e1d5e1a9c2f3ceb046db30b8edc7b97ba3c558d17f2b",
+      "size": 8300
+    },
+    {
+      "relative_path": "templates/event/main/inferno_dragon.png",
+      "sha256": "8b174c880487b2104d55bf5e9ce91c154466a630136897d1d8b48a0ea7904253",
+      "size": 8415
+    },
+    {
+      "relative_path": "templates/event/main/lava.png",
+      "sha256": "62be5ce91b5e4d1a62d250dca88a3103505c3a4668462aeaf185c54a2d487cc6",
+      "size": 16433
+    },
+    {
+      "relative_path": "templates/event/main/lavaloons.png",
+      "sha256": "7bc0a990e273a42da693fa2aeb7640cb9b486eb714c1fed1744eb87c6f321015",
+      "size": 15680
+    },
+    {
+      "relative_path": "templates/event/main/mecha.png",
+      "sha256": "e5aabd2dee044ad437614a467eccabd5958e387ce61ee16fe881566a3d0f7937",
+      "size": 17599
+    },
+    {
+      "relative_path": "templates/event/main/meteor_golem.png",
+      "sha256": "87b7dca1d516f9870b878d2a97fb31eb5e6f6f7967af584444a23b8622d85840",
+      "size": 9428
+    },
+    {
+      "relative_path": "templates/event/main/miner.png",
+      "sha256": "7cc735420483da922eb90210eb9c61c47fd0478fea585b3158622e98fb6a0c7d",
+      "size": 13618
+    },
+    {
+      "relative_path": "templates/event/main/mini_warden.png",
+      "sha256": "a97a79c71b35ebee919fa005575e3d9e984a1ed402b945f4a8fab86e5797593d",
+      "size": 6406
+    },
+    {
+      "relative_path": "templates/event/main/minion.png",
+      "sha256": "2d7b15964485f7cc3cf7540c3dcfdd39bf6d5d32aa09cbc3fd12fcd4d94e4972",
+      "size": 14884
+    },
+    {
+      "relative_path": "templates/event/main/party_wizard.png",
+      "sha256": "b1688f575827cb8848d88c887344fd576925c7f600574bac5b7c2faafffa4bdc",
+      "size": 16292
+    },
+    {
+      "relative_path": "templates/event/main/pekka.png",
+      "sha256": "f14e944aea58ddc8e9f797f321033eb23b87a3a47da7f05053f1a6eaf8415fe7",
+      "size": 14880
+    },
+    {
+      "relative_path": "templates/event/main/rocket_ballon.png",
+      "sha256": "6660a1129d3f55e1093287af3371e21509645f507c9e1609cae11bb226e9de09",
+      "size": 9587
+    },
+    {
+      "relative_path": "templates/event/main/root_rider.png",
+      "sha256": "61a345e931d67b099df9805b4e07d985c6f72e6b20f78d1dde55abc4fc930d0c",
+      "size": 17593
+    },
+    {
+      "relative_path": "templates/event/main/sneaky_goblin.png",
+      "sha256": "d8096f9790584d882a13aa57c7f3ce61eb87cb000ff18dbdc0e56d115f26c80c",
+      "size": 8741
+    },
+    {
+      "relative_path": "templates/event/main/super_archer.png",
+      "sha256": "8189642863b1e993ae63ed94670fd8c5044a5fb58df3526ac935fb5a47893209",
+      "size": 8986
+    },
+    {
+      "relative_path": "templates/event/main/super_barbarian.png",
+      "sha256": "f209be02954515f01746873885183891bccc2563b8e28c4bdc150297c53c94f3",
+      "size": 11202
+    },
+    {
+      "relative_path": "templates/event/main/super_bowler.png",
+      "sha256": "0f012ef821b169ccabb021d532c1de700ecbf96bc82c724db594c4fb0f8344c6",
+      "size": 8155
+    },
+    {
+      "relative_path": "templates/event/main/super_dragon.png",
+      "sha256": "fba85cf708da43e835973c5eeef91d0013dd8e84f40fdb936b9332c2e46f6aa5",
+      "size": 9466
+    },
+    {
+      "relative_path": "templates/event/main/super_giant.png",
+      "sha256": "b2f54cc7b5262f82ea5efb816684e0e152562358fc8452adc877c6452fecc109",
+      "size": 9582
+    },
+    {
+      "relative_path": "templates/event/main/super_hog_rider.png",
+      "sha256": "9b8ea905fe7252ebbe7712e8f71c3d853f159c79913ac5a97268e521f874b964",
+      "size": 8276
+    },
+    {
+      "relative_path": "templates/event/main/super_miner.png",
+      "sha256": "ffcb161529004e6a2d2165301f5289e99b7f6c3bf4cf26abf43cf2b8fa19917a",
+      "size": 9534
+    },
+    {
+      "relative_path": "templates/event/main/super_minion.png",
+      "sha256": "47b8df9d669f2a981bc50b4b99503cce13d6b6d487213ea79719dcc0c8bc0a1b",
+      "size": 7961
+    },
+    {
+      "relative_path": "templates/event/main/super_valkyrie.png",
+      "sha256": "ce149b6a1376557e897b293eb11cbbe2c0c5194cf18b001872633f907890a4e0",
+      "size": 6573
+    },
+    {
+      "relative_path": "templates/event/main/super_wall_breaker.png",
+      "sha256": "ca4588d1e6ec3fd193f47a89398311a03024e57067783ee6464d1a4daa3784f8",
+      "size": 8951
+    },
+    {
+      "relative_path": "templates/event/main/super_witch.png",
+      "sha256": "59f65ad05a4592c9dabc350466208d8b5367cea33199ccd9b6f9bcd6ac497641",
+      "size": 8680
+    },
+    {
+      "relative_path": "templates/event/main/super_wizard.png",
+      "sha256": "15e073b5fdbe90c62572ae4a3801e64615514584930308c09c6bb93289dc402e",
+      "size": 7798
+    },
+    {
+      "relative_path": "templates/event/main/super_yeti.png",
+      "sha256": "571e541437120008043bfedf43f257ba756aec450c4a8c06efecddf132dd6d94",
+      "size": 8947
+    },
+    {
+      "relative_path": "templates/event/main/thrower.png",
+      "sha256": "23a193fbc9612b49a439c371d1b26ad49487591941f4ffe0b4d46fdb7baa1ec7",
+      "size": 9844
+    },
+    {
+      "relative_path": "templates/event/main/valkyrie.png",
+      "sha256": "230805552f87b2d8f9ea3cc99871df3e0e5a499f2ac6078ae0cb4ea95d0be722",
+      "size": 15623
+    },
+    {
+      "relative_path": "templates/event/main/wall_breaker.png",
+      "sha256": "7d2f939b9ead2a9591d7445547a37ec12d5b366e8933a79ebb44c95a0cd3c594",
+      "size": 15684
+    },
+    {
+      "relative_path": "templates/event/main/witch.png",
+      "sha256": "4b1bb1992077db7a9b46e5d9fc30eb2fffc89724e2e9102ef8ae88e5aa37a9f3",
+      "size": 15085
+    },
+    {
+      "relative_path": "templates/event/main/wizard.png",
+      "sha256": "6668dc91742d25c17237c304a6d5291dbd1eb397e607d2a6a775b2c81233a561",
+      "size": 13252
+    },
+    {
+      "relative_path": "templates/event/main/yeti.png",
+      "sha256": "ed0c29997b2a2cc7ece1b50f4d9278d64df2b5015f0d03062e0ca019e1eb5b36",
+      "size": 13836
+    },
+    {
+      "relative_path": "templates/find_match.png",
+      "sha256": "c2b1192ed690e885c5994f8ebf3db48dba1c4ebc8420bfa5af0ee77c50af6a5f",
+      "size": 7627
+    },
+    {
+      "relative_path": "templates/find_match_n.png",
+      "sha256": "7f9afc6d69ae1e047e171e31b5f7addae96f21fb3e71d166c22b92a74596e0f7",
+      "size": 12332
+    },
+    {
+      "relative_path": "templates/find_match_rank.png",
+      "sha256": "82b40033f29297640f88343ec202a2428832b48d681511eb1102223cae57b15b",
+      "size": 8114
+    },
+    {
+      "relative_path": "templates/finish_now.png",
+      "sha256": "4d45a95f08d9d70b99a130cfa71680306d1f9f848fcaa860667f7c8994c06163",
+      "size": 7461
+    },
+    {
+      "relative_path": "templates/flame_flinger.png",
+      "sha256": "7229a138aa7bd58dd83cc5ec03b4b513eefdd325009725c647875bda412ac9b3",
+      "size": 6444
+    },
+    {
+      "relative_path": "templates/flame_flinger_click.png",
+      "sha256": "962c8e9f747599ca17db27f21ae35c0e6812411832bdf335a8a6289ef493f724",
+      "size": 62260
+    },
+    {
+      "relative_path": "templates/folder.png",
+      "sha256": "a4a4d50114d0057192194bbbe080d45368efa9c5bf877b932af7b703c1768f01",
+      "size": 205
+    },
+    {
+      "relative_path": "templates/free_boost.png",
+      "sha256": "6efdd133398461ad4246fa98aafc19fed8cc1c06f618cb35b8778bcaf841306e",
+      "size": 9603
+    },
+    {
+      "relative_path": "templates/frost_spell.png",
+      "sha256": "c440468962008eebf79566832948711c1c0ac12b54550efd2d3741e48e4548c7",
+      "size": 13170
+    },
+    {
+      "relative_path": "templates/full_dark_elixir.png",
+      "sha256": "2e4ea5ae79b500a63ae97eb3b51001f7f4cf5298e9e3444ddfde5847d9cca099",
+      "size": 1226
+    },
+    {
+      "relative_path": "templates/full_elixir.png",
+      "sha256": "dd304a47d2500d05792acd0aa06edcfefbb6aea81533f82913aa6207649f6129",
+      "size": 978
+    },
+    {
+      "relative_path": "templates/full_elixir_builder.png",
+      "sha256": "6a461ccf7954d165072e991c6ee6eaf689a84bb8011b6c31b284dbdb5ba73b84",
+      "size": 1405
+    },
+    {
+      "relative_path": "templates/full_elixir_n.png",
+      "sha256": "211e286967e78a685a85a9dbc239a9f2345c38290d73045396eae42884038468",
+      "size": 7977
+    },
+    {
+      "relative_path": "templates/full_gold.png",
+      "sha256": "ca4bd02845990adfb8c371b88b1b25aa3a4b7f3f5dff71527371fb4f936fac7b",
+      "size": 1045
+    },
+    {
+      "relative_path": "templates/full_gold_builder.png",
+      "sha256": "5ac628ea218f8b70d1e467ad62041f1331a3d20917c872f9af1975629d59d34b",
+      "size": 1453
+    },
+    {
+      "relative_path": "templates/gdragonduke.png",
+      "sha256": "44bf6cbdb72f47175a101f2d80c80536c16d7af4a07239eaed6c39eb49133f34",
+      "size": 16214
+    },
+    {
+      "relative_path": "templates/gem_miner.png",
+      "sha256": "a436083597f09a16656256f5ab3b294dd4dd2d0e0862e1170819d25ad555bd1a",
+      "size": 2624
+    },
+    {
+      "relative_path": "templates/ght.png",
+      "sha256": "417e6fbe3e289ebd22379289bdbd4489010ac6a4be563177fd21ba19ec3dd16d",
+      "size": 16578
+    },
+    {
+      "relative_path": "templates/giam_linh.png",
+      "sha256": "510220f3c8021575bfd6e030c308ca764d71f8541cb9c3808bcb507dd9d480b7",
+      "size": 772
+    },
+    {
+      "relative_path": "templates/giamlinh2.png",
+      "sha256": "ac7b546a3aa9f39a326e3fd9b052bd42b2a91dc2d61db126ed274dd013ec9279",
+      "size": 922
+    },
+    {
+      "relative_path": "templates/giant.png",
+      "sha256": "94555920ae0d85c09c4ba8e9706c58b3047c479c859dc651fbc74e10c865a6e9",
+      "size": 15573
+    },
+    {
+      "relative_path": "templates/giant_click.png",
+      "sha256": "d883313bb663e82aa929415765dfa05bdae6cffd05123a4730c2bd8351ca3f56",
+      "size": 10068
+    },
+    {
+      "relative_path": "templates/gk.png",
+      "sha256": "23a2d1499e41cd73f0c7a1e82889d91c7ec45475bf126567cb5b558e3e702ba9",
+      "size": 24255
+    },
+    {
+      "relative_path": "templates/goblin.png",
+      "sha256": "6cefb55478fced26e7467cdb33b19b155d1392a46ba50449089b345e956c5f5a",
+      "size": 13634
+    },
+    {
+      "relative_path": "templates/goblin_builder.png",
+      "sha256": "16dd6e0081a0c345c55087b821e49fefc1129113821a273d3dc6b15a34cabd45",
+      "size": 6245
+    },
+    {
+      "relative_path": "templates/goblin_click.png",
+      "sha256": "cdd507e450c6426e915acb06a8b52fc0ee477880ec46affc8e753ddf00320067",
+      "size": 11911
+    },
+    {
+      "relative_path": "templates/gold_confirm_n.png",
+      "sha256": "a25ecd8b07aefa6ed012bfca249eb6f98ee639ac0da963dad9c640cbf1e6a2d9",
+      "size": 5491
+    },
+    {
+      "relative_path": "templates/gold_transparent.png",
+      "sha256": "c40b303c370c2e0c5bc2786fe32be70c01a933dd993b91f3b57e9178cc3f4328",
+      "size": 1144026
+    },
+    {
+      "relative_path": "templates/golem.png",
+      "sha256": "43f84c0348b5038a97c406643a0660a7475687593c108872dfc78b36d1b47718",
+      "size": 13841
+    },
+    {
+      "relative_path": "templates/golem_click.png",
+      "sha256": "9f5852eb005612681a3ce267ed9709bdfad3edb4559b5ec5dc9a4434120e83a3",
+      "size": 11393
+    },
+    {
+      "relative_path": "templates/gq.png",
+      "sha256": "71a6aa1cfe640656e9ba07824e7d1431905bb96dbaad20a74ad855a72f319398",
+      "size": 14399
+    },
+    {
+      "relative_path": "templates/gqg.png",
+      "sha256": "dfe649ec6046339c437adb7435ef44ed022782733010c1eebf7afdd75349bc9b",
+      "size": 17204
+    },
+    {
+      "relative_path": "templates/gr.png",
+      "sha256": "afb3250de73f64e96efc0df3a699cc15b9954d87d7b758939ca9afd112c2dc23",
+      "size": 14991
+    },
+    {
+      "relative_path": "templates/haste_spell.png",
+      "sha256": "85634c03d4c955e15595961243cee61601555558d4f3cc3c80d5e2153ea4994e",
+      "size": 11470
+    },
+    {
+      "relative_path": "templates/haste_spell_click.png",
+      "sha256": "9a39615ad0d306f14e69a0249942688af49a88fb2105113f94a03246d21389b2",
+      "size": 9930
+    },
+    {
+      "relative_path": "templates/headhunter.png",
+      "sha256": "c8fc7953c878850daf248fcd5690bf17b6bb1757dea64c87a29a5364d569ee73",
+      "size": 13208
+    },
+    {
+      "relative_path": "templates/headhunter_click.png",
+      "sha256": "a0d12e3e06cf93f6b79b07ac7f84df79226e2b80ee8f3f0b9a7943028ecc84d0",
+      "size": 10013
+    },
+    {
+      "relative_path": "templates/healer.png",
+      "sha256": "82dc14f26be9494854a3b2a88e0ac03a267452d0ae1404d789488b1db14021ce",
+      "size": 15263
+    },
+    {
+      "relative_path": "templates/healer_click.png",
+      "sha256": "de55b2a328515ff3397dc6de9517bf9c6fc7f085a342978ffbcb637d8c7ce352",
+      "size": 12099
+    },
+    {
+      "relative_path": "templates/healing_spell.png",
+      "sha256": "6c2122dd13b685c24a0438c2f2b832bf9c203ea83906985c6847a756e7c1a86a",
+      "size": 11651
+    },
+    {
+      "relative_path": "templates/healing_spell_click.png",
+      "sha256": "247be9b07ed3eed88a3c1a971b3b2683a354df393bb0ee34ca3ab046bd4693cd",
+      "size": 9884
+    },
+    {
+      "relative_path": "templates/hog_glider.png",
+      "sha256": "f04ce1ba02225ae5aaa44cd006daca9a0aab70cfaee414b0ce7446370db0d10a",
+      "size": 7609
+    },
+    {
+      "relative_path": "templates/hog_glider_click.png",
+      "sha256": "69c21f51e0d7a4f1b1c243854b88da21bfba8e540ee7b5ab6008e277cfa0adb4",
+      "size": 9796
+    },
+    {
+      "relative_path": "templates/hog_rider.png",
+      "sha256": "2fcf531235d9790fb390e1d4a867d75151521e70403dcfe3016e2d659ceba4fb",
+      "size": 13395
+    },
+    {
+      "relative_path": "templates/hog_rider_click.png",
+      "sha256": "d97d2eeb49710c30d3a00ee58745b3cedc401c7078a775aaf61cae9aa889a5f6",
+      "size": 11006
+    },
+    {
+      "relative_path": "templates/hoisinh.png",
+      "sha256": "d4eb8adf9d557d771c63e7b654ea9374d9562db96a9498c71d80ac6fc3e5d20a",
+      "size": 12218
+    },
+    {
+      "relative_path": "templates/ht.png",
+      "sha256": "0d5ba7fd727cd7d254f057e25eb1d7e42cd9b219570f85bc3b72d9df7abc5003",
+      "size": 10911
+    },
+    {
+      "relative_path": "templates/ice_golem.png",
+      "sha256": "96538762359897caee7cad9add9abe0986f935b2099e46b98a8ae3785df6b03b",
+      "size": 12485
+    },
+    {
+      "relative_path": "templates/ice_golem_click.png",
+      "sha256": "0530c693b1c3c04532f2ca8ee755383d83eec9b671662955084a2b8d0c619cc4",
+      "size": 11313
+    },
+    {
+      "relative_path": "templates/icon_de.png",
+      "sha256": "fde6c250390a431a6f55445ba496561d87c00394e65476aebcdde84b47f0cc3f",
+      "size": 39172
+    },
+    {
+      "relative_path": "templates/icon_elixir.png",
+      "sha256": "37fc3f539690e588e05aeffec074e142fd613f9d6ee651e316e070cea8155492",
+      "size": 47287
+    },
+    {
+      "relative_path": "templates/icon_elixir_n.png",
+      "sha256": "31ab4a3e88f95625508a66248c8e1df76a085a654f7fc3efc13160665936dabf",
+      "size": 7803
+    },
+    {
+      "relative_path": "templates/icon_gold.png",
+      "sha256": "433b8121f2672a90a8f3a4a4fc52a1d825e7082788d871fff9ddb1322eb9924f",
+      "size": 57282
+    },
+    {
+      "relative_path": "templates/icon_trophy.png",
+      "sha256": "0aeabd10b67baf61ff34c8369dfa0a653713f89f0435d851385acd29118daab5",
+      "size": 8938
+    },
+    {
+      "relative_path": "templates/icons/add_wall_available.png",
+      "sha256": "837cc54bb8d37375cc74abaadd4f92894baafdc1c9ca73bcaae6f474cd5abf11",
+      "size": 9333
+    },
+    {
+      "relative_path": "templates/icons/add_wall_not_available.png",
+      "sha256": "8921848a42b105b98136deb2492325816c1201114799f297d6cbe468f8061b7d",
+      "size": 9031
+    },
+    {
+      "relative_path": "templates/icons/dark_elixir_icon.png",
+      "sha256": "2114c1761195966b05fff7d1e24a2f57abfd422367b3864090845bffbe934ef1",
+      "size": 1672
+    },
+    {
+      "relative_path": "templates/icons/dark_icon_confirm.png",
+      "sha256": "b1998c8a6b40a84c388d13c813728bdf4bfec5bb496b100772e6b62c0ef2a6b1",
+      "size": 3676
+    },
+    {
+      "relative_path": "templates/icons/dark_icon_select.png",
+      "sha256": "2eb974e87c71121b5df8b8401ab1494e59a6a397234c0119cf1f4bd465f017c7",
+      "size": 2199
+    },
+    {
+      "relative_path": "templates/icons/elixir_icon.png",
+      "sha256": "d7d77c38ef8f747219d8b78f26104bcc9d1d1b4cca53ffdc0a9ed4d50e795351",
+      "size": 1281
+    },
+    {
+      "relative_path": "templates/icons/elixir_icon_confirm.png",
+      "sha256": "49224005d8f166682f3f498d1c5322f9e05ca566c124af9fd72aad1cb891b84c",
+      "size": 3287
+    },
+    {
+      "relative_path": "templates/icons/elixir_icon_confirm_n.png",
+      "sha256": "ec7ce9b5a8a1e4833f866e61e7734ff0801a0e9f29d57daf1e0adbb3cbfdd2b3",
+      "size": 7552
+    },
+    {
+      "relative_path": "templates/icons/elixir_icon_n.png",
+      "sha256": "f12402924e6d74f506c226e23ded8bb0554f059adea4f16ae881770f8cf3d197",
+      "size": 1437
+    },
+    {
+      "relative_path": "templates/icons/elixir_icon_select.png",
+      "sha256": "f23f8f059747dc5f2d62e1e54b948c0c2704866e656ca89a6bdce72d61370aa0",
+      "size": 1463
+    },
+    {
+      "relative_path": "templates/icons/elixir_icon_select_n.png",
+      "sha256": "5a5d2b95d5d2d1b02f4b6d7796b9750167d0f1206fc98824c7b98ec9353dd96b",
+      "size": 1568
+    },
+    {
+      "relative_path": "templates/icons/elixir_n_icon_confirm.png",
+      "sha256": "31996934e0095d3573c685f3df02435233591d2ae9713336851990daa1f67cdd",
+      "size": 6490
+    },
+    {
+      "relative_path": "templates/icons/gold_icon.png",
+      "sha256": "b46cb6caee693856b63864c33366f5999f240dc27b02657541390c30d8562c4a",
+      "size": 1356
+    },
+    {
+      "relative_path": "templates/icons/gold_icon_confirm.png",
+      "sha256": "c8a9e6c471bcb68fca0e3adc35f85b3e86304c82ac390a9e2792dd21dbbfa0f1",
+      "size": 3811
+    },
+    {
+      "relative_path": "templates/icons/gold_icon_confirm_n.png",
+      "sha256": "ddaa7c96c46a6566d6a5f4079c6c016e3b898d63591468245f3cc4e06e06ac74",
+      "size": 7479
+    },
+    {
+      "relative_path": "templates/icons/gold_icon_n.png",
+      "sha256": "42fcf803ecef8e487651c2f2d8fdda5e51e05366b0adc4a03a428ce828222dae",
+      "size": 1092
+    },
+    {
+      "relative_path": "templates/icons/gold_icon_select.png",
+      "sha256": "12c5d0c179fd3ce68615367d38affefd2ece929979c4f28d53a91067ef868f47",
+      "size": 1512
+    },
+    {
+      "relative_path": "templates/icons/gold_icon_select_n.png",
+      "sha256": "f6824808387a5b54b9a152301edae6786fea52c2f02fea2d2398a67a289b95df",
+      "size": 1241
+    },
+    {
+      "relative_path": "templates/icons/okay_uw.png",
+      "sha256": "6d3132e6fdd39ec4dea9ca4bd5bafd3058455fba1271c4e9fa3fe53c01b1cc15",
+      "size": 14510
+    },
+    {
+      "relative_path": "templates/icons/remove_wall.png",
+      "sha256": "d4715ec9e1ba9a87a86de2ff2f71eea9c3076284d78783c3d84fd53da26c91f7",
+      "size": 12908
+    },
+    {
+      "relative_path": "templates/icons/upgrade_more.png",
+      "sha256": "d3550b76525c91b5871a78f39bc5c14749c4ea79bea0fbb67351b6d123aeed64",
+      "size": 14778
+    },
+    {
+      "relative_path": "templates/invis_spell.png",
+      "sha256": "5aae60c64be8174cedd2b25d0165dd6aa9ced5f97c6b2b0888112ef035fb4a91",
+      "size": 9039
+    },
+    {
+      "relative_path": "templates/invis_spell_click.png",
+      "sha256": "09876c6f272fe05e3ccd7aa7fecfe09fa51531333675870545553824fd3c47e7",
+      "size": 8139
+    },
+    {
+      "relative_path": "templates/jump_spell.png",
+      "sha256": "d695291b1f53c27ccc450a8d6c1e63efa6ff767d8d01e568cec5c899999b3a83",
+      "size": 12114
+    },
+    {
+      "relative_path": "templates/jump_spell_click.png",
+      "sha256": "971a89958e54ff2a73862d2b186dc4b40042d83184d8bc44400c87087d52e438",
+      "size": 11406
+    },
+    {
+      "relative_path": "templates/k.png",
+      "sha256": "1bbf6fc17e5115c3fa3e91c23e41ddb181df7b0ae4ab1a0304ddac9b408a2df7",
+      "size": 11235
+    },
+    {
+      "relative_path": "templates/keep_assgin.png",
+      "sha256": "727c43bee366dc87c9b51939485672b794b262e3696f6f28615334bdf0e3fd53",
+      "size": 1686
+    },
+    {
+      "relative_path": "templates/khicauchien.png",
+      "sha256": "754d04e9c12794676e4849c181add914d037ae42dcb3b3bf349299cd7c4540dd",
+      "size": 15745
+    },
+    {
+      "relative_path": "templates/khicauchienrong.png",
+      "sha256": "1e4b87b645fbcf6719edbf1560438368e8796fe388651ba1785e33b194ce8b3c",
+      "size": 6343
+    },
+    {
+      "relative_path": "templates/khongnhan.png",
+      "sha256": "94555920ae0d85c09c4ba8e9706c58b3047c479c859dc651fbc74e10c865a6e9",
+      "size": 15573
+    },
+    {
+      "relative_path": "templates/lab_available.png",
+      "sha256": "c20a8dd5fa6cdf28ee40cd563dd1bc7dc0e183bd36f4fbba8deb6446b8bf5efc",
+      "size": 5134
+    },
+    {
+      "relative_path": "templates/laboratory.png",
+      "sha256": "9086c88269a4de1eb88f2b909544f67d15ee5f32604ce09e321b09583c4761a7",
+      "size": 12025
+    },
+    {
+      "relative_path": "templates/lava.png",
+      "sha256": "62be5ce91b5e4d1a62d250dca88a3103505c3a4668462aeaf185c54a2d487cc6",
+      "size": 16433
+    },
+    {
+      "relative_path": "templates/lava_click.png",
+      "sha256": "31a04f68c507856b8866ed06217b6185025dad90d3edbcd2369d1d5729d0cb0b",
+      "size": 14069
+    },
+    {
+      "relative_path": "templates/license_icon.ico",
+      "sha256": "3e2225cf5c17e26ca1950dd0a229bd7732677e7ded68988eec9eac7ead0a9e2b",
+      "size": 4286
+    },
+    {
+      "relative_path": "templates/lightning_spell.png",
+      "sha256": "b996e1d8e1678ae55474ca1af1640c14c60e59bd98ba21b6e60fd7d45f63343a",
+      "size": 13970
+    },
+    {
+      "relative_path": "templates/lightning_spell_click.png",
+      "sha256": "01dbdcaa6734fe3a35a6902276ef16508dfffe9fe0281533a0955598946571bd",
+      "size": 10778
+    },
+    {
+      "relative_path": "templates/live_replay.png",
+      "sha256": "b40d33d7e045a57787f0a1e10ebca176fbfeda8c205970ad65f3d0be14c8d59e",
+      "size": 14941
+    },
+    {
+      "relative_path": "templates/log_launcher.png",
+      "sha256": "51a31cb43e0e0558fb707dbf43e6214613b0712048d53b6849a6d733685b3c81",
+      "size": 6833
+    },
+    {
+      "relative_path": "templates/log_launcher_click.png",
+      "sha256": "b383ae126c57fedcbb3642e4ec315822c2facefbcd60e1ab066d821123deec9a",
+      "size": 62450
+    },
+    {
+      "relative_path": "templates/maintenance.png",
+      "sha256": "8500dbb2d828fb1a5f7ad52f7681b90db9b20c0828c4784ca0139e12d96f1a14",
+      "size": 13751
+    },
+    {
+      "relative_path": "templates/manager.ico",
+      "sha256": "c59d9ded25fd814fc4160f21b602ce8a4f10e83286d7dfcb23d0a8175dac26fd",
+      "size": 145962
+    },
+    {
+      "relative_path": "templates/mandi.png",
+      "sha256": "4b8071e394b9f876eaf8feb902565b7e0aadeb48fa4fa0fd7a72a249ee7981de",
+      "size": 12922
+    },
+    {
+      "relative_path": "templates/map.png",
+      "sha256": "c63815d40afcaffd037566dd6140585aa47d4816d1f1de80b3c77e2174e2a4a9",
+      "size": 4449
+    },
+    {
+      "relative_path": "templates/maybaythada.png",
+      "sha256": "70ff9552bae5b1cd29b99aea04abf31f3d685880e8563041474ae8581ed88771",
+      "size": 13338
+    },
+    {
+      "relative_path": "templates/maybaythadarong.png",
+      "sha256": "e7d99ce42439ed7519fc33450eafc92075c2a45c7f6a5c2fced44b4495bef945",
+      "size": 6018
+    },
+    {
+      "relative_path": "templates/mid.png",
+      "sha256": "8191a9f529fcd747403dcb0f1d7a72fe789f82cf486990b61362816ca24cbef9",
+      "size": 2899771
+    },
+    {
+      "relative_path": "templates/miner.png",
+      "sha256": "7cc735420483da922eb90210eb9c61c47fd0478fea585b3158622e98fb6a0c7d",
+      "size": 13618
+    },
+    {
+      "relative_path": "templates/miner_click.png",
+      "sha256": "ef4374bd38872747a598f39fec80ff0214046f4b868a1b0bf425d8cd7f1f5cf6",
+      "size": 10863
+    },
+    {
+      "relative_path": "templates/minion.png",
+      "sha256": "2d7b15964485f7cc3cf7540c3dcfdd39bf6d5d32aa09cbc3fd12fcd4d94e4972",
+      "size": 14884
+    },
+    {
+      "relative_path": "templates/minion_click.png",
+      "sha256": "2d03616b8e6b0dafb905ad14822cc92b0f9a3769bcd53f6ee03da89f9d70363e",
+      "size": 12516
+    },
+    {
+      "relative_path": "templates/mo_xin_linh.png",
+      "sha256": "943e139d896f9c34fcc6c2dfb928dbadac6b68b81c021970680ac164a3363ba5",
+      "size": 12762
+    },
+    {
+      "relative_path": "templates/muikhoan.png",
+      "sha256": "db6f58d71d63eb47529a0674942e2539f2e5113bd7a82a9bfd1a2be321509344",
+      "size": 15207
+    },
+    {
+      "relative_path": "templates/muikhoanrong.png",
+      "sha256": "0dddd0a6083c74ebb0a6eac1239b400656fa6719d11c78c57e295adb444f5cb1",
+      "size": 6287
+    },
+    {
+      "relative_path": "templates/myIcon.ico",
+      "sha256": "0c78469250cb4d1db89ffe824457f23fb361e2ee7d5d04ce8cf7ba1310e5b5e6",
+      "size": 4286
+    },
+    {
+      "relative_path": "templates/nb.png",
+      "sha256": "b6236a1d44ddbb59e495ddce496d0f1d4f4795400cc304bf1225b84b1b3924d8",
+      "size": 15706
+    },
+    {
+      "relative_path": "templates/next_button.png",
+      "sha256": "ed2def0a9194fc0b9893fb51277f95b28181a3ccd4a8ce45af9071e8c834646d",
+      "size": 26763
+    },
+    {
+      "relative_path": "templates/next_raid.png",
+      "sha256": "645ff2a2e6cb8809bda0e9fc1f94c23b7c939862bdda6a19cf27f65fffaa8477",
+      "size": 10199
+    },
+    {
+      "relative_path": "templates/next_village.png",
+      "sha256": "1c3e5bd074dcbd99e3b4b01028df5688edc62890315e51bf5ad41754409d9e03",
+      "size": 2061
+    },
+    {
+      "relative_path": "templates/next_village2.png",
+      "sha256": "75b6ddc4afa8eb97e4da9a3af08794b4108896a2a32ba5e13bfd4d89abbfb3ab",
+      "size": 8956
+    },
+    {
+      "relative_path": "templates/next_village3.png",
+      "sha256": "b59a94ee2f0d375c7bdfbd8a69025df85846d522eb8577707758172f758c49af",
+      "size": 1430
+    },
+    {
+      "relative_path": "templates/next_village4.png",
+      "sha256": "5e9ef79837246a264369e29061542fd036ffff8741ca1b31ef6b97b6dc6ccbe0",
+      "size": 5231
+    },
+    {
+      "relative_path": "templates/next_village5.png",
+      "sha256": "615b15f7e0d92444493fa5258aff017d1e6f612eeac25b59f85b0747283c036a",
+      "size": 1626
+    },
+    {
+      "relative_path": "templates/night_witch.png",
+      "sha256": "8102a530fd1f31a7b109b7852bd4dc897cbca96740f0ad24307f68b14715df18",
+      "size": 10335
+    },
+    {
+      "relative_path": "templates/night_witch_click.png",
+      "sha256": "d0add291c8999685199aea01aacd9f817805fd1a3003ce32ba3c47b35fec3121",
+      "size": 8025
+    },
+    {
+      "relative_path": "templates/no.png",
+      "sha256": "1cef07931cf44d9374a12d9ec184d4a73487bf75eb51083764641b5c03563def",
+      "size": 11933
+    },
+    {
+      "relative_path": "templates/no_click.png",
+      "sha256": "78e695d546dd099429a14b8cbf1caa3f0eb4bfa9d3e0e50c2e9c343a24d7426a",
+      "size": 9273
+    },
+    {
+      "relative_path": "templates/notfind.png",
+      "sha256": "bb320de18456a75e7ed325bac75cb6228455be45c01151d06a7dce9d40ff0366",
+      "size": 7414
+    },
+    {
+      "relative_path": "templates/notfind_n.png",
+      "sha256": "68fda77ae543298b1bbeb32e29d052a5f8cf03bfb00ecd7a5e9bbe4a7548b6c5",
+      "size": 8832
+    },
+    {
+      "relative_path": "templates/okay.png",
+      "sha256": "64f95562cb6cd288c4482dbec79a5bb9a70d2edebd7d0e0136db63330c2ebe4d",
+      "size": 11578
+    },
+    {
+      "relative_path": "templates/okay_battle_rank.png",
+      "sha256": "c20de1997f87f742baf84dfd8a7b75cedd2f40ac06e46efece9e48f6fcd56b97",
+      "size": 13727
+    },
+    {
+      "relative_path": "templates/okay_combo.png",
+      "sha256": "ec690711363b1632591300874094a6574c3206de67f3a42347cb74beb6df2cf5",
+      "size": 6847
+    },
+    {
+      "relative_path": "templates/okay_df.png",
+      "sha256": "55c64a68a20a171ff9085d8e2a171e1b495c932bef5eac9b9466f2a39b3a4bc0",
+      "size": 5807
+    },
+    {
+      "relative_path": "templates/okay_n.png",
+      "sha256": "03e64ebefc4ae1f11dfc8e5331b8e9fb328069730eda9daa8def4ae13d2e0144",
+      "size": 13171
+    },
+    {
+      "relative_path": "templates/okay_n2.png",
+      "sha256": "3beb59786abe31d40ed3106a2a673acc00ab7c7cf5babd10049e8d355d0a534b",
+      "size": 7228
+    },
+    {
+      "relative_path": "templates/okay_star.png",
+      "sha256": "888e8d938ac9b623a760b2e4c797b58f7fb240be7ad357f80947fd0015182ca6",
+      "size": 5400
+    },
+    {
+      "relative_path": "templates/ombom.png",
+      "sha256": "7d2f939b9ead2a9591d7445547a37ec12d5b366e8933a79ebb44c95a0cd3c594",
+      "size": 15684
+    },
+    {
+      "relative_path": "templates/open_capital.png",
+      "sha256": "75d899ac599bd29803b745bda10acd517837999b468f9b1608c454bf688bda8c",
+      "size": 2614
+    },
+    {
+      "relative_path": "templates/open_clan_games.png",
+      "sha256": "a57dafe6acbb8a336aac6bd0d8bf74fa93736c6e21b8936c80bacfd90a919d52",
+      "size": 11808
+    },
+    {
+      "relative_path": "templates/open_upgrade.png",
+      "sha256": "fb4a189077cfabb32f735c192ad9f44990a7858af2e43a4e8ed13ee9c3853422",
+      "size": 18002
+    },
+    {
+      "relative_path": "templates/open_upgrade2.png",
+      "sha256": "4c644b843f418242aec037741ca83fed999ad21e1cb0eabcdea35080ffc7461b",
+      "size": 8070
+    },
+    {
+      "relative_path": "templates/overgrownth_spell.png",
+      "sha256": "8424a703ddd81593946691f5700932bbe6a13a62a77a67755d5e4d1bb044b354",
+      "size": 14417
+    },
+    {
+      "relative_path": "templates/pause.png",
+      "sha256": "334605c358e03b101cef89a26ca0afd2d635df8e1e04da81130ece09866f3b13",
+      "size": 105
+    },
+    {
+      "relative_path": "templates/pekka.png",
+      "sha256": "f14e944aea58ddc8e9f797f321033eb23b87a3a47da7f05053f1a6eaf8415fe7",
+      "size": 14880
+    },
+    {
+      "relative_path": "templates/pekka_click.png",
+      "sha256": "1a721ddb1f27acc7af39f9aa59810be90dfef5925757efff65a740f0b28d4602",
+      "size": 11501
+    },
+    {
+      "relative_path": "templates/phapsu.png",
+      "sha256": "6668dc91742d25c17237c304a6d5291dbd1eb397e607d2a6a775b2c81233a561",
+      "size": 13252
+    },
+    {
+      "relative_path": "templates/play.png",
+      "sha256": "6ac7f486da34c3c5b20d88e5590fe39c2b906fbc766f6eeca1535d49e5c78d83",
+      "size": 367
+    },
+    {
+      "relative_path": "templates/poison_spell.png",
+      "sha256": "afdc05a5309ec1e0d50745cc1a282793d9046ec2a3b53ba407eae1fde9211d0f",
+      "size": 12093
+    },
+    {
+      "relative_path": "templates/poison_spell_click.png",
+      "sha256": "e561b5fff06607f338c660e4149c44c819da065ed9ff4799ef4eac340f0246a0",
+      "size": 11879
+    },
+    {
+      "relative_path": "templates/popup/dismiss/never.png",
+      "sha256": "3a65889f6566a7d6a3cecc60aea0e49fe33295ec0808b9fd4c44aed4b723ba4e",
+      "size": 1782
+    },
+    {
+      "relative_path": "templates/popup/dismiss/okay_df.png",
+      "sha256": "55c64a68a20a171ff9085d8e2a171e1b495c932bef5eac9b9466f2a39b3a4bc0",
+      "size": 5807
+    },
+    {
+      "relative_path": "templates/popup/dismiss/okay_star.png",
+      "sha256": "888e8d938ac9b623a760b2e4c797b58f7fb240be7ad357f80947fd0015182ca6",
+      "size": 5400
+    },
+    {
+      "relative_path": "templates/popup/recovery/reload.png",
+      "sha256": "801372c8ca39fb6638efbc5ab09e97df5058a9308aff0e9760b2c8e1b61c76cb",
+      "size": 2262
+    },
+    {
+      "relative_path": "templates/popup/recovery/reload1.png",
+      "sha256": "999d838191e7beb18ddf4885c054fc269ccf089f9e7f968a3bc6002927a33911",
+      "size": 1705
+    },
+    {
+      "relative_path": "templates/popup/recovery/reload2.png",
+      "sha256": "1efe6a7fb5b27adc1659733df5c1b0294b341cc80aa29a96a73977611a9f4c9e",
+      "size": 1992
+    },
+    {
+      "relative_path": "templates/popup/recovery/reload_game.png",
+      "sha256": "eda32efa57a03b2663dddd47b221dee31c7f34a22d9f80f583f51e51348e645f",
+      "size": 9742
+    },
+    {
+      "relative_path": "templates/popup/recovery/reload_game_client.png",
+      "sha256": "7000f6627ff89f701691f6464ae4b40d053fd509b842967c5d776455b912077d",
+      "size": 2557
+    },
+    {
+      "relative_path": "templates/popup/recovery/try_again.png",
+      "sha256": "556c8c64fa522f6a9f38775d45e2d7536a053e8ef0edfeccbaf505deb86e1c46",
+      "size": 2067
+    },
+    {
+      "relative_path": "templates/popup/recovery/try_again1.png",
+      "sha256": "4f125eaac029a35bcc1caf9b4466745ea84ee20b6b628010f13683ec4fd36956",
+      "size": 2406
+    },
+    {
+      "relative_path": "templates/popup/recovery/try_again2.png",
+      "sha256": "e4b0278c6a2daf1a4007f0178bb55aa6e7feda998eacd1b4a89200085a1774f7",
+      "size": 2248
+    },
+    {
+      "relative_path": "templates/popup/special/live_replay.png",
+      "sha256": "b40d33d7e045a57787f0a1e10ebca176fbfeda8c205970ad65f3d0be14c8d59e",
+      "size": 14941
+    },
+    {
+      "relative_path": "templates/power_pekka.png",
+      "sha256": "76cf8810c0df8023565541e7b9b3c2b4c876efe0e7433bbecd2f6a78bc0ae3dc",
+      "size": 6903
+    },
+    {
+      "relative_path": "templates/power_pekka_click.png",
+      "sha256": "2de59de96663dadb1dac17cda68001f982f1ed812f68b0bcd8bdb3a3bf9604ef",
+      "size": 7992
+    },
+    {
+      "relative_path": "templates/q.png",
+      "sha256": "1861a83e0796d1ab4dc2b36866d20e575ba529c3ef9af21037d326306369367c",
+      "size": 11497
+    },
+    {
+      "relative_path": "templates/qg.png",
+      "sha256": "ae6456e59424f91bd38caf00e57508cd7444da4f7dc8f4ee5832b7f885b50367",
+      "size": 11684
+    },
+    {
+      "relative_path": "templates/r.png",
+      "sha256": "30ca5fe5b84c6b6452968ecad6b91c2c38dd82eab3ba270f4ae989ae7a91cdeb",
+      "size": 11356
+    },
+    {
+      "relative_path": "templates/raged_barbarian.png",
+      "sha256": "499787ea941b48489d140e2fb78dd9845a27d32601d4b6977b2dea381916d997",
+      "size": 6528
+    },
+    {
+      "relative_path": "templates/raged_barbarian_click.png",
+      "sha256": "9b4f8c0f9bf980c367bf582f55d32bd0eb9e63d5a7b1f13fde177f5d9d2d2ca7",
+      "size": 7478
+    },
+    {
+      "relative_path": "templates/raid_info.png",
+      "sha256": "0b10263037a49283200ec7027431ece9986f07aa49cfc3e9736b1c7af3a62c49",
+      "size": 17338
+    },
+    {
+      "relative_path": "templates/raid_map.png",
+      "sha256": "b21f53b31426da977041380012847eff7b114ff3b6ad0064f94557ae6ac9a61a",
+      "size": 17282
+    },
+    {
+      "relative_path": "templates/return_home.png",
+      "sha256": "022a24b4fcb5d83e0e60939c16a43bcd2bc59c011a756eba6be86ba8d4a1a86d",
+      "size": 10330
+    },
+    {
+      "relative_path": "templates/return_home_n.png",
+      "sha256": "466103cf40d3d70c11ee39160c81247b683563911adf3790e612188c8998d93c",
+      "size": 8013
+    },
+    {
+      "relative_path": "templates/rongdien.png",
+      "sha256": "2bbd5eca50a6fbf03a88313b59b4d52b0dcb25e25ba8f7123e7b636fc0c59cdd",
+      "size": 14137
+    },
+    {
+      "relative_path": "templates/rongdien_click.png",
+      "sha256": "31eca5186593c88a254a0480ca676b16ed5610abe3124f20f4d343a6028a777d",
+      "size": 11167
+    },
+    {
+      "relative_path": "templates/scid_chars/0.png",
+      "sha256": "7510cfdd61a3b60c6247c1e3409ab804c07bcd03544a2dc15b8b62766cac481d",
+      "size": 516
+    },
+    {
+      "relative_path": "templates/scid_chars/1.png",
+      "sha256": "fe73870b172bd86e1cf0db356e34d3cea37b70440076fc0f2264f8fbc354cce7",
+      "size": 249
+    },
+    {
+      "relative_path": "templates/scid_chars/2.png",
+      "sha256": "8d2020e68365ec65cf9eecef26341e79e816e9198926c012c71c29154e11d3ac",
+      "size": 433
+    },
+    {
+      "relative_path": "templates/scid_chars/3.png",
+      "sha256": "eefa1d7cb512b079187a2c687a26d79e93489282d9df803265ce2d64a2f334d1",
+      "size": 475
+    },
+    {
+      "relative_path": "templates/scid_chars/4.png",
+      "sha256": "ee55a6cd7c16ab8b987989c0aa2b3215631712fe431a37d72a90b07c178ad028",
+      "size": 379
+    },
+    {
+      "relative_path": "templates/scid_chars/5.png",
+      "sha256": "751e6ea432897bf4e2cc575ee5627a132c2a509edf8461e248f7f22412fe80dd",
+      "size": 453
+    },
+    {
+      "relative_path": "templates/scid_chars/6.png",
+      "sha256": "7db157425aed6e9401e2230ef85faf8a6e99d6df02ea107d59d4cf1febf6bee5",
+      "size": 526
+    },
+    {
+      "relative_path": "templates/scid_chars/7.png",
+      "sha256": "6d0fc4c1025b321743fbb2091ecb524fad4eaf3b4c82ab37962d4b0fa9d16714",
+      "size": 360
+    },
+    {
+      "relative_path": "templates/scid_chars/8.png",
+      "sha256": "3081bef5d5f09d5fe4cbbcd3fe951eb9d354ae27f31758af49dc4d295537d29a",
+      "size": 581
+    },
+    {
+      "relative_path": "templates/scid_chars/9.png",
+      "sha256": "b9d327acfd7ee41434d06c11c387eb9896516c99325e59d211efacdaf86eb402",
+      "size": 522
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_a.png",
+      "sha256": "007040b2881cc73b302256ac5c87bfbe9893eb142c5c57856f57b85de37319e8",
+      "size": 406
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_b.png",
+      "sha256": "50da09cd5b2459df640616bc26ed8ce91cea75494e1b258f1c227981ad0405b8",
+      "size": 452
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_c.png",
+      "sha256": "d27ed45ba19eee959ce81d7a8ead3c6c0922b2b042245266fee7f60ca465fb8b",
+      "size": 377
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_d.png",
+      "sha256": "3473978c3384fdfce2a422e28f48ec07d9dbb63113b1945917bded08ab47a357",
+      "size": 457
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_e.png",
+      "sha256": "8461186888197bef88925beea1b7a7e1c423c06d562e307f475a6881cadd003d",
+      "size": 384
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_f.png",
+      "sha256": "376e6be0e79e4cc36c0b7114afe2d3393bc4aaecc1288046b0f4ef8b8cf722d7",
+      "size": 674
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_g.png",
+      "sha256": "627a55b9a1fe19dbd5734f7dfcb98cc195af5b55530c75f50e624364ab5ad696",
+      "size": 543
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_h.png",
+      "sha256": "ae8c9907eab3dac6aae4534275a8cef2d7a12bff0cbc02d326fbf0f7aadf9053",
+      "size": 330
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_i.png",
+      "sha256": "9b5fa8a12f29d0f81ce0dae1428a25a0ed1a0b77ef756a65c1049942f35efd15",
+      "size": 196
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_j.png",
+      "sha256": "8353c3e29df0e0033769f17ce5ed70ac136d66c276d71880492eebbe0cc9a02e",
+      "size": 670
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_k.png",
+      "sha256": "2bfe4f1c8a38947bc56f1a0f34537866ffffc22152e63c4adabf44cd2f59849a",
+      "size": 397
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_l.png",
+      "sha256": "6e74ef1cbe1c3ac581c4d2fdd41ae844d5f0913840a91560c0585355d54a285a",
+      "size": 147
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_m.png",
+      "sha256": "6e3bb324cae353a5eb8f084f8b4f0b3ef8b358a14a445bcbd69d68d7313ed801",
+      "size": 499
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_n.png",
+      "sha256": "ddc2dbf181df23c47bddbf0450387c6dae352db0ddd61d2d10ff130b89d92bcd",
+      "size": 337
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_o.png",
+      "sha256": "a1bcd5fb760a4c003b5dee2957da0d61938700ebb40bd65bb3c0a1decc8ddc1c",
+      "size": 407
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_p.png",
+      "sha256": "deb8a4f65b42128d6830217f43fadecd50511a8249fc5bf35d4644c36705d841",
+      "size": 314
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_q.png",
+      "sha256": "b4208d3081429135e5c702e8f917dfba7f6bfd3069b27f5fae9456023aee975a",
+      "size": 462
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_r.png",
+      "sha256": "b6bb070c58ac62b70a6a30b15a9901f2c65797ac7cbaa2d7f53545146fedba15",
+      "size": 215
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_s.png",
+      "sha256": "6cd48e7d025f1799066ae73de71da39355a59162b40be165813b76aafeb30fd6",
+      "size": 434
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_t.png",
+      "sha256": "d112421cb1f4b66af9370670ae81ca72ed3f98e08965b8ccd6d0e6292be0ba7f",
+      "size": 308
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_u.png",
+      "sha256": "deb8a4f65b42128d6830217f43fadecd50511a8249fc5bf35d4644c36705d841",
+      "size": 314
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_v.png",
+      "sha256": "86733b7685f27596e5e524ad42fd47eaed729f2eac69ea978cfe11553d7f5c08",
+      "size": 384
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_w.png",
+      "sha256": "bb561207318510ad25170df5b5969c4a5a3dfecd62ece25f2a8b7ee3aa15cbf9",
+      "size": 564
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_x.png",
+      "sha256": "ee40d3ba5560bc64be3daaa22c1d90cd8a8cb55dfbfd1a5bc2cb9c3e83c99bb9",
+      "size": 397
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_y.png",
+      "sha256": "1ae859eb7f8b9358be6260e99c51ab381840a996bcf1a98b59b3e9ce18157bb7",
+      "size": 473
+    },
+    {
+      "relative_path": "templates/scid_chars/lower_z.png",
+      "sha256": "9208d47fe1b22e781778133e36a458b2b27557e78d0b4963b6ceeab82d60fa27",
+      "size": 311
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_a.png",
+      "sha256": "af7d84d3f8677cf7ea734e332c3257071a12d584e6a4cb2637986e749c5f74ba",
+      "size": 502
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_b.png",
+      "sha256": "ab6613df3658108d260dcf90593083734d7d3068b2b0f5b82895d75272b5bc15",
+      "size": 452
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_c.png",
+      "sha256": "0f809aff568ebfd3be1fc1eeba360d2a8dcee12617e64ea6b95a35059f5654b3",
+      "size": 508
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_d.png",
+      "sha256": "19fe9a11b7afcc9b9ffe12f8ada92e22b10c8b55fb64a8e41bbcff035f59e1cf",
+      "size": 484
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_e.png",
+      "sha256": "6a767d7bc1b09cda7a91c20550c598cc94fbfc0d7674a771afbff3f32f542b0b",
+      "size": 248
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_f.png",
+      "sha256": "0dcf566f2727b925459fd2f0546df3edbebb3f0dace8c3cbbd142e3218ae6ed2",
+      "size": 213
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_g.png",
+      "sha256": "84f6485ab2976cf00d76658e2f055e21434e05dddb72e3f215cee710ffafcd6c",
+      "size": 532
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_h.png",
+      "sha256": "985da82efc142838b17c331bbaf802bc7e97f77f28174ef3b314c8e4ab334af5",
+      "size": 295
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_i.png",
+      "sha256": "39e6ace295da50d595e1c38a0665fe29111b1c98f40122da5ac9bdf424795b80",
+      "size": 148
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_j.png",
+      "sha256": "333465bb9710daa136902ca3225e20007da27a6aecf019e0e4d484e2cb57e238",
+      "size": 363
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_k.png",
+      "sha256": "9b6d9a2d500bf78ede4138ccc2d0c7505b410179ff9ebac728d2f037e24cd6ad",
+      "size": 487
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_l.png",
+      "sha256": "370809aa5156cb9a70bb2dbd2b02edd6536aa5528bb4a84cc064360c3bd7768c",
+      "size": 214
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_m.png",
+      "sha256": "2a849cfb04ccc797240f862f8ac583c655b01974329deb9746fe4fed777919d6",
+      "size": 586
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_n.png",
+      "sha256": "31646785227d92595c1c370efec0d4348d35574872c1356c22df3868002c605b",
+      "size": 475
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_o.png",
+      "sha256": "f5ebd55f6526b3f1a55b47760521b66594bb3d2fe1d8593725d95f48c2ecb2bf",
+      "size": 573
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_p.png",
+      "sha256": "cfbdb6e8b9037924285ecef7c573ec660e79da43005c7ae80bb23fce8329f564",
+      "size": 340
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_q.png",
+      "sha256": "1499a789883e90953a6115beb987b4c4324b3456eed3c11387a3042ce52b0c22",
+      "size": 627
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_r.png",
+      "sha256": "905c25c4f1ab65c6475633d7654c9d36cb480c5310761b82c596d1c264d08f35",
+      "size": 432
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_s.png",
+      "sha256": "7c179fe5185f87cef48b95c92ddf5fa3b89c4db71075adad49d2d21963d66233",
+      "size": 548
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_t.png",
+      "sha256": "161a550344a20793b4ef7ea9deefe8eef1950876bc25547d84c34c05d52eb8a0",
+      "size": 272
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_u.png",
+      "sha256": "157047d3d88d586f0637552690b64da7211de9fb3a3dc895bf861b43aae7cfe8",
+      "size": 419
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_v.png",
+      "sha256": "81f240f7080775a0a7ee4506fb98d0f573dc527815876904a058f524f537bd76",
+      "size": 529
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_w.png",
+      "sha256": "cc9d6d2978f5858ed396ac5327d82feb139eaa3bdc7662793bdaf26150d00ecd",
+      "size": 803
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_x.png",
+      "sha256": "ab6034fde71ea8ad5df1667ca14bba40c39c86fcd5a00267d4fa73c7ee31fc28",
+      "size": 560
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_y.png",
+      "sha256": "ae9ba1e2d4866bda0bff6471f6a748cb1dbe22487dbab23009eb3c19e0567681",
+      "size": 427
+    },
+    {
+      "relative_path": "templates/scid_chars/upper_z.png",
+      "sha256": "ee7203c55aa0674fc474711ed44122304a0c4cb3ccb9d0fc2bf6c403fc031dbb",
+      "size": 394
+    },
+    {
+      "relative_path": "templates/send.png",
+      "sha256": "b9165b3567858f861f2cf48a3b0b6a284672e57fa4baa79acc719e56c34c2b67",
+      "size": 7060
+    },
+    {
+      "relative_path": "templates/send_bk.png",
+      "sha256": "e003e7b2255e0ad44d5d7c8099471cd749285ab4136d7d4be65686f613c4b5ec",
+      "size": 23728
+    },
+    {
+      "relative_path": "templates/set.png",
+      "sha256": "b996e1d8e1678ae55474ca1af1640c14c60e59bd98ba21b6e60fd7d45f63343a",
+      "size": 13970
+    },
+    {
+      "relative_path": "templates/setting.png",
+      "sha256": "4fa3026536506d625e0a5a5f24d54e37d61bb83d701f64d8f76acd56ea370a67",
+      "size": 8797
+    },
+    {
+      "relative_path": "templates/setup_linh.png",
+      "sha256": "fcb7efdcd4a1cf0da8a492443a245bc10ba657813b5969ac9f0650b4c4066a73",
+      "size": 6665
+    },
+    {
+      "relative_path": "templates/setup_spell.png",
+      "sha256": "930d4c57d4db63ba5adedd519b5838ad8e4bfecdaeabe5034e7bfff9f2bc8b43",
+      "size": 10997
+    },
+    {
+      "relative_path": "templates/siege_barracks.png",
+      "sha256": "bcecdc15dbd18d211387e9703cfa2261e39b9cf1fe03505b4e7e4ceed30fc2c4",
+      "size": 7600
+    },
+    {
+      "relative_path": "templates/siege_barracks_click.png",
+      "sha256": "358f99ff189917693c54dddf42de935d0f1c75820840f3be2f6001c8c99ac32a",
+      "size": 61343
+    },
+    {
+      "relative_path": "templates/sieurong.png",
+      "sha256": "e60108bc643bab7843e8090f71e86a0cb50a2ea82e2c74f208f5b34cdd8cb00d",
+      "size": 17517
+    },
+    {
+      "relative_path": "templates/sieutangtruong.png",
+      "sha256": "8424a703ddd81593946691f5700932bbe6a13a62a77a67755d5e4d1bb044b354",
+      "size": 14417
+    },
+    {
+      "relative_path": "templates/skeleton_spell.png",
+      "sha256": "6279db9a28f3c47637cc4f7bef0af336442dfaf761ddfd0379d94d010c548a23",
+      "size": 13954
+    },
+    {
+      "relative_path": "templates/skeleton_spell_click.png",
+      "sha256": "7772446c836ee262cfa98b0dda2c1305d52167faaf40430b06f3ff828810fd24",
+      "size": 10324
+    },
+    {
+      "relative_path": "templates/sky_wagon.png",
+      "sha256": "a0f0b0eab2f47211f8cd35bd22d53bd2815f9306789aa8e2590dfbbcef572137",
+      "size": 7025
+    },
+    {
+      "relative_path": "templates/sneaky_archer.png",
+      "sha256": "b6b2c6641b01b7a04b1e4609cfc77eb1442f239cdf9b109e64aef3f80237369f",
+      "size": 7690
+    },
+    {
+      "relative_path": "templates/sneaky_archer_click.png",
+      "sha256": "11eefc806fdd1f76329f8c909b6689a40d5afbe316d2fe553f755657fefd34fb",
+      "size": 7159
+    },
+    {
+      "relative_path": "templates/start_attack.png",
+      "sha256": "ab69ca49c859346dec22b3b60bbec68239ee1cda4a9b2e0888b4a132ca8447ca",
+      "size": 12114
+    },
+    {
+      "relative_path": "templates/start_attack_n.png",
+      "sha256": "8de10fae81a68aa0bdba40dda10174251b8de5f69ac3abcc62dc2660b01395ac",
+      "size": 6775
+    },
+    {
+      "relative_path": "templates/start_attack_raid.png",
+      "sha256": "ca5585bae7b62ffd7cb53de0505544d9ad957a9da87e24265d49489325358b91",
+      "size": 9803
+    },
+    {
+      "relative_path": "templates/start_battle.png",
+      "sha256": "3ca5a885c721e833f7a658318351b46d88375f5914e732c7c911f244e83ddac5",
+      "size": 13923
+    },
+    {
+      "relative_path": "templates/stone_slammer.png",
+      "sha256": "04a18838b98ef929857f4697637042e89d73548d63c51cdca5f263bcbceab1e4",
+      "size": 7154
+    },
+    {
+      "relative_path": "templates/stone_slammer_click.png",
+      "sha256": "a6902630d453562591152d73f293947e539fc55de5060d8744ee9e247ecc025c",
+      "size": 55207
+    },
+    {
+      "relative_path": "templates/stop.png",
+      "sha256": "c8dd61d9a3374474fa766d41f186dc6394f2d13492e217b5c1ee1b973e4fd6fa",
+      "size": 178
+    },
+    {
+      "relative_path": "templates/super_miner_raid.png",
+      "sha256": "5ac40d03e2778acb28438684544ce27be07630f8885e7dfb4216441e9b2be5df",
+      "size": 13476
+    },
+    {
+      "relative_path": "templates/surrender.png",
+      "sha256": "a40afba3442bca0e43b945c8415cfaf91b224b06d61f4e29d171d45089e00185",
+      "size": 5909
+    },
+    {
+      "relative_path": "templates/surrender_rank.png",
+      "sha256": "2222f34348d2fa92179875fb247e7b631f8a3d409c65b03e1956aaede85bc4a4",
+      "size": 6744
+    },
+    {
+      "relative_path": "templates/switch_builder.png",
+      "sha256": "e0ed643cbc4b6683b6c7c7dcc456446d33cd3ab45619251942eeba157fadc618",
+      "size": 2751
+    },
+    {
+      "relative_path": "templates/switch_machine.png",
+      "sha256": "1e9a274432783f400fb0ecd7e6e78fabac455762ecd4ed07d7189d0e4bd8089f",
+      "size": 2738
+    },
+    {
+      "relative_path": "templates/switch_multi.png",
+      "sha256": "680e623a80d51e5521d9b0797ab004a4e42a547fe80266b1a553a3efeb4b60e4",
+      "size": 2948
+    },
+    {
+      "relative_path": "templates/tancong.png",
+      "sha256": "1b9b9765d1f20d4a97dbd4f166b89a6b1fb14193f01542a670d6e6bd657c6516",
+      "size": 6553
+    },
+    {
+      "relative_path": "templates/thaythuoc.png",
+      "sha256": "82dc14f26be9494854a3b2a88e0ac03a267452d0ae1404d789488b1db14021ce",
+      "size": 15263
+    },
+    {
+      "relative_path": "templates/thomo.png",
+      "sha256": "7cc735420483da922eb90210eb9c61c47fd0478fea585b3158622e98fb6a0c7d",
+      "size": 13618
+    },
+    {
+      "relative_path": "templates/tieulong.png",
+      "sha256": "79d68905b013ad06c619a8bef295e933217a297cded9c96c222986047cee0544",
+      "size": 14698
+    },
+    {
+      "relative_path": "templates/top.png",
+      "sha256": "bf39f7ac3cc88939072b78f40911d290fcb6bed7c74303e648b51e3110d5521d",
+      "size": 7374196
+    },
+    {
+      "relative_path": "templates/totem.png",
+      "sha256": "0e651c21a9a4face6793c9cc22eb702c78f10997d0b8860d7fca4656b7c53ebf",
+      "size": 10863
+    },
+    {
+      "relative_path": "templates/trailinhbay.png",
+      "sha256": "8de610eac32d5229edf22ae3b5bcf070926041f7322c565732ff2694d3537c8c",
+      "size": 15205
+    },
+    {
+      "relative_path": "templates/trailinhbayrong.png",
+      "sha256": "3338e612d6a2195978ea8461a9c2707cbd1b7974dbbda624f0536e0ce08fff67",
+      "size": 5947
+    },
+    {
+      "relative_path": "templates/trash.png",
+      "sha256": "e142f1b84a8c47b47eb68cbbef969e2cb6f0e8ed52a51a572f81248359ebdf9a",
+      "size": 4098
+    },
+    {
+      "relative_path": "templates/troop_launcher.png",
+      "sha256": "9aa49be5351818a5ea547f30b2c1c65f87eadc3548818367140a9adfda754f58",
+      "size": 7947
+    },
+    {
+      "relative_path": "templates/troop_launcher_click.png",
+      "sha256": "3830834a686c5ef6a810c022e4a1fd71ed0364c8842240db927ddb3bd96bb6cc",
+      "size": 48336
+    },
+    {
+      "relative_path": "templates/understand.png",
+      "sha256": "1a5e701d08872a0334e6797d646eb5637fc951dbdd48cf11eb502403c0ee1b91",
+      "size": 7466
+    },
+    {
+      "relative_path": "templates/valkyrie.png",
+      "sha256": "230805552f87b2d8f9ea3cc99871df3e0e5a499f2ac6078ae0cb4ea95d0be722",
+      "size": 15623
+    },
+    {
+      "relative_path": "templates/valkyrie_click.png",
+      "sha256": "7f6f3f88b3641ae5f24fcca06fa702c26171fa266d1ffe2ef1d1bbcc1572ddc0",
+      "size": 13756
+    },
+    {
+      "relative_path": "templates/velang.png",
+      "sha256": "3f32ded0890497620b5194b4f72ffa69d840acaa307d5108ca539a7c7a271c4d",
+      "size": 13122
+    },
+    {
+      "relative_path": "templates/vn_flag.png",
+      "sha256": "a41e0d6a3fd63655d7a112a860a1df9f2400f4ab1ebe1c0be09c6263ca23af2e",
+      "size": 511875
+    },
+    {
+      "relative_path": "templates/wall_breaker.png",
+      "sha256": "7d2f939b9ead2a9591d7445547a37ec12d5b366e8933a79ebb44c95a0cd3c594",
+      "size": 15684
+    },
+    {
+      "relative_path": "templates/wall_breaker_click.png",
+      "sha256": "da30a4811dd7db933ea5a95e226a6f1e368f9c4eea254671fa02ebf520401fff",
+      "size": 10744
+    },
+    {
+      "relative_path": "templates/wall_label.png",
+      "sha256": "7274795fb221f4943b0e3d8274363d866da564d8f4d6927b22c6f461263b7a78",
+      "size": 2210
+    },
+    {
+      "relative_path": "templates/wall_wrecker.png",
+      "sha256": "196c625d79b20d761570946d81b6806155ce8a011ffcc9ff092799ccf4cc98fc",
+      "size": 7080
+    },
+    {
+      "relative_path": "templates/wall_wrecker_click.png",
+      "sha256": "020ea7db1b3e3ff30e9fb304d79dd81b451cba18d316e97573af7942df44fd83",
+      "size": 62972
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/elixir/ready/wall1_ready_elixir1m.png",
+      "sha256": "9d2147e207d9b4d041e7b49789c8e33a7b165f795dd4aee8f4e0c8f0485dc47e",
+      "size": 21348
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/elixir/ready/wall2_ready_elixir1m.png",
+      "sha256": "86d2dc08c9154b28a76098a0c4bdd27159716bef64422f269df14800fe2e272a",
+      "size": 23146
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/elixir/ready/wall3_ready_elixir1m.png",
+      "sha256": "bbedd587a0fbe66db1b07c3c4f02afa6163d5b1b7ae33058256e69a8d001dff5",
+      "size": 20025
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/elixir/ready/wall_ready_elixir1m.png",
+      "sha256": "6f6f3cd9ed223a2a620ba04315b9b75c0e917ce58c203ff0ee02e7fb9edbd84f",
+      "size": 20060
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/elixir/ready/wall_ready_elixir400k.png",
+      "sha256": "12bf09ada81c6c6a1986a33fb06ba523c15c9d97e997c2f4a24d4e6eb45f9a9c",
+      "size": 19285
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/elixir/ready/wall_ready_elixir600k.png",
+      "sha256": "4e848468114ac0412ec7d25d633d65c4bedccbb69af0fcd21f00ef8662165cab",
+      "size": 23925
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/elixir/ready/wall_ready_elixir800k.png",
+      "sha256": "36547f32dfd07bc601962153831c19adce3509f8b50e5b9d6c6d049c0a3a60e0",
+      "size": 21277
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/elixir/upgrade/elixir_wall_upgrade1m.png",
+      "sha256": "544997d97f402c79bbe82e0229b1b78e761e1247acbf3487a0ed9e21a23128ae",
+      "size": 28912
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/elixir/upgrade/elixir_wall_upgrade400k.png",
+      "sha256": "3ef0cfdf4c5f85d1379745d35aa47f2800588589389cd6a572ee7bc0e7b84751",
+      "size": 33333
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/elixir/upgrade/elixir_wall_upgrade600k.png",
+      "sha256": "5c2a93522914c311d58728d6e26ee32911fe537cb97c5f14d0e4a82687e4a671",
+      "size": 37995
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/elixir/upgrade/elixir_wall_upgrade800k.png",
+      "sha256": "1df430e251cc95e3bfd7db5f3e9d9aae3088ebaa861d5d49b010e800537712d9",
+      "size": 39660
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall1_ready_gold10k.png",
+      "sha256": "32a2e7de1b36971a9ae63986d2a169fbc596a23a4e7a7b06fd5a6c1567a35a4a",
+      "size": 27607
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall1_ready_gold1m.png",
+      "sha256": "ab1f4848ce615a8fdec715125461c926f08dcf2379d9a08fe992f5925a2a23c3",
+      "size": 18465
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall1_ready_gold2k.png",
+      "sha256": "5467ed6fff592c79e5a49ed3c9a1c24dae24ff8e80285a223f562e4ad9ad2db3",
+      "size": 24622
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall1_ready_gold400k.png",
+      "sha256": "507224bc0ec76fc8037d1e3d44748ec25e89dcb36481077ab4c0f04686945f69",
+      "size": 19309
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall1_ready_gold50k.png",
+      "sha256": "3d01bda95e9e04581ff345c5b254c76114e5cead328e2019adb296850ed6d642",
+      "size": 24423
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall2_ready_gold2k.png",
+      "sha256": "a5912771b7f9c89d45674d7c05f942fdfcf8b1569aff15b3b481e559842df939",
+      "size": 24988
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall_ready_gold10k.png",
+      "sha256": "741d34339c7e3353174f278371f40337e52c74277919464ca9263ce28ae3a09d",
+      "size": 26889
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall_ready_gold150k.png",
+      "sha256": "d83683898603e09eec6728822fefd17b0ff47265e7c43e7176116a23df41bb06",
+      "size": 15863
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall_ready_gold1m.png",
+      "sha256": "2517c6b2ca24e850864d5dd0f2194bf4bf400c140a871ea7ef2ece9e61ee81a6",
+      "size": 19397
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall_ready_gold240k.png",
+      "sha256": "73ef8954fa57be7c7a2e387910564c0104c85ba238b5d37f8c19c19efe0905d5",
+      "size": 21695
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall_ready_gold400k.png",
+      "sha256": "064516275f05f92c8b88d8cf43649ed7a15fbd76d9705f9d466114f3b9fb82f8",
+      "size": 22363
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall_ready_gold50k.png",
+      "sha256": "c63f006098cf2dd684a7bf9e593484d47879741a824f897ce7ff46675ae48b2f",
+      "size": 20728
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall_ready_gold600k.png",
+      "sha256": "69e14f91bd4f0bbf17ca648276621130059c44b11471496e6769ad0cf7b7b60c",
+      "size": 18675
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/ready/wall_ready_gold800k.png",
+      "sha256": "5d1d834879de93c04df5ad5909a2af31e81375a9b7eef989b56de8d5c3daa4d0",
+      "size": 21339
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/upgrade/gold_wall_upgrade10k.png",
+      "sha256": "2e08d587a3ef20e64e566cbc868946333a0c13460947a72d628ed1703df259c5",
+      "size": 32837
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/upgrade/gold_wall_upgrade150k.png",
+      "sha256": "925e3d563c462fe260e6d32761e6aecfb0a14ffaeb8aa0386bafdf120bbb917f",
+      "size": 40655
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/upgrade/gold_wall_upgrade1m.png",
+      "sha256": "7773ef373e7b510de5eac1ff37b7a06446c51c8b67aa80bf5c44b1abdcc83723",
+      "size": 27037
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/upgrade/gold_wall_upgrade240k.png",
+      "sha256": "9e1076a1acd00a78e32b54251507a6a34d49806e22c05e2cde803526bb1df778",
+      "size": 34249
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/upgrade/gold_wall_upgrade2k.png",
+      "sha256": "d17ae5644eb151117556917be3a81c16c9b3103d21f62e06b2201df27ca02fdf",
+      "size": 35236
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/upgrade/gold_wall_upgrade400k.png",
+      "sha256": "1283ba61cee419cc388d889b66b19b660510200509fc73767d0cff3d55ea73cb",
+      "size": 39893
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/upgrade/gold_wall_upgrade50k.png",
+      "sha256": "5db6abdbdb881a5d8a8e57bc84f7b18009946ef117d0f4f54917489df0d1b2ee",
+      "size": 38078
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/upgrade/gold_wall_upgrade600k.png",
+      "sha256": "6aa5b50ac015d67e2502b501488ea0eb1e85661fc8904525fb074a1b412fc8ab",
+      "size": 42217
+    },
+    {
+      "relative_path": "templates/walls/builder_hall/gold/upgrade/gold_wall_upgrade800k.png",
+      "sha256": "65186d716f76323b4547e91de64490aca8ddb9a7334c82681dd75802b88d52dc",
+      "size": 42120
+    },
+    {
+      "relative_path": "templates/witch.png",
+      "sha256": "5f15540c5d6666fa5228159d1eb1c1eec68c8a0e0cc1c0d1f75bbdfab2654b65",
+      "size": 10801
+    },
+    {
+      "relative_path": "templates/witch_a.png",
+      "sha256": "912067c21c7dfa48563f5d96e8df6f2749d4baf1ae80e11d422cc2f01f73ed2d",
+      "size": 12034
+    },
+    {
+      "relative_path": "templates/witch_a2.png",
+      "sha256": "7c619e9961db4fa4f608dc02b543c45650b00d36a5324bd64cbf619d51953d63",
+      "size": 9626
+    },
+    {
+      "relative_path": "templates/witch_click.png",
+      "sha256": "86633d9e92abc5880f18f5a2b2ec749a448a2f3e33bee67ed3d6adf8188d762e",
+      "size": 10910
+    },
+    {
+      "relative_path": "templates/witch_m.png",
+      "sha256": "bfabdbee853379db3795ffa436c7db2feb52fd6b6c15d3de347c9d1e3b337f38",
+      "size": 12187
+    },
+    {
+      "relative_path": "templates/wizard.png",
+      "sha256": "6668dc91742d25c17237c304a6d5291dbd1eb397e607d2a6a775b2c81233a561",
+      "size": 13252
+    },
+    {
+      "relative_path": "templates/wizard_click.png",
+      "sha256": "4a76a7c26560dfe3799f3e7664f013c6e3928f722e91c609adb5c208753bc2b6",
+      "size": 11839
+    },
+    {
+      "relative_path": "templates/wizard_valley.png",
+      "sha256": "5260165958a0c8ffd913a820bdc125814bbadce693625e0811008c80f7cbb1d6",
+      "size": 9486
+    },
+    {
+      "relative_path": "templates/x.png",
+      "sha256": "40e3fc8364df25a1606e33d50c0b9dac27a99844ed401e3133067e5219c03cb5",
+      "size": 4351
+    },
+    {
+      "relative_path": "templates/x_kd.png",
+      "sha256": "45727737c7907349b629201f6d23fddcf79b6544cdfc761301f91d72812e3985",
+      "size": 4953
+    },
+    {
+      "relative_path": "templates/x_n.png",
+      "sha256": "f26b63b9982c614dddd89c881be7d07c5d011ca9bb55fed16f0ff83573232d77",
+      "size": 4208
+    },
+    {
+      "relative_path": "templates/x_night.png",
+      "sha256": "784075f932db55bef03bc2605b1e95df7fd6c733e341d19e89345bed713fad70",
+      "size": 2129
+    },
+    {
+      "relative_path": "templates/xebo.png",
+      "sha256": "6490967879cf1ead36da0d54f3bad535e2ecd811cbd252d4a4eba40e34f6cdd5",
+      "size": 13422
+    },
+    {
+      "relative_path": "templates/xeborong.png",
+      "sha256": "2619f6dec64fd44cc0b6c6c86540b47093cf8fa9c243e68b6933ca60b0fd9be7",
+      "size": 5903
+    },
+    {
+      "relative_path": "templates/xelango.png",
+      "sha256": "50a659a5fc1fcec6ebec45699741ac58d5a475e3642ca549fbb69002f8d292dc",
+      "size": 12628
+    },
+    {
+      "relative_path": "templates/xelangorong.png",
+      "sha256": "92f0a510ad7cbdb911c75f60435117ac73dff98243786e3a861aaf3a4e8e39ba",
+      "size": 5292
+    },
+    {
+      "relative_path": "templates/xenemlua.png",
+      "sha256": "6ef1ad612a3153d674b3848e985b5ab5ececb29c354145a96cbb2de5ec9fcdd5",
+      "size": 12243
+    },
+    {
+      "relative_path": "templates/xenemluarong.png",
+      "sha256": "26d12e437372e9e75f65cf9e57eca9a7e429867dbee6c3407489c42ea2aaa894",
+      "size": 4977
+    },
+    {
+      "relative_path": "templates/xin_linh.png",
+      "sha256": "32ba88aec0ebd83b21d73bcc9d67936c83db8e828cb8cab7fada33e4f4e1ae24",
+      "size": 7941
+    },
+    {
+      "relative_path": "templates/xuong.png",
+      "sha256": "6279db9a28f3c47637cc4f7bef0af336442dfaf761ddfd0379d94d010c548a23",
+      "size": 13954
+    },
+    {
+      "relative_path": "templates/yeti.png",
+      "sha256": "ed0c29997b2a2cc7ece1b50f4d9278d64df2b5015f0d03062e0ca019e1eb5b36",
+      "size": 13836
+    },
+    {
+      "relative_path": "templates/yeti_click.png",
+      "sha256": "8856e9169b25f5e925164aef1a5ace33d9bf076e251b25a7b5910d7f74d07044",
+      "size": 10213
+    },
+    {
+      "relative_path": "templates/yeutinh.png",
+      "sha256": "4a2d58dae19f7a1f064e44000af34efc6956ef437ccbe3c0f8148816b9e45730",
+      "size": 14978
+    }
+  ]
+}

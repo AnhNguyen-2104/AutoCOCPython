@@ -1,0 +1,71 @@
+{
+    "combos": [
+        {
+            "id": "combo_edrag_3_star",
+            "name": "ElecDragon-Totem",
+            "actions": [
+                {
+                    "type": "drop_troop",
+                    "troop_name": "rongdien.png",
+                    "count": 2,
+                    "coords": "@troops"
+                },
+                {
+                    "type": "delay",
+                    "time_ms": 3000
+                },
+                {
+                    "type": "drop_troop",
+                    "troop_name": "rongdien.png",
+                    "count": -1,
+                    "coords": "@troops"
+                },
+                {
+                    "type": "drop_hero",
+                    "hero_name": "all",
+                    "coords": "@heroes"
+                },
+                {
+                    "type": "drop_spell",
+                    "spell_name": "totem.png",
+                    "coords": "@custom",
+                    "custom_points": [
+                        [
+                            800,
+                            450
+                        ]
+                    ]
+                },
+                {
+                    "type": "use_ability",
+                    "hero_name": "gq.png",
+                    "hero_names": [
+                        "gq.png"
+                    ]
+                },
+                {
+                    "type": "delay",
+                    "time_ms": 3000
+                },
+                {
+                    "type": "drop_spell",
+                    "spell_name": "totem.png",
+                    "coords": "@custom",
+                    "custom_points": [
+                        [
+                            800,
+                            450
+                        ]
+                    ]
+                },
+                {
+                    "type": "use_ability",
+                    "hero_name": "all",
+                    "hero_names": [
+                        "all"
+                    ]
+                }
+            ]
+        }
+    ]
+}
