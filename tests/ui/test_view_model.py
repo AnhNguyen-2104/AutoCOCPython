@@ -81,6 +81,40 @@ def test_view_model_rejects_wall_settings_for_clan_games(tmp_path: Path) -> None
         )
 
 
+def test_invalid_main_resource_update_leaves_config_and_store_unchanged(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    before = view_model.config.model_copy(deep=True)
+
+    with pytest.raises(ValueError):
+        view_model.update_main_resources(
+            min_gold=600_000,
+            min_elixir=600_000,
+            min_dark_elixir=200,
+            min_gold_elixir_sum=-1,
+        )
+
+    assert view_model.config == before
+    assert view_model.store.load() == before
+
+
+def test_invalid_wall_update_leaves_config_and_store_unchanged(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    before = view_model.config.model_copy(deep=True)
+
+    with pytest.raises(ValueError):
+        view_model.update_wall_policy(
+            BotMode.BUILDER_BASE,
+            enabled=False,
+            after_attacks_enabled=False,
+            after_attacks_count=0,
+            when_resource_full_enabled=False,
+            resource_mode=WallResourceMode.GOLD,
+        )
+
+    assert view_model.config == before
+    assert view_model.store.load() == before
+
+
 def test_app_polls_events_without_creating_a_tk_window() -> None:
     events = EventBus()
     events.publish(BotEvent(state=BotState.RUNNING, message="Đang tấn công"))
@@ -89,6 +123,8 @@ def test_app_polls_events_without_creating_a_tk_window() -> None:
     app = cast(
         AutoCOCApp,
         SimpleNamespace(
+            _closed=False,
+            _after_id=None,
             event_bus=events,
             view_model=SimpleNamespace(
                 status="Đã kết nối",
@@ -101,6 +137,7 @@ def test_app_polls_events_without_creating_a_tk_window() -> None:
             event_label=SimpleNamespace(configure=lambda *, text: configured.append(text)),
             after=lambda delay, callback: scheduled.append((delay, callback)),
             _refresh_status=AutoCOCApp._refresh_status,
+            _schedule_refresh=lambda: AutoCOCApp._schedule_refresh(app),
         ),
     )
 
@@ -123,6 +160,8 @@ def test_app_polls_a_bounded_event_batch() -> None:
     app = cast(
         AutoCOCApp,
         SimpleNamespace(
+            _closed=False,
+            _after_id=None,
             event_bus=events,
             view_model=SimpleNamespace(
                 status="Đã kết nối",
@@ -135,6 +174,7 @@ def test_app_polls_a_bounded_event_batch() -> None:
             event_label=SimpleNamespace(configure=lambda *, text: configured.append(text)),
             after=lambda _delay, _callback: None,
             _refresh_status=AutoCOCApp._refresh_status,
+            _schedule_refresh=lambda: AutoCOCApp._schedule_refresh(app),
         ),
     )
 
@@ -142,3 +182,36 @@ def test_app_polls_a_bounded_event_batch() -> None:
 
     assert configured[-1] == "Bot: Sự kiện 24"
     assert [event.message for event in events.drain()] == ["Sự kiện 25"]
+
+
+def test_app_cancels_poll_once_and_does_not_reschedule_after_destroy() -> None:
+    scheduled: list[tuple[int, object]] = []
+    cancelled: list[str] = []
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _after_id=None,
+            event_bus=EventBus(),
+            view_model=SimpleNamespace(status="Đã kết nối", endpoint="—", resolution="—"),
+            status_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            endpoint_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            resolution_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            event_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            after=lambda delay, callback: scheduled.append((delay, callback)) or "poll-1",
+            after_cancel=lambda callback_id: cancelled.append(callback_id),
+            _refresh_status=AutoCOCApp._refresh_status,
+            _schedule_refresh=lambda: AutoCOCApp._schedule_refresh(app),
+            _cancel_refresh=lambda: AutoCOCApp._cancel_refresh(app),
+        ),
+    )
+
+    AutoCOCApp._refresh_status(app)
+
+    assert getattr(app, "_after_id", None) == "poll-1"
+    assert AutoCOCApp._begin_destroy(app) is True
+    assert AutoCOCApp._begin_destroy(app) is False
+    AutoCOCApp._refresh_status(app)
+
+    assert cancelled == ["poll-1"]
+    assert scheduled == [(250, AutoCOCApp._refresh_status)]

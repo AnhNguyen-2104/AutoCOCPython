@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from autococ.config.models import AppConfig, WallUpgradePolicy
+from autococ.config.models import AppConfig, MainVillageSettings, WallUpgradePolicy
 from autococ.config.store import ConfigStore
 from autococ.domain import BotMode, WallResourceMode
 from autococ.emulators.mumu import DeviceCandidate
@@ -63,11 +63,16 @@ class DashboardViewModel:
         min_dark_elixir: int,
         min_gold_elixir_sum: int,
     ) -> None:
-        settings = self.config.main_village
-        settings.min_gold = min_gold
-        settings.min_elixir = min_elixir
-        settings.min_dark_elixir = min_dark_elixir
-        settings.min_gold_elixir_sum = min_gold_elixir_sum
+        settings = MainVillageSettings.model_validate(
+            {
+                **self.config.main_village.model_dump(),
+                "min_gold": min_gold,
+                "min_elixir": min_elixir,
+                "min_dark_elixir": min_dark_elixir,
+                "min_gold_elixir_sum": min_gold_elixir_sum,
+            }
+        )
+        self.config.main_village = settings
         self.save()
 
     def update_wall_policy(
@@ -80,12 +85,22 @@ class DashboardViewModel:
         when_resource_full_enabled: bool,
         resource_mode: WallResourceMode,
     ) -> None:
-        policy = self.wall_policy_for(mode)
-        policy.enabled = enabled
-        policy.after_attacks_enabled = after_attacks_enabled
-        policy.after_attacks_count = after_attacks_count
-        policy.when_resource_full_enabled = when_resource_full_enabled
-        policy.resource_mode = resource_mode
+        policy = WallUpgradePolicy.model_validate(
+            {
+                **self.wall_policy_for(mode).model_dump(),
+                "enabled": enabled,
+                "after_attacks_enabled": after_attacks_enabled,
+                "after_attacks_count": after_attacks_count,
+                "when_resource_full_enabled": when_resource_full_enabled,
+                "resource_mode": resource_mode,
+            }
+        )
+        if mode is BotMode.MAIN_VILLAGE:
+            self.config.main_village.wall = policy
+        elif mode is BotMode.BUILDER_BASE:
+            self.config.builder_base.wall = policy
+        else:
+            raise ValueError("Chính sách tường chỉ áp dụng cho Làng chính hoặc Làng đêm")
         self.save()
 
     def wall_policy_for(self, mode: BotMode) -> WallUpgradePolicy:

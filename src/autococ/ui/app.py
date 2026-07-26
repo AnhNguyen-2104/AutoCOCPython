@@ -1,5 +1,6 @@
+from contextlib import suppress
 from io import BytesIO
-from tkinter import messagebox
+from tkinter import TclError, messagebox
 
 import customtkinter as ctk  # type: ignore[import-untyped]
 from PIL import Image
@@ -35,6 +36,8 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self.view_model = view_model
         self.controller = controller
         self.event_bus = event_bus
+        self._closed = False
+        self._after_id: str | None = None
         self.resource_variables: dict[str, ctk.StringVar] = {}
         self.title("COC Auto Python")
         self.geometry("1500x880")
@@ -45,7 +48,8 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self._build_header()
         self._build_navigation()
         self._build_main_page()
-        self.after(250, self._refresh_status)
+        self.protocol("WM_DELETE_WINDOW", self.destroy)
+        self._schedule_refresh()
 
     def _build_header(self) -> None:
         header = ctk.CTkFrame(self, corner_radius=0)
@@ -262,12 +266,38 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             messagebox.showerror("Chụp màn hình thất bại", str(error))
 
     def _refresh_status(self) -> None:
+        self._after_id = None
+        if self._closed:
+            return
         self.status_label.configure(text=f"MuMu: {self.view_model.status}")
         self.endpoint_label.configure(text=self.view_model.endpoint)
         self.resolution_label.configure(text=self.view_model.resolution)
         for event in self.event_bus.drain(limit=MAX_EVENTS_PER_TICK):
             self.event_label.configure(text=f"Bot: {event.message}")
-        self.after(250, self._refresh_status)
+        self._schedule_refresh()
+
+    def _schedule_refresh(self) -> None:
+        if not self._closed:
+            self._after_id = self.after(250, self._refresh_status)
+
+    def _cancel_refresh(self) -> None:
+        callback_id = self._after_id
+        self._after_id = None
+        if callback_id is not None:
+            with suppress(TclError):
+                self.after_cancel(callback_id)
+
+    def destroy(self) -> None:
+        if not self._begin_destroy():
+            return
+        super().destroy()
+
+    def _begin_destroy(self) -> bool:
+        if self._closed:
+            return False
+        self._closed = True
+        self._cancel_refresh()
+        return True
 
     @staticmethod
     def _label_for_mode(mode: BotMode) -> str:
