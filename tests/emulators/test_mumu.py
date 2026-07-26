@@ -107,14 +107,23 @@ def test_discover_online_returns_only_verified_connected_mumu_endpoints() -> Non
     ]
 
 
-def test_discover_online_keeps_a_preferred_endpoint_only_when_online() -> None:
-    online_runner = FakeRunner(
-        devices=[AdbDevice("127.0.0.1:7555", "device", "product:MuMu")]
+def test_discover_online_prefers_only_a_process_verified_endpoint() -> None:
+    runner = FakeRunner(
+        devices=[AdbDevice("phone-serial", "device", "product:phone")],
+        responsive_endpoints={"127.0.0.1:7555", "127.0.0.1:16384"},
     )
-    online_adapter = MuMuAdapter(online_runner, port_provider=lambda: [])
-    offline_adapter = MuMuAdapter(FakeRunner(), port_provider=lambda: [])
+    adapter = MuMuAdapter(runner, port_provider=lambda: [7555, 16384])
 
-    assert online_adapter.discover_online("127.0.0.1:7555") == [
-        DeviceCandidate("127.0.0.1:7555", connected=True, source="manual")
+    assert adapter.discover_online("127.0.0.1:16384") == [
+        DeviceCandidate("127.0.0.1:16384", connected=True, source="process"),
+        DeviceCandidate("127.0.0.1:7555", connected=True, source="process"),
     ]
-    assert offline_adapter.discover_online("127.0.0.1:7555") == []
+
+
+def test_discover_online_rejects_a_persisted_generic_adb_endpoint() -> None:
+    runner = FakeRunner(
+        devices=[AdbDevice("phone-serial", "device", "product:phone")]
+    )
+    adapter = MuMuAdapter(runner, port_provider=lambda: [])
+
+    assert adapter.discover_online("phone-serial") == []

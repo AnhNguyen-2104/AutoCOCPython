@@ -91,11 +91,14 @@ class MuMuAdapter:
         self,
         preferred_endpoint: str | None = None,
     ) -> list[DeviceCandidate]:
-        return [
+        candidates = [
             candidate
-            for candidate in self.discover(preferred_endpoint)
-            if candidate.connected and candidate.source in {"manual", "process"}
+            for candidate in self.discover()
+            if candidate.connected and candidate.source == "process"
         ]
+        if preferred_endpoint is not None:
+            candidates.sort(key=lambda candidate: candidate.endpoint != preferred_endpoint)
+        return candidates
 
     def connect(self, candidate: DeviceCandidate) -> DeviceSession:
         if not candidate.connected:
