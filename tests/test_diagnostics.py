@@ -13,7 +13,7 @@ from autococ.ui.app import AutoCOCApp
 
 class FakeViewModel:
     def refresh_devices(self) -> list[DeviceCandidate]:
-        return [DeviceCandidate("127.0.0.1:7555", True, "adb")]
+        return [DeviceCandidate("127.0.0.1:7555", True, "process")]
 
     def connect_selected(self, candidate: DeviceCandidate) -> None:
         assert candidate.endpoint == "127.0.0.1:7555"
@@ -39,7 +39,7 @@ def test_diagnostics_selects_mumu_hint_when_other_adb_device_is_first(tmp_path: 
         def refresh_devices(self) -> list[DeviceCandidate]:
             return [
                 DeviceCandidate("phone-serial", True, "adb"),
-                DeviceCandidate("127.0.0.1:7555", True, "adb"),
+                DeviceCandidate("127.0.0.1:7555", True, "process"),
             ]
 
         def connect_selected(self, candidate: DeviceCandidate) -> None:
@@ -72,12 +72,50 @@ def test_diagnostics_refuses_ambiguous_multi_device_selection(tmp_path: Path) ->
 
 def test_diagnostic_selection_refuses_multiple_mumu_likely_candidates() -> None:
     candidates = [
-        DeviceCandidate("127.0.0.1:7555", True, "adb"),
-        DeviceCandidate("127.0.0.1:16384", True, "adb"),
+        DeviceCandidate("127.0.0.1:7555", True, "process"),
+        DeviceCandidate("127.0.0.1:16384", True, "process"),
     ]
 
     with pytest.raises(RuntimeError, match="Có nhiều thiết bị MuMuPlayer khả dĩ"):
-        select_diagnostic_candidate(candidates, {candidate.endpoint for candidate in candidates})
+        select_diagnostic_candidate(candidates, set())
+
+
+def test_diagnostic_selection_refuses_a_sole_unverified_phone() -> None:
+    candidates = [DeviceCandidate("phone-serial", True, "adb")]
+
+    with pytest.raises(RuntimeError, match="Không thể xác định thiết bị MuMuPlayer"):
+        select_diagnostic_candidate(candidates, set())
+
+
+def test_diagnostic_selection_gives_explicit_manual_endpoint_precedence() -> None:
+    manual = DeviceCandidate("127.0.0.1:16384", False, "manual")
+    candidates = [
+        DeviceCandidate("127.0.0.1:7555", True, "process"),
+        manual,
+        DeviceCandidate("phone-serial", True, "adb"),
+    ]
+
+    assert select_diagnostic_candidate(candidates, set()) is manual
+
+
+def test_diagnostics_does_not_trust_an_unverified_process_port_hint(
+    tmp_path: Path,
+) -> None:
+    class UnverifiedHintViewModel(FakeViewModel):
+        def refresh_devices(self) -> list[DeviceCandidate]:
+            return [
+                DeviceCandidate("phone-serial", True, "adb"),
+                DeviceCandidate("127.0.0.1:16384", True, "adb"),
+            ]
+
+        def diagnostic_endpoint_hints(self) -> set[str]:
+            return {"127.0.0.1:16384"}
+
+        def connect_selected(self, candidate: DeviceCandidate) -> None:
+            raise AssertionError(f"must not connect to {candidate.endpoint}")
+
+    with pytest.raises(RuntimeError, match="Không thể xác định thiết bị MuMuPlayer"):
+        run_diagnostics(UnverifiedHintViewModel(), tmp_path / "mumu.png")
 
 
 def test_resolve_adb_uses_path_before_other_sources(tmp_path: Path) -> None:
@@ -144,12 +182,41 @@ def test_build_view_model_creates_persistent_config(
 ) -> None:
     adb = tmp_path / "adb.exe"
     adb.write_bytes(b"")
-    monkeypatch.setattr(entry_point, "resolve_adb", lambda: adb)
+    monkeypatch.setattr(
+        entry_point,
+        "resolve_adb",
+        lambda *, working_directory=None: adb,
+    )
 
     view_model = entry_point.build_view_model(tmp_path)
 
     assert view_model.store.path == tmp_path / "data" / "app.json"
     assert view_model.store.path.exists()
+
+
+def test_build_view_model_resolves_bundled_adb_from_base_dir_when_cwd_differs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base_dir = tmp_path / "application"
+    other_cwd = tmp_path / "elsewhere"
+    bundled_adb = base_dir / "tools" / "adb" / "adb.exe"
+    bundled_adb.parent.mkdir(parents=True)
+    bundled_adb.write_bytes(b"")
+    other_cwd.mkdir()
+    monkeypatch.chdir(other_cwd)
+
+    def deterministic_resolver(*, working_directory: Path | None = None) -> Path:
+        return resolve_adb(
+            which=lambda _name: None,
+            working_directory=working_directory,
+            running_executables=lambda: [],
+        )
+
+    monkeypatch.setattr(entry_point, "resolve_adb", deterministic_resolver)
+
+    view_model = entry_point.build_view_model(base_dir)
+
+    assert view_model.adapter.runner.adb_path == bundled_adb
 
 
 def test_main_diagnose_prints_the_created_screenshot_path(
@@ -271,6 +338,62 @@ def test_app_builds_dashboard_sections_without_a_tk_window(monkeypatch: pytest.M
 
     assert app.resource_variables["min_gold"].get() == "1"
     assert app.wall_resource.get() == "Cả hai"
+
+
+def test_app_exposes_and_documents_manual_adb_endpoint_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import autococ.ui.app as app_module
+
+    labels: list[str] = []
+
+    class RecordingWidget(FakeWidget):
+        def __init__(self, *_args: object, **kwargs: object) -> None:
+            super().__init__(*_args, **kwargs)
+            if isinstance(kwargs.get("text"), str):
+                labels.append(cast(str, kwargs["text"]))
+
+    controls = fake_ctk()
+    controls.CTkFrame = RecordingWidget
+    controls.CTkLabel = RecordingWidget
+    controls.CTkEntry = RecordingWidget
+    monkeypatch.setattr(app_module, "ctk", controls)
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            view_model=SimpleNamespace(
+                config=SimpleNamespace(manual_adb_endpoint="127.0.0.1:16384")
+            ),
+            _save_manual_adb_endpoint=AutoCOCApp._save_manual_adb_endpoint,
+        ),
+    )
+
+    AutoCOCApp._build_connection_settings(app, FakeWidget())
+
+    assert app.manual_adb_endpoint.get() == "127.0.0.1:16384"
+    assert any("dự phòng" in label for label in labels)
+    assert any("host:port" in label for label in labels)
+
+
+def test_app_connect_selects_evidence_backed_mumu_instead_of_first_device() -> None:
+    connected: list[str] = []
+    candidates = [
+        DeviceCandidate("phone-serial", True, "adb"),
+        DeviceCandidate("127.0.0.1:7555", True, "process"),
+    ]
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            view_model=SimpleNamespace(
+                refresh_devices=lambda: candidates,
+                connect_selected=lambda candidate: connected.append(candidate.endpoint),
+            )
+        ),
+    )
+
+    AutoCOCApp._connect(app)
+
+    assert connected == ["127.0.0.1:7555"]
 
 
 def test_diagnostics_requires_a_discovered_device(tmp_path: Path) -> None:

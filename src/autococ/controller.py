@@ -72,7 +72,8 @@ class BotController:
             finally:
                 with self._lock:
                     if self._thread is current_thread():
-                        self._set_state_locked(BotState.IDLE, "Stopped")
+                        if self._state is not BotState.ERROR:
+                            self._set_state_locked(BotState.IDLE, "Stopped")
                         self._thread = None
 
         with self._lock:

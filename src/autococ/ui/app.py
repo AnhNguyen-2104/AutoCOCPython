@@ -8,7 +8,8 @@ from pydantic import ValidationError
 
 from autococ.controller import BotController
 from autococ.domain import BotMode, WallResourceMode
-from autococ.events import EventBus
+from autococ.emulators.mumu import select_mumu_candidate
+from autococ.events import BotState, EventBus
 from autococ.ui.view_model import DashboardViewModel
 
 MODE_LABELS = {
@@ -114,6 +115,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         )
         settings = ctk.CTkScrollableFrame(self.page)
         settings.grid(row=1, column=0, sticky="nsew", padx=8, pady=8)
+        self._build_connection_settings(settings)
         if mode is BotMode.MAIN_VILLAGE:
             self._build_resource_settings(settings)
         if mode is not BotMode.CLAN_GAMES:
@@ -123,6 +125,29 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
                 padx=12, pady=12
             )
         self._build_monitor()
+
+    def _build_connection_settings(self, parent: ctk.CTkScrollableFrame) -> None:
+        section = ctk.CTkFrame(parent)
+        section.pack(fill="x", padx=8, pady=8)
+        ctk.CTkLabel(
+            section,
+            text="Endpoint ADB thủ công (dự phòng)",
+            font=("", 17, "bold"),
+        ).pack(anchor="w", padx=12, pady=10)
+        ctk.CTkLabel(
+            section,
+            text="Nhập host:port khi AutoCOC không tự xác định được MuMuPlayer.",
+        ).pack(anchor="w", padx=12, pady=4)
+        self.manual_adb_endpoint = ctk.StringVar(
+            value=self.view_model.config.manual_adb_endpoint or ""
+        )
+        endpoint_entry = ctk.CTkEntry(
+            section,
+            textvariable=self.manual_adb_endpoint,
+            placeholder_text="127.0.0.1:7555",
+        )
+        endpoint_entry.pack(fill="x", padx=12, pady=10)
+        endpoint_entry.bind("<FocusOut>", self._save_manual_adb_endpoint)
 
     def _build_monitor(self) -> None:
         monitor = ctk.CTkFrame(self.page)
@@ -242,6 +267,10 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
                 "Số trận phải là số nguyên lớn hơn 0.",
             )
 
+    def _save_manual_adb_endpoint(self, event: object | None = None) -> None:
+        del event
+        self.view_model.set_manual_adb_endpoint(self.manual_adb_endpoint.get())
+
     def _mode_changed(self, label: str) -> None:
         self.view_model.set_mode(MODE_LABELS[label])
         self._render_mode_page()
@@ -251,7 +280,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             candidates = self.view_model.refresh_devices()
             if not candidates:
                 raise RuntimeError("Không tìm thấy thiết bị MuMuPlayer")
-            self.view_model.connect_selected(candidates[0])
+            self.view_model.connect_selected(select_mumu_candidate(candidates))
         except Exception as error:
             messagebox.showerror("Kết nối thất bại", str(error))
 
@@ -272,7 +301,16 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self.status_label.configure(text=f"MuMu: {self.view_model.status}")
         self.endpoint_label.configure(text=self.view_model.endpoint)
         self.resolution_label.configure(text=self.view_model.resolution)
-        for event in self.event_bus.drain(limit=MAX_EVENTS_PER_TICK):
+        events = self.event_bus.drain(limit=MAX_EVENTS_PER_TICK)
+        if events:
+            event = next(
+                (
+                    candidate
+                    for candidate in reversed(events)
+                    if candidate.state is BotState.ERROR
+                ),
+                events[-1],
+            )
             self.event_label.configure(text=f"Bot: {event.message}")
         self._schedule_refresh()
 

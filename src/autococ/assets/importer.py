@@ -3,7 +3,8 @@ import json
 import shutil
 import tempfile
 from dataclasses import asdict, dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import Any
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +24,11 @@ class AssetImporter:
     default_names = {"config.json", "coords.json", "clan_games.json"}
     model_suffixes = {".onnx"}
     template_suffixes = {".ico", ".png"}
+    marker_name = ".autococ-managed-assets.json"
+    marker_bytes = (
+        b'{"format":"autococ-managed-asset-tree","schema_version":1,'
+        b'"sentinel":"a72f914d-2f30-43cd-a2cf-7caef61f5891"}\n'
+    )
 
     def import_from(self, source: Path, destination: Path) -> AssetManifest:
         source_root = source.resolve()
@@ -90,6 +96,7 @@ class AssetImporter:
             + "\n",
             encoding="utf-8",
         )
+        (destination / self.marker_name).write_bytes(self.marker_bytes)
         return manifest
 
     def _validate_paths(self, source: Path, destination: Path, resolved_destination: Path) -> None:
@@ -106,6 +113,123 @@ class AssetImporter:
             raise ValueError("destination must not overlap source")
         if destination.exists() and not destination.is_dir():
             raise ValueError("destination must be a directory")
+        if destination.exists():
+            self._validate_existing_destination(source, destination)
+
+    def _validate_existing_destination(self, source: Path, destination: Path) -> None:
+        if next(destination.iterdir(), None) is None:
+            return
+        marker = destination / self.marker_name
+        if marker.is_file() and not marker.is_symlink():
+            if marker.read_bytes() == self.marker_bytes:
+                return
+        elif not marker.exists() and self._is_valid_legacy_tree(source, destination):
+            return
+        raise ValueError(
+            "destination is populated but is not a verified AutoCOC-managed asset tree; "
+            "choose an empty destination or remove its contents yourself"
+        )
+
+    def _is_valid_legacy_tree(self, source: Path, destination: Path) -> bool:
+        manifest_path = destination / "manifest.json"
+        if manifest_path.is_symlink() or not manifest_path.is_file():
+            return False
+        try:
+            payload: Any = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            return False
+        if not isinstance(payload, dict) or set(payload) != {"source", "files"}:
+            return False
+        manifest_source = payload["source"]
+        files = payload["files"]
+        if (
+            not isinstance(manifest_source, str)
+            or not isinstance(files, list)
+            or Path(manifest_source).resolve() != source
+        ):
+            return False
+
+        expected_files = {"manifest.json"}
+        seen: set[str] = set()
+        for record in files:
+            if not self._valid_legacy_record(record, seen):
+                return False
+            relative_path = record["relative_path"]
+            relative = PurePosixPath(relative_path)
+            target = destination.joinpath(*relative.parts)
+            if target.is_symlink() or not target.is_file():
+                return False
+            try:
+                data = target.read_bytes()
+            except OSError:
+                return False
+            if len(data) != record["size"]:
+                return False
+            if hashlib.sha256(data).hexdigest() != record["sha256"]:
+                return False
+            expected_files.add(relative_path)
+
+        actual_files: set[str] = set()
+        for path in destination.rglob("*"):
+            if path.is_symlink():
+                return False
+            if path.is_file():
+                actual_files.add(path.relative_to(destination).as_posix())
+        return actual_files == expected_files
+
+    def _valid_legacy_record(self, record: object, seen: set[str]) -> bool:
+        if not isinstance(record, dict) or set(record) != {
+            "relative_path",
+            "sha256",
+            "size",
+        }:
+            return False
+        relative_path = record["relative_path"]
+        sha256 = record["sha256"]
+        size = record["size"]
+        if (
+            not isinstance(relative_path, str)
+            or not isinstance(sha256, str)
+            or not isinstance(size, int)
+            or isinstance(size, bool)
+            or size < 0
+            or relative_path in seen
+            or "\\" in relative_path
+        ):
+            return False
+        relative = PurePosixPath(relative_path)
+        if (
+            relative.is_absolute()
+            or not relative.parts
+            or any(part in {"", ".", ".."} for part in relative.parts)
+            or relative.as_posix() != relative_path
+        ):
+            return False
+        root = relative.parts[0]
+        if root == "templates":
+            valid_path = (
+                len(relative.parts) > 1
+                and relative.suffix.lower() in self.template_suffixes
+            )
+        elif root == "models":
+            valid_path = (
+                len(relative.parts) > 1
+                and relative.suffix.lower() in self.model_suffixes
+            )
+        elif root == "defaults":
+            valid_path = len(relative.parts) == 2 and relative.name in (
+                self.default_names | {"custom_combos.json"}
+            )
+        else:
+            valid_path = False
+        if (
+            not valid_path
+            or len(sha256) != 64
+            or any(character not in "0123456789abcdef" for character in sha256)
+        ):
+            return False
+        seen.add(relative_path)
+        return True
 
     @staticmethod
     def _is_source_file(path: Path, source: Path) -> bool:

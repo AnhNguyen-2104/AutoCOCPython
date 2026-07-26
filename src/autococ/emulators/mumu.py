@@ -43,34 +43,78 @@ class MuMuAdapter:
         self._port_provider = port_provider
 
     def discover(self, manual_endpoint: str | None = None) -> list[DeviceCandidate]:
-        candidates: dict[str, DeviceCandidate] = {}
-        for device in self.runner.list_devices():
-            if device.state == "device":
-                candidates[device.serial] = DeviceCandidate(
-                    endpoint=device.serial,
-                    connected=True,
-                    source="adb",
-                )
-        if manual_endpoint and manual_endpoint not in candidates:
-            candidates[manual_endpoint] = DeviceCandidate(
-                endpoint=manual_endpoint,
-                connected=False,
-                source="manual",
+        online = {
+            device.serial
+            for device in self.runner.list_devices()
+            if device.state == "device"
+        }
+        process_endpoints: list[str] = []
+        for port in sorted(set(self._port_provider())):
+            endpoint = f"127.0.0.1:{port}"
+            try:
+                self.runner.connect(endpoint)
+                refreshed = self.runner.list_devices()
+            except RuntimeError:
+                continue
+            online.update(
+                device.serial for device in refreshed if device.state == "device"
             )
-        if not candidates:
-            for port in self._port_provider():
-                endpoint = f"127.0.0.1:{port}"
-                candidates[endpoint] = DeviceCandidate(
-                    endpoint=endpoint,
-                    connected=False,
-                    source="process",
-                )
-        return list(candidates.values())
+            if any(
+                device.serial == endpoint and device.state == "device"
+                for device in refreshed
+            ):
+                process_endpoints.append(endpoint)
 
-    def mumu_endpoints(self) -> set[str]:
-        return {f"127.0.0.1:{port}" for port in self._port_provider()}
+        candidates: list[DeviceCandidate] = []
+        if manual_endpoint:
+            candidates.append(
+                DeviceCandidate(
+                    endpoint=manual_endpoint,
+                    connected=manual_endpoint in online,
+                    source="manual",
+                )
+            )
+        candidates.extend(
+            DeviceCandidate(endpoint=endpoint, connected=True, source="process")
+            for endpoint in process_endpoints
+            if endpoint != manual_endpoint
+        )
+        process_endpoint_set = set(process_endpoints)
+        candidates.extend(
+            DeviceCandidate(endpoint=endpoint, connected=True, source="adb")
+            for endpoint in sorted(online)
+            if endpoint != manual_endpoint and endpoint not in process_endpoint_set
+        )
+        return candidates
 
     def connect(self, candidate: DeviceCandidate) -> DeviceSession:
         if not candidate.connected:
             self.runner.connect(candidate.endpoint)
         return DeviceSession(self.runner, candidate.endpoint)
+
+
+def select_mumu_candidate(candidates: list[DeviceCandidate]) -> DeviceCandidate:
+    manual_candidates = [
+        candidate for candidate in candidates if candidate.source == "manual"
+    ]
+    if len(manual_candidates) == 1:
+        return manual_candidates[0]
+    if len(manual_candidates) > 1:
+        raise RuntimeError(
+            "Có nhiều endpoint ADB thủ công; hãy chỉ cấu hình một endpoint MuMuPlayer."
+        )
+
+    process_candidates = [
+        candidate for candidate in candidates if candidate.source == "process"
+    ]
+    if len(process_candidates) == 1:
+        return process_candidates[0]
+    if process_candidates:
+        raise RuntimeError(
+            "Có nhiều thiết bị MuMuPlayer khả dĩ; "
+            "hãy cấu hình một endpoint ADB thủ công."
+        )
+    raise RuntimeError(
+        "Không thể xác định thiết bị MuMuPlayer; "
+        "hãy cấu hình endpoint ADB thủ công dạng host:port."
+    )

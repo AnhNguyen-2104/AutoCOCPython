@@ -52,6 +52,7 @@ def test_importer_replaces_destination_with_exact_manifest_projection(tmp_path: 
 
     AssetImporter().import_from(source, destination)
 
+    assert (destination / ".autococ-managed-assets.json").is_file()
     obsolete.unlink()
     (templates / "current.png").write_bytes(b"current")
     (destination / "templates" / "stale.png").write_bytes(b"stale")
@@ -65,7 +66,98 @@ def test_importer_replaces_destination_with_exact_manifest_projection(tmp_path: 
         path.relative_to(destination).as_posix()
         for path in destination.rglob("*")
         if path.is_file()
-    } == {"manifest.json", "templates/current.png"}
+    } == {
+        ".autococ-managed-assets.json",
+        "manifest.json",
+        "templates/current.png",
+    }
+
+
+def test_importer_rejects_unmanaged_populated_destination_without_mutating_it(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "reference"
+    destination = tmp_path / "personal-files"
+    (source / "templates").mkdir(parents=True)
+    (source / "templates" / "approved.png").write_bytes(b"approved")
+    (destination / "nested").mkdir(parents=True)
+    (destination / "keep.txt").write_bytes(b"keep")
+    (destination / "nested" / "photo.png").write_bytes(b"personal")
+    before = {
+        path.relative_to(destination).as_posix(): path.read_bytes()
+        for path in destination.rglob("*")
+        if path.is_file()
+    }
+
+    with pytest.raises(ValueError, match="AutoCOC-managed"):
+        AssetImporter().import_from(source, destination)
+
+    after = {
+        path.relative_to(destination).as_posix(): path.read_bytes()
+        for path in destination.rglob("*")
+        if path.is_file()
+    }
+    assert after == before
+
+
+def test_importer_rejects_invalid_managed_marker_without_mutating_destination(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "reference"
+    destination = tmp_path / "unmanaged"
+    (source / "templates").mkdir(parents=True)
+    destination.mkdir()
+    (destination / ".autococ-managed-assets.json").write_text(
+        '{"format": "not-autococ"}\n', encoding="utf-8"
+    )
+    (destination / "keep.txt").write_bytes(b"keep")
+
+    with pytest.raises(ValueError, match="AutoCOC-managed"):
+        AssetImporter().import_from(source, destination)
+
+    assert (destination / "keep.txt").read_bytes() == b"keep"
+    assert (destination / ".autococ-managed-assets.json").read_text(
+        encoding="utf-8"
+    ) == '{"format": "not-autococ"}\n'
+
+
+def test_importer_narrowly_adopts_an_exact_legacy_manifest_tree(tmp_path: Path) -> None:
+    source = tmp_path / "reference"
+    destination = tmp_path / "legacy-assets"
+    templates = source / "templates"
+    templates.mkdir(parents=True)
+    old_template = templates / "old.png"
+    old_template.write_bytes(b"old")
+    AssetImporter().import_from(source, destination)
+    marker = destination / ".autococ-managed-assets.json"
+    if marker.exists():
+        marker.unlink()
+
+    old_template.unlink()
+    (templates / "new.png").write_bytes(b"new")
+    AssetImporter().import_from(source, destination)
+
+    assert marker.is_file()
+    assert not (destination / "templates" / "old.png").exists()
+    assert (destination / "templates" / "new.png").read_bytes() == b"new"
+
+
+def test_importer_rejects_a_manifest_shaped_but_unverified_legacy_tree(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "reference"
+    destination = tmp_path / "personal-files"
+    (source / "templates").mkdir(parents=True)
+    destination.mkdir()
+    (destination / "manifest.json").write_text(
+        '{"source": "elsewhere", "files": []}\n', encoding="utf-8"
+    )
+    (destination / "keep.txt").write_bytes(b"keep")
+
+    with pytest.raises(ValueError, match="AutoCOC-managed"):
+        AssetImporter().import_from(source, destination)
+
+    assert (destination / "keep.txt").read_bytes() == b"keep"
 
 
 def test_importer_rejects_destination_that_overlaps_source(tmp_path: Path) -> None:

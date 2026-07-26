@@ -3,37 +3,89 @@ from autococ.emulators.mumu import DeviceCandidate, MuMuAdapter
 
 
 class FakeRunner:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        devices: list[AdbDevice] | None = None,
+        responsive_endpoints: set[str] | None = None,
+    ) -> None:
         self.connected: list[str] = []
+        self.devices = devices or []
+        self.responsive_endpoints = responsive_endpoints or set()
 
     def list_devices(self) -> list[AdbDevice]:
-        return [AdbDevice("127.0.0.1:7555", "device", "product:MuMu")]
+        return list(self.devices)
 
     def connect(self, endpoint: str) -> CommandResult:
         self.connected.append(endpoint)
+        if endpoint in self.responsive_endpoints and all(
+            device.serial != endpoint for device in self.devices
+        ):
+            self.devices.append(AdbDevice(endpoint, "device", "product:MuMu"))
         return CommandResult(0, f"connected to {endpoint}", "")
 
 
-def test_discovery_prefers_online_adb_device() -> None:
-    adapter = MuMuAdapter(FakeRunner(), port_provider=lambda: [16384])
+def test_discovery_marks_only_process_backed_online_endpoint_as_mumu() -> None:
+    runner = FakeRunner(
+        devices=[
+            AdbDevice("phone-serial", "device", "product:phone"),
+            AdbDevice("127.0.0.1:7555", "device", "product:MuMu"),
+        ],
+        responsive_endpoints={"127.0.0.1:7555"},
+    )
+    adapter = MuMuAdapter(runner, port_provider=lambda: [7555])
 
     assert adapter.discover() == [
-        DeviceCandidate("127.0.0.1:7555", connected=True, source="adb")
+        DeviceCandidate("127.0.0.1:7555", connected=True, source="process"),
+        DeviceCandidate("phone-serial", connected=True, source="adb"),
     ]
+    assert runner.connected == ["127.0.0.1:7555"]
 
 
-def test_manual_endpoint_is_preserved_and_deduplicated() -> None:
-    adapter = MuMuAdapter(FakeRunner(), port_provider=lambda: [7555, 16384])
+def test_unrelated_online_phone_does_not_suppress_process_probe() -> None:
+    runner = FakeRunner(
+        devices=[AdbDevice("phone-serial", "device", "product:phone")],
+        responsive_endpoints={"127.0.0.1:7555"},
+    )
+    adapter = MuMuAdapter(runner, port_provider=lambda: [7555])
+
+    assert adapter.discover() == [
+        DeviceCandidate("127.0.0.1:7555", connected=True, source="process"),
+        DeviceCandidate("phone-serial", connected=True, source="adb"),
+    ]
+    assert runner.connected == ["127.0.0.1:7555"]
+
+
+def test_non_adb_mumu_listener_is_probed_but_rejected() -> None:
+    runner = FakeRunner()
+    adapter = MuMuAdapter(runner, port_provider=lambda: [16384])
+
+    assert adapter.discover() == []
+    assert runner.connected == ["127.0.0.1:16384"]
+
+
+def test_manual_endpoint_has_precedence_and_is_deduplicated() -> None:
+    runner = FakeRunner(
+        devices=[AdbDevice("127.0.0.1:16384", "device", "product:MuMu")],
+        responsive_endpoints={"127.0.0.1:16384"},
+    )
+    adapter = MuMuAdapter(runner, port_provider=lambda: [16384])
 
     candidates = adapter.discover(manual_endpoint="127.0.0.1:16384")
 
     assert candidates == [
-        DeviceCandidate("127.0.0.1:7555", connected=True, source="adb"),
-        DeviceCandidate("127.0.0.1:16384", connected=False, source="manual"),
+        DeviceCandidate("127.0.0.1:16384", connected=True, source="manual"),
     ]
+    assert runner.connected == ["127.0.0.1:16384"]
 
 
-def test_mumu_endpoints_come_from_the_injected_process_port_provider() -> None:
-    adapter = MuMuAdapter(FakeRunner(), port_provider=lambda: [7555, 16384])
+def test_process_candidates_are_deduplicated_and_deterministically_ordered() -> None:
+    runner = FakeRunner(
+        responsive_endpoints={"127.0.0.1:7555", "127.0.0.1:16384"}
+    )
+    adapter = MuMuAdapter(runner, port_provider=lambda: [16384, 7555, 16384])
 
-    assert adapter.mumu_endpoints() == {"127.0.0.1:7555", "127.0.0.1:16384"}
+    assert adapter.discover() == [
+        DeviceCandidate("127.0.0.1:7555", connected=True, source="process"),
+        DeviceCandidate("127.0.0.1:16384", connected=True, source="process"),
+    ]
+    assert runner.connected == ["127.0.0.1:7555", "127.0.0.1:16384"]

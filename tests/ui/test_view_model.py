@@ -48,11 +48,34 @@ def test_view_model_connects_and_exposes_device_state(tmp_path: Path) -> None:
     assert store.load() == AppConfig()
 
 
-def test_view_model_exposes_mumu_and_manual_diagnostic_hints(tmp_path: Path) -> None:
-    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+def test_view_model_passes_manual_endpoint_to_discovery(tmp_path: Path) -> None:
+    observed: list[str | None] = []
+
+    class RecordingAdapter(FakeAdapter):
+        def discover(self, manual_endpoint: str | None = None) -> list[DeviceCandidate]:
+            observed.append(manual_endpoint)
+            return super().discover(manual_endpoint)
+
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), RecordingAdapter())
     view_model.config.manual_adb_endpoint = "127.0.0.1:16384"
 
-    assert view_model.diagnostic_endpoint_hints() == {"127.0.0.1:7555", "127.0.0.1:16384"}
+    view_model.refresh_devices()
+
+    assert observed == ["127.0.0.1:16384"]
+
+
+def test_view_model_saves_normalized_manual_adb_endpoint_fallback(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+
+    view_model.set_manual_adb_endpoint("  127.0.0.1:16384  ")
+
+    assert view_model.config.manual_adb_endpoint == "127.0.0.1:16384"
+    assert view_model.store.load().manual_adb_endpoint == "127.0.0.1:16384"
+
+    view_model.set_manual_adb_endpoint("   ")
+
+    assert view_model.config.manual_adb_endpoint is None
+    assert view_model.store.load().manual_adb_endpoint is None
 
 
 def test_view_model_saves_each_village_wall_policy_independently(tmp_path: Path) -> None:
@@ -107,13 +130,16 @@ def test_invalid_main_resource_update_leaves_config_and_store_unchanged(tmp_path
     assert view_model.store.load() == before
 
 
-def test_invalid_wall_update_leaves_config_and_store_unchanged(tmp_path: Path) -> None:
+@pytest.mark.parametrize("mode", [BotMode.MAIN_VILLAGE, BotMode.BUILDER_BASE])
+def test_invalid_wall_update_leaves_both_villages_and_store_unchanged(
+    tmp_path: Path, mode: BotMode
+) -> None:
     view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
     before = view_model.config.model_copy(deep=True)
 
     with pytest.raises(ValueError):
         view_model.update_wall_policy(
-            BotMode.BUILDER_BASE,
+            mode,
             enabled=False,
             after_attacks_enabled=False,
             after_attacks_count=0,
@@ -192,6 +218,39 @@ def test_app_polls_a_bounded_event_batch() -> None:
 
     assert configured[-1] == "Bot: Sự kiện 24"
     assert [event.message for event in events.drain()] == ["Sự kiện 25"]
+
+
+def test_app_poll_preserves_error_over_later_non_error_event_in_same_tick() -> None:
+    events = EventBus()
+    events.publish(BotEvent(state=BotState.ERROR, message="Worker failed"))
+    events.publish(BotEvent(state=BotState.IDLE, message="Stopped"))
+    configured: list[str] = []
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _after_id=None,
+            event_bus=events,
+            view_model=SimpleNamespace(
+                status="Đã kết nối",
+                endpoint="127.0.0.1:7555",
+                resolution="1600 × 900",
+            ),
+            status_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            endpoint_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            resolution_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            event_label=SimpleNamespace(
+                configure=lambda *, text: configured.append(text)
+            ),
+            after=lambda _delay, _callback: None,
+            _refresh_status=AutoCOCApp._refresh_status,
+            _schedule_refresh=lambda: AutoCOCApp._schedule_refresh(app),
+        ),
+    )
+
+    AutoCOCApp._refresh_status(app)
+
+    assert configured == ["Bot: Worker failed"]
 
 
 def test_app_cancels_poll_once_and_does_not_reschedule_after_destroy() -> None:

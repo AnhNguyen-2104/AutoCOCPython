@@ -9,7 +9,11 @@ import psutil  # type: ignore[import-untyped]
 from autococ.adb.runner import AdbRunner
 from autococ.config.store import ConfigStore
 from autococ.controller import BotController
-from autococ.emulators.mumu import DeviceCandidate, MuMuAdapter
+from autococ.emulators.mumu import (
+    DeviceCandidate,
+    MuMuAdapter,
+    select_mumu_candidate,
+)
 from autococ.events import EventBus
 from autococ.ui.app import AutoCOCApp
 from autococ.ui.view_model import DashboardViewModel
@@ -17,8 +21,6 @@ from autococ.ui.view_model import DashboardViewModel
 
 class DiagnosticViewModel(Protocol):
     def refresh_devices(self) -> list[DeviceCandidate]: ...
-
-    def diagnostic_endpoint_hints(self) -> set[str]: ...
 
     def connect_selected(self, candidate: DeviceCandidate) -> None: ...
 
@@ -66,7 +68,7 @@ def resolve_adb(
 
 def build_view_model(base_dir: Path) -> DashboardViewModel:
     store = ConfigStore(base_dir / "data" / "app.json")
-    runner = AdbRunner(resolve_adb())
+    runner = AdbRunner(resolve_adb(working_directory=base_dir))
     return DashboardViewModel(store, MuMuAdapter(runner))
 
 
@@ -74,7 +76,7 @@ def run_diagnostics(view_model: DiagnosticViewModel, output: Path) -> Path:
     candidates = view_model.refresh_devices()
     if not candidates:
         raise RuntimeError("Không tìm thấy thiết bị MuMuPlayer")
-    candidate = select_diagnostic_candidate(candidates, view_model.diagnostic_endpoint_hints())
+    candidate = select_mumu_candidate(candidates)
     view_model.connect_selected(candidate)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(view_model.capture_preview())
@@ -84,22 +86,8 @@ def run_diagnostics(view_model: DiagnosticViewModel, output: Path) -> Path:
 def select_diagnostic_candidate(
     candidates: list[DeviceCandidate], mumu_endpoints: set[str]
 ) -> DeviceCandidate:
-    if len(candidates) == 1:
-        return candidates[0]
-    likely_candidates = [
-        candidate
-        for candidate in candidates
-        if candidate.endpoint in mumu_endpoints or candidate.source in {"manual", "process"}
-    ]
-    if len(likely_candidates) == 1:
-        return likely_candidates[0]
-    if likely_candidates:
-        raise RuntimeError(
-            "Có nhiều thiết bị MuMuPlayer khả dĩ; hãy cấu hình một endpoint ADB thủ công."
-        )
-    raise RuntimeError(
-        "Không thể xác định thiết bị MuMuPlayer; hãy cấu hình endpoint ADB thủ công."
-    )
+    del mumu_endpoints
+    return select_mumu_candidate(candidates)
 
 
 def main() -> None:

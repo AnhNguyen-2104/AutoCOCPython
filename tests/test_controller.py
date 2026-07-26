@@ -29,6 +29,51 @@ def test_controller_runs_worker_and_returns_to_idle() -> None:
     ]
 
 
+def test_worker_exception_leaves_controller_in_terminal_error_state() -> None:
+    events = EventBus()
+    controller = BotController(events)
+
+    def worker(mode: BotMode, token: CancellationToken) -> None:
+        raise RuntimeError("capture failed")
+
+    controller.start(BotMode.MAIN_VILLAGE, worker)
+    controller.join(timeout=1)
+
+    assert controller.state is BotState.ERROR
+    assert [(event.state, event.message) for event in events.drain()] == [
+        (BotState.RUNNING, "Started main_village"),
+        (BotState.ERROR, "capture failed"),
+    ]
+
+
+def test_controller_can_start_a_new_worker_after_error_thread_is_cleared() -> None:
+    events = EventBus()
+    controller = BotController(events)
+    completed: list[BotMode] = []
+
+    def failing_worker(mode: BotMode, token: CancellationToken) -> None:
+        raise RuntimeError("first failed")
+
+    controller.start(BotMode.MAIN_VILLAGE, failing_worker)
+    controller.join(timeout=1)
+    assert controller.state is BotState.ERROR
+
+    def succeeding_worker(mode: BotMode, token: CancellationToken) -> None:
+        completed.append(mode)
+
+    controller.start(BotMode.BUILDER_BASE, succeeding_worker)
+    controller.join(timeout=1)
+
+    assert completed == [BotMode.BUILDER_BASE]
+    assert controller.state is BotState.IDLE
+    assert [event.state for event in events.drain()] == [
+        BotState.RUNNING,
+        BotState.ERROR,
+        BotState.RUNNING,
+        BotState.IDLE,
+    ]
+
+
 def test_pause_blocks_until_resume() -> None:
     events = EventBus()
     controller = BotController(events)
