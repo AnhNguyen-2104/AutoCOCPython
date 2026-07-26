@@ -1,0 +1,103 @@
+from pathlib import Path
+
+import pytest
+
+from autococ.adb.runner import AdbRunner, CommandResult
+
+
+def test_list_devices_parses_serial_state_and_details() -> None:
+    calls: list[list[str]] = []
+
+    def execute(args: list[str], timeout: float) -> CommandResult:
+        calls.append(args)
+        assert timeout == 10
+        return CommandResult(
+            returncode=0,
+            stdout="List of devices attached\n127.0.0.1:7555\tdevice product:MuMu\n",
+            stderr="",
+        )
+
+    runner = AdbRunner(Path("adb.exe"), execute=execute)
+
+    assert [(item.serial, item.state, item.details) for item in runner.list_devices()] == [
+        ("127.0.0.1:7555", "device", "product:MuMu")
+    ]
+    assert calls == [["adb.exe", "devices", "-l"]]
+
+
+def test_connect_uses_longer_timeout() -> None:
+    calls: list[tuple[list[str], float]] = []
+
+    def execute(args: list[str], timeout: float) -> CommandResult:
+        calls.append((args, timeout))
+        return CommandResult(0, "connected", "")
+
+    result = AdbRunner(Path("adb.exe"), execute=execute).connect("127.0.0.1:7555")
+
+    assert result.stdout == "connected"
+    assert calls == [(["adb.exe", "connect", "127.0.0.1:7555"], 15)]
+
+
+def test_shell_targets_serial_and_forwards_timeout() -> None:
+    calls: list[tuple[list[str], float]] = []
+
+    def execute(args: list[str], timeout: float) -> CommandResult:
+        calls.append((args, timeout))
+        return CommandResult(0, "Physical size: 1600x900\n", "")
+
+    result = AdbRunner(Path("adb.exe"), execute=execute).shell(
+        "127.0.0.1:7555", "wm", "size", timeout=3
+    )
+
+    assert result.stdout == "Physical size: 1600x900\n"
+    assert calls == [(["adb.exe", "-s", "127.0.0.1:7555", "shell", "wm", "size"], 3)]
+
+
+def test_runner_raises_with_adb_error_output() -> None:
+    def execute(args: list[str], timeout: float) -> CommandResult:
+        return CommandResult(1, "", "device offline\n")
+
+    runner = AdbRunner(Path("adb.exe"), execute=execute)
+
+    with pytest.raises(RuntimeError, match="ADB command failed: device offline"):
+        runner.list_devices()
+
+
+def test_exec_out_returns_binary_stdout() -> None:
+    calls: list[tuple[list[str], float]] = []
+
+    def execute(args: list[str], timeout: float) -> CommandResult:
+        raise AssertionError("text executor must not run for exec-out")
+
+    def execute_bytes(args: list[str], timeout: float) -> tuple[int, bytes, bytes]:
+        calls.append((args, timeout))
+        return 0, b"\x89PNG\r\n\x1a\npixels", b""
+
+    runner = AdbRunner(Path("adb.exe"), execute=execute, execute_bytes=execute_bytes)
+
+    assert runner.exec_out(
+        "127.0.0.1:7555", "screencap", "-p", timeout=4
+    ) == b"\x89PNG\r\n\x1a\npixels"
+    assert calls == [
+        (["adb.exe", "-s", "127.0.0.1:7555", "exec-out", "screencap", "-p"], 4)
+    ]
+
+
+def test_exec_out_raises_with_binary_error_output() -> None:
+    def execute_bytes(args: list[str], timeout: float) -> tuple[int, bytes, bytes]:
+        return 1, b"", b"error: device offline\n"
+
+    runner = AdbRunner(Path("adb.exe"), execute_bytes=execute_bytes)
+
+    with pytest.raises(RuntimeError, match="error: device offline"):
+        runner.exec_out("127.0.0.1:7555", "screencap", "-p")
+
+
+def test_exec_out_uses_stdout_when_stderr_is_empty() -> None:
+    def execute_bytes(args: list[str], timeout: float) -> tuple[int, bytes, bytes]:
+        return 1, b"error: device offline\n", b""
+
+    runner = AdbRunner(Path("adb.exe"), execute_bytes=execute_bytes)
+
+    with pytest.raises(RuntimeError, match="ADB command failed: error: device offline"):
+        runner.exec_out("127.0.0.1:7555", "screencap", "-p")
