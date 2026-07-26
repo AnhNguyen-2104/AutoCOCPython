@@ -1,0 +1,103 @@
+from collections.abc import Callable
+from threading import Event, Lock, Thread, current_thread
+
+from autococ.domain import BotMode
+from autococ.events import BotEvent, BotState, EventBus
+
+
+class CancelledError(RuntimeError):
+    pass
+
+
+class CancellationToken:
+    def __init__(self, stopped: Event, resumed: Event) -> None:
+        self._stopped = stopped
+        self._resumed = resumed
+
+    def checkpoint(self) -> None:
+        while not self._resumed.wait(timeout=0.1):
+            if self._stopped.is_set():
+                raise CancelledError
+        if self._stopped.is_set():
+            raise CancelledError
+
+
+Worker = Callable[[BotMode, CancellationToken], None]
+
+
+class BotController:
+    def __init__(self, events: EventBus) -> None:
+        self.events = events
+        self._state = BotState.IDLE
+        self._lock = Lock()
+        self._stopped = Event()
+        self._resumed = Event()
+        self._resumed.set()
+        self._thread: Thread | None = None
+
+    @property
+    def state(self) -> BotState:
+        with self._lock:
+            return self._state
+
+    def _set_state_locked(self, state: BotState, message: str) -> None:
+        self._state = state
+        self.events.publish(BotEvent(state=state, message=message))
+
+    def start(self, mode: BotMode, worker: Worker) -> None:
+        def run() -> None:
+            with self._lock:
+                if not self._stopped.is_set():
+                    state = BotState.RUNNING if self._resumed.is_set() else BotState.PAUSED
+                    self._set_state_locked(state, f"Started {mode.value}")
+            try:
+                worker(mode, token)
+            except CancelledError:
+                pass
+            except Exception as error:
+                with self._lock:
+                    self._set_state_locked(BotState.ERROR, str(error))
+            finally:
+                with self._lock:
+                    if self._thread is current_thread():
+                        self._set_state_locked(BotState.IDLE, "Stopped")
+                        self._thread = None
+
+        with self._lock:
+            if self._thread is not None:
+                raise RuntimeError("Bot worker is already running")
+            self._stopped.clear()
+            token = CancellationToken(self._stopped, self._resumed)
+            self._thread = Thread(target=run, name="autococ-bot", daemon=True)
+            self._thread.start()
+
+    def pause(self) -> None:
+        with self._lock:
+            self._resumed.clear()
+            if self._thread is not None and not self._stopped.is_set():
+                self._set_state_locked(BotState.PAUSED, "Paused")
+
+    def resume(self) -> None:
+        with self._lock:
+            self._resumed.set()
+            if (
+                self._thread is not None
+                and self._state is BotState.PAUSED
+                and not self._stopped.is_set()
+            ):
+                self._set_state_locked(BotState.RUNNING, "Resumed")
+
+    def stop(self) -> None:
+        with self._lock:
+            if self._thread is None:
+                return
+            if not self._stopped.is_set():
+                self._set_state_locked(BotState.STOPPING, "Stopping")
+                self._stopped.set()
+                self._resumed.set()
+
+    def join(self, timeout: float | None = None) -> None:
+        with self._lock:
+            thread = self._thread
+        if thread is not None:
+            thread.join(timeout)
