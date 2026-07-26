@@ -14,9 +14,8 @@ class FakeRunner:
         self.screen_size = screen_size
         self.png = png
 
-    def shell(self, serial: str, *args: str, timeout: float = 10) -> CommandResult:
+    def wm_size(self, serial: str, timeout: float = 10) -> CommandResult:
         assert serial == "127.0.0.1:7555"
-        assert args == ("wm", "size")
         assert timeout == 10
         return CommandResult(0, self.screen_size, "")
 

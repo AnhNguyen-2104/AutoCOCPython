@@ -81,13 +81,8 @@ class AdbRunner:
     def connect(self, endpoint: str) -> CommandResult:
         return self._run("connect", endpoint, timeout=15)
 
-    def shell(
-        self,
-        serial: str,
-        *args: str,
-        timeout: float = 10,
-    ) -> CommandResult:
-        return self._run("-s", serial, "shell", *args, timeout=timeout)
+    def wm_size(self, serial: str, timeout: float = 10) -> CommandResult:
+        return self._run("-s", serial, "shell", "wm", "size", timeout=timeout)
 
     def exec_out(
         self,

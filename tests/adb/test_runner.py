@@ -38,19 +38,20 @@ def test_connect_uses_longer_timeout() -> None:
     assert calls == [(["adb.exe", "connect", "127.0.0.1:7555"], 15)]
 
 
-def test_shell_targets_serial_and_forwards_timeout() -> None:
+def test_wm_size_uses_read_only_call_vector_and_has_no_generic_shell() -> None:
     calls: list[tuple[list[str], float]] = []
 
     def execute(args: list[str], timeout: float) -> CommandResult:
         calls.append((args, timeout))
         return CommandResult(0, "Physical size: 1600x900\n", "")
 
-    result = AdbRunner(Path("adb.exe"), execute=execute).shell(
-        "127.0.0.1:7555", "wm", "size", timeout=3
-    )
+    runner = AdbRunner(Path("adb.exe"), execute=execute)
+
+    result = runner.wm_size("127.0.0.1:7555", timeout=3)
 
     assert result.stdout == "Physical size: 1600x900\n"
     assert calls == [(["adb.exe", "-s", "127.0.0.1:7555", "shell", "wm", "size"], 3)]
+    assert not hasattr(runner, "shell")
 
 
 def test_runner_raises_with_adb_error_output() -> None:

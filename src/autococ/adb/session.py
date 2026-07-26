@@ -6,12 +6,7 @@ from autococ.adb.runner import CommandResult
 
 
 class SessionRunner(Protocol):
-    def shell(
-        self,
-        serial: str,
-        *args: str,
-        timeout: float = 10,
-    ) -> CommandResult: ...
+    def wm_size(self, serial: str, timeout: float = 10) -> CommandResult: ...
 
     def exec_out(
         self,
@@ -33,7 +28,7 @@ class DeviceSession:
         self.serial = serial
 
     def screen_size(self) -> ScreenSize:
-        result = self.runner.shell(self.serial, "wm", "size")
+        result = self.runner.wm_size(self.serial)
         match = re.search(r"Physical size:\s*(\d+)x(\d+)", result.stdout)
         if match is None:
             raise RuntimeError(f"Unable to parse screen size: {result.stdout!r}")
