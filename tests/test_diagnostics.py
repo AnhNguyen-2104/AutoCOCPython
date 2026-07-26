@@ -5,7 +5,7 @@ from typing import cast
 import pytest
 
 import autococ.__main__ as entry_point
-from autococ.__main__ import resolve_adb, run_diagnostics
+from autococ.__main__ import resolve_adb, run_diagnostics, select_diagnostic_candidate
 from autococ.domain import BotMode, WallResourceMode
 from autococ.emulators.mumu import DeviceCandidate
 from autococ.ui.app import AutoCOCApp
@@ -21,11 +21,63 @@ class FakeViewModel:
     def capture_preview(self) -> bytes:
         return b"\x89PNG\r\n\x1a\nfixture"
 
+    def diagnostic_endpoint_hints(self) -> set[str]:
+        return {"127.0.0.1:7555"}
+
 
 def test_diagnostics_writes_screenshot(tmp_path: Path) -> None:
     result = run_diagnostics(FakeViewModel(), tmp_path / "mumu.png")
 
     assert result.read_bytes().startswith(b"\x89PNG")
+
+
+def test_diagnostics_selects_mumu_hint_when_other_adb_device_is_first(tmp_path: Path) -> None:
+    class MultipleDevicesViewModel(FakeViewModel):
+        def __init__(self) -> None:
+            self.connected: list[str] = []
+
+        def refresh_devices(self) -> list[DeviceCandidate]:
+            return [
+                DeviceCandidate("phone-serial", True, "adb"),
+                DeviceCandidate("127.0.0.1:7555", True, "adb"),
+            ]
+
+        def connect_selected(self, candidate: DeviceCandidate) -> None:
+            self.connected.append(candidate.endpoint)
+
+    view_model = MultipleDevicesViewModel()
+
+    run_diagnostics(view_model, tmp_path / "mumu.png")
+
+    assert view_model.connected == ["127.0.0.1:7555"]
+
+
+def test_diagnostics_refuses_ambiguous_multi_device_selection(tmp_path: Path) -> None:
+    class AmbiguousViewModel(FakeViewModel):
+        def refresh_devices(self) -> list[DeviceCandidate]:
+            return [
+                DeviceCandidate("phone-serial", True, "adb"),
+                DeviceCandidate("other-emulator", True, "adb"),
+            ]
+
+        def diagnostic_endpoint_hints(self) -> set[str]:
+            return set()
+
+        def connect_selected(self, candidate: DeviceCandidate) -> None:
+            raise AssertionError(f"must not connect to {candidate.endpoint}")
+
+    with pytest.raises(RuntimeError, match="Không thể xác định thiết bị MuMuPlayer"):
+        run_diagnostics(AmbiguousViewModel(), tmp_path / "mumu.png")
+
+
+def test_diagnostic_selection_refuses_multiple_mumu_likely_candidates() -> None:
+    candidates = [
+        DeviceCandidate("127.0.0.1:7555", True, "adb"),
+        DeviceCandidate("127.0.0.1:16384", True, "adb"),
+    ]
+
+    with pytest.raises(RuntimeError, match="Có nhiều thiết bị MuMuPlayer khả dĩ"):
+        select_diagnostic_candidate(candidates, {candidate.endpoint for candidate in candidates})
 
 
 def test_resolve_adb_uses_path_before_other_sources(tmp_path: Path) -> None:

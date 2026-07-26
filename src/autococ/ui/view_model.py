@@ -25,6 +25,8 @@ class ConnectedSession(Protocol):
 class EmulatorAdapter(Protocol):
     def discover(self, manual_endpoint: str | None = None) -> list[DeviceCandidate]: ...
 
+    def mumu_endpoints(self) -> set[str]: ...
+
     def connect(self, candidate: DeviceCandidate) -> ConnectedSession: ...
 
 
@@ -40,6 +42,12 @@ class DashboardViewModel:
 
     def refresh_devices(self) -> list[DeviceCandidate]:
         return self.adapter.discover(self.config.manual_adb_endpoint)
+
+    def diagnostic_endpoint_hints(self) -> set[str]:
+        endpoints = self.adapter.mumu_endpoints()
+        if self.config.manual_adb_endpoint:
+            endpoints.add(self.config.manual_adb_endpoint)
+        return endpoints
 
     def connect_selected(self, candidate: DeviceCandidate) -> None:
         session = self.adapter.connect(candidate)

@@ -67,6 +67,9 @@ class MuMuAdapter:
                 )
         return list(candidates.values())
 
+    def mumu_endpoints(self) -> set[str]:
+        return {f"127.0.0.1:{port}" for port in self._port_provider()}
+
     def connect(self, candidate: DeviceCandidate) -> DeviceSession:
         if not candidate.connected:
             self.runner.connect(candidate.endpoint)

@@ -27,6 +27,9 @@ class FakeAdapter:
     def discover(self, manual_endpoint: str | None = None) -> list[DeviceCandidate]:
         return [DeviceCandidate("127.0.0.1:7555", True, "adb")]
 
+    def mumu_endpoints(self) -> set[str]:
+        return {"127.0.0.1:7555"}
+
     def connect(self, candidate: DeviceCandidate) -> FakeSession:
         return FakeSession()
 
@@ -43,6 +46,13 @@ def test_view_model_connects_and_exposes_device_state(tmp_path: Path) -> None:
     assert view_model.resolution == "1600 × 900"
     assert view_model.capture_preview().startswith(b"\x89PNG")
     assert store.load() == AppConfig()
+
+
+def test_view_model_exposes_mumu_and_manual_diagnostic_hints(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    view_model.config.manual_adb_endpoint = "127.0.0.1:16384"
+
+    assert view_model.diagnostic_endpoint_hints() == {"127.0.0.1:7555", "127.0.0.1:16384"}
 
 
 def test_view_model_saves_each_village_wall_policy_independently(tmp_path: Path) -> None:

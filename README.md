@@ -9,7 +9,7 @@ license system, updater, or executables from the reference distribution.
 
 ```powershell
 uv venv --python 3.12 .venv
-uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
+uv sync --locked --extra dev
 .\.venv\Scripts\python.exe scripts/import_reference_assets.py `
   --source D:\COC\AutoCOCVN `
   --destination assets

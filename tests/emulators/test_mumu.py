@@ -31,3 +31,9 @@ def test_manual_endpoint_is_preserved_and_deduplicated() -> None:
         DeviceCandidate("127.0.0.1:7555", connected=True, source="adb"),
         DeviceCandidate("127.0.0.1:16384", connected=False, source="manual"),
     ]
+
+
+def test_mumu_endpoints_come_from_the_injected_process_port_provider() -> None:
+    adapter = MuMuAdapter(FakeRunner(), port_provider=lambda: [7555, 16384])
+
+    assert adapter.mumu_endpoints() == {"127.0.0.1:7555", "127.0.0.1:16384"}

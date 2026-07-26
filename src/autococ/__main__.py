@@ -18,6 +18,8 @@ from autococ.ui.view_model import DashboardViewModel
 class DiagnosticViewModel(Protocol):
     def refresh_devices(self) -> list[DeviceCandidate]: ...
 
+    def diagnostic_endpoint_hints(self) -> set[str]: ...
+
     def connect_selected(self, candidate: DeviceCandidate) -> None: ...
 
     def capture_preview(self) -> bytes: ...
@@ -72,10 +74,32 @@ def run_diagnostics(view_model: DiagnosticViewModel, output: Path) -> Path:
     candidates = view_model.refresh_devices()
     if not candidates:
         raise RuntimeError("Không tìm thấy thiết bị MuMuPlayer")
-    view_model.connect_selected(candidates[0])
+    candidate = select_diagnostic_candidate(candidates, view_model.diagnostic_endpoint_hints())
+    view_model.connect_selected(candidate)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(view_model.capture_preview())
     return output
+
+
+def select_diagnostic_candidate(
+    candidates: list[DeviceCandidate], mumu_endpoints: set[str]
+) -> DeviceCandidate:
+    if len(candidates) == 1:
+        return candidates[0]
+    likely_candidates = [
+        candidate
+        for candidate in candidates
+        if candidate.endpoint in mumu_endpoints or candidate.source in {"manual", "process"}
+    ]
+    if len(likely_candidates) == 1:
+        return likely_candidates[0]
+    if likely_candidates:
+        raise RuntimeError(
+            "Có nhiều thiết bị MuMuPlayer khả dĩ; hãy cấu hình một endpoint ADB thủ công."
+        )
+    raise RuntimeError(
+        "Không thể xác định thiết bị MuMuPlayer; hãy cấu hình endpoint ADB thủ công."
+    )
 
 
 def main() -> None:
