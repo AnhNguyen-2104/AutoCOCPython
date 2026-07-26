@@ -15,6 +15,11 @@ class CancellationToken:
         self._resumed = resumed
 
     def checkpoint(self) -> None:
+        """Raise when cancellation is requested or wait until a pause is resumed.
+
+        Workers must call this before every external side effect and between
+        multi-step actions so cancellation remains cooperative and prompt.
+        """
         while not self._resumed.wait(timeout=0.1):
             if self._stopped.is_set():
                 raise CancelledError
@@ -45,6 +50,11 @@ class BotController:
         self.events.publish(BotEvent(state=state, message=message))
 
     def start(self, mode: BotMode, worker: Worker) -> None:
+        """Run one worker with a preflight cancellation checkpoint.
+
+        Cancellation is cooperative: a worker that has crossed the preflight
+        must reach its next token checkpoint before it observes a later stop.
+        """
         def run() -> None:
             with self._lock:
                 if not self._stopped.is_set():
@@ -90,6 +100,7 @@ class BotController:
                 self._set_state_locked(BotState.RUNNING, "Resumed")
 
     def stop(self) -> None:
+        """Request non-blocking cancellation and wake any paused worker."""
         with self._lock:
             if self._thread is None:
                 return

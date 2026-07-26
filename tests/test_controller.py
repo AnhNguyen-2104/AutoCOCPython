@@ -154,16 +154,16 @@ def test_concurrent_starts_launch_only_one_worker() -> None:
     assert len(errors) == 1
 
 
-def test_stop_before_callback_prevents_worker_invocation() -> None:
+def test_stop_before_preflight_checkpoint_prevents_worker_invocation() -> None:
     events = EventBus()
     controller = BotController(events)
-    before_worker = Event()
-    allow_worker = Event()
+    before_preflight = Event()
+    allow_preflight = Event()
     invoked = Event()
     source_lines, first_line = inspect.getsourcelines(BotController.start)
-    before_worker_line = first_line + next(
-        index for index, line in enumerate(source_lines) if "worker(mode, token)" in line
-    ) - 1
+    preflight_line = first_line + next(
+        index for index, line in enumerate(source_lines) if line.strip() == "token.checkpoint()"
+    )
 
     def worker(mode: BotMode, token: CancellationToken) -> None:
         invoked.set()
@@ -172,18 +172,18 @@ def test_stop_before_callback_prevents_worker_invocation() -> None:
         if (
             frame.f_code.co_name == "run"
             and event == "line"
-            and frame.f_lineno == before_worker_line
+            and frame.f_lineno == preflight_line
         ):
-            before_worker.set()
-            assert allow_worker.wait(timeout=1)
+            before_preflight.set()
+            assert allow_preflight.wait(timeout=1)
         return trace
 
     settrace(trace)
     try:
         controller.start(BotMode.MAIN_VILLAGE, worker)
-        assert before_worker.wait(timeout=1)
+        assert before_preflight.wait(timeout=1)
         controller.stop()
-        allow_worker.set()
+        allow_preflight.set()
         controller.join(timeout=1)
     finally:
         settrace(None)
