@@ -16,6 +16,11 @@ uv sync --locked --extra dev
 .\.venv\Scripts\python.exe -m autococ
 ```
 
+When the dashboard opens, it scans for every MuMuPlayer endpoint that is online
+and verified through ADB. Choose an endpoint from **Thiết bị MuMuPlayer** and
+press **Kết nối**. Use **Quét lại** after starting or stopping a MuMu instance.
+Offline endpoints and unrelated ADB devices are not shown.
+
 Run a read-only connection and screenshot diagnostic:
 
 ```powershell

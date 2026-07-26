@@ -8,8 +8,8 @@ from pydantic import ValidationError
 
 from autococ.controller import BotController
 from autococ.domain import BotMode, WallResourceMode
-from autococ.emulators.mumu import select_mumu_candidate
 from autococ.events import BotState, EventBus
+from autococ.ui.device_scan import DeviceScanCoordinator, DeviceScanResult
 from autococ.ui.view_model import DashboardViewModel
 
 MODE_LABELS = {
@@ -24,6 +24,8 @@ RESOURCE_LABELS = {
     "Cả hai": WallResourceMode.BOTH,
 }
 MAX_EVENTS_PER_TICK = 25
+SCANNING_LABEL = "Đang quét…"
+NO_DEVICES_LABEL = "Không tìm thấy MuMu online"
 
 
 class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
@@ -39,6 +41,8 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self.event_bus = event_bus
         self._closed = False
         self._after_id: str | None = None
+        self._device_endpoints: tuple[str, ...] = ()
+        self._device_scan = DeviceScanCoordinator(self.view_model.refresh_online_devices)
         self.resource_variables: dict[str, ctk.StringVar] = {}
         self.title("COC Auto Python")
         self.geometry("1500x880")
@@ -51,6 +55,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self._build_main_page()
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         self._schedule_refresh()
+        self._start_device_scan()
 
     def _build_header(self) -> None:
         header = ctk.CTkFrame(self, corner_radius=0)
@@ -73,7 +78,13 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self.resolution_label.pack(side="left", padx=12)
         self.event_label = ctk.CTkLabel(header, text="Bot: Sẵn sàng")
         self.event_label.pack(side="left", padx=12)
-        ctk.CTkButton(header, text="Kết nối", command=self._connect).pack(side="right", padx=18)
+        self.connect_button = ctk.CTkButton(
+            header,
+            text="Kết nối",
+            command=self._connect,
+            state="disabled",
+        )
+        self.connect_button.pack(side="right", padx=18)
         ctk.CTkButton(header, text="Dừng", fg_color="#b83232", state="disabled").pack(
             side="right", padx=6
         )
@@ -131,23 +142,33 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         section.pack(fill="x", padx=8, pady=8)
         ctk.CTkLabel(
             section,
-            text="Endpoint ADB thủ công (dự phòng)",
+            text="Thiết bị MuMuPlayer",
             font=("", 17, "bold"),
         ).pack(anchor="w", padx=12, pady=10)
         ctk.CTkLabel(
             section,
-            text="Nhập host:port khi AutoCOC không tự xác định được MuMuPlayer.",
+            text="Chỉ hiển thị thiết bị MuMu đang online và kết nối được.",
         ).pack(anchor="w", padx=12, pady=4)
-        self.manual_adb_endpoint = ctk.StringVar(
-            value=self.view_model.config.manual_adb_endpoint or ""
+        row = ctk.CTkFrame(section, fg_color="transparent")
+        row.pack(fill="x", padx=12, pady=10)
+        current = self.view_model.config.manual_adb_endpoint or NO_DEVICES_LABEL
+        self.device_endpoint = ctk.StringVar(value=current)
+        self.device_menu = ctk.CTkOptionMenu(
+            row,
+            values=[NO_DEVICES_LABEL],
+            variable=self.device_endpoint,
+            command=self._device_selected,
+            state="disabled",
         )
-        endpoint_entry = ctk.CTkEntry(
-            section,
-            textvariable=self.manual_adb_endpoint,
-            placeholder_text="127.0.0.1:7555",
+        self.device_menu.pack(side="left", fill="x", expand=True)
+        self.scan_button = ctk.CTkButton(
+            row,
+            text="Quét lại",
+            width=100,
+            command=self._start_device_scan,
         )
-        endpoint_entry.pack(fill="x", padx=12, pady=10)
-        endpoint_entry.bind("<FocusOut>", self._save_manual_adb_endpoint)
+        self.scan_button.pack(side="left", padx=(10, 0))
+        self._render_device_controls()
 
     def _build_monitor(self) -> None:
         monitor = ctk.CTkFrame(self.page)
@@ -267,20 +288,78 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
                 "Số trận phải là số nguyên lớn hơn 0.",
             )
 
-    def _save_manual_adb_endpoint(self, event: object | None = None) -> None:
-        del event
-        self.view_model.set_manual_adb_endpoint(self.manual_adb_endpoint.get())
-
     def _mode_changed(self, label: str) -> None:
         self.view_model.set_mode(MODE_LABELS[label])
         self._render_mode_page()
 
+    def _start_device_scan(self) -> None:
+        if self._closed or not self._device_scan.start():
+            return
+        self.device_endpoint.set(SCANNING_LABEL)
+        self.device_menu.configure(values=[SCANNING_LABEL], state="disabled")
+        self.connect_button.configure(state="disabled")
+        self.scan_button.configure(state="disabled")
+
+    def _poll_device_scan(self) -> None:
+        result = self._device_scan.poll()
+        if result is not None:
+            self._apply_device_scan_result(result)
+
+    def _apply_device_scan_result(self, result: DeviceScanResult) -> None:
+        if self._closed:
+            return
+        current = self.device_endpoint.get()
+        if current in {SCANNING_LABEL, NO_DEVICES_LABEL}:
+            current = ""
+        if result.error is not None:
+            self._device_endpoints = ()
+            self.view_model.apply_online_devices([], current_endpoint=None)
+            self._render_device_controls()
+            messagebox.showerror("Quét MuMu thất bại", str(result.error))
+            return
+
+        candidates = list(result.candidates)
+        selected = self.view_model.apply_online_devices(
+            candidates,
+            current_endpoint=current or None,
+        )
+        self._device_endpoints = tuple(candidate.endpoint for candidate in candidates)
+        self._render_device_controls(selected)
+
+    def _render_device_controls(self, selected: str | None = None) -> None:
+        if self._device_scan.active:
+            self.device_endpoint.set(SCANNING_LABEL)
+            self.device_menu.configure(values=[SCANNING_LABEL], state="disabled")
+            self.connect_button.configure(state="disabled")
+            self.scan_button.configure(state="disabled")
+            return
+        if not self._device_endpoints:
+            self.device_endpoint.set(NO_DEVICES_LABEL)
+            self.device_menu.configure(values=[NO_DEVICES_LABEL], state="disabled")
+            self.connect_button.configure(state="disabled")
+            self.scan_button.configure(state="normal")
+            return
+        current = self.device_endpoint.get()
+        endpoint = selected or (
+            current if current in self._device_endpoints else self._device_endpoints[0]
+        )
+        self.device_endpoint.set(endpoint)
+        self.device_menu.configure(
+            values=list(self._device_endpoints),
+            state="normal",
+        )
+        self.connect_button.configure(state="normal")
+        self.scan_button.configure(state="normal")
+
+    def _device_selected(self, endpoint: str) -> None:
+        if endpoint in self._device_endpoints:
+            self.view_model.select_endpoint(endpoint)
+
     def _connect(self) -> None:
         try:
-            candidates = self.view_model.refresh_devices()
-            if not candidates:
-                raise RuntimeError("Không tìm thấy thiết bị MuMuPlayer")
-            self.view_model.connect_selected(select_mumu_candidate(candidates))
+            endpoint = self.device_endpoint.get()
+            candidate = self.view_model.candidate_for_endpoint(endpoint)
+            self.view_model.connect_selected(candidate)
         except Exception as error:
             messagebox.showerror("Kết nối thất bại", str(error))
 
@@ -298,6 +377,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self._after_id = None
         if self._closed:
             return
+        self._poll_device_scan()
         self.status_label.configure(text=f"MuMu: {self.view_model.status}")
         self.endpoint_label.configure(text=self.view_model.endpoint)
         self.resolution_label.configure(text=self.view_model.resolution)
@@ -334,6 +414,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         if self._closed:
             return False
         self._closed = True
+        self._device_scan.close()
         self._cancel_refresh()
         return True
 

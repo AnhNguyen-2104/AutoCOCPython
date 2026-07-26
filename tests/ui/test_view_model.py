@@ -10,6 +10,7 @@ from autococ.domain import BotMode, WallResourceMode
 from autococ.emulators.mumu import DeviceCandidate
 from autococ.events import BotEvent, BotState, EventBus
 from autococ.ui.app import AutoCOCApp
+from autococ.ui.device_scan import DeviceScanResult
 from autococ.ui.view_model import DashboardViewModel
 
 
@@ -42,6 +43,14 @@ class FakeAdapter:
 
     def connect(self, candidate: DeviceCandidate) -> FakeSession:
         return FakeSession()
+
+
+class RecordingWidget:
+    def __init__(self) -> None:
+        self.configurations: list[dict[str, object]] = []
+
+    def configure(self, **values: object) -> None:
+        self.configurations.append(values)
 
 
 def test_view_model_connects_and_exposes_device_state(tmp_path: Path) -> None:
@@ -228,6 +237,7 @@ def test_app_polls_events_without_creating_a_tk_window() -> None:
             resolution_label=SimpleNamespace(configure=lambda *, text: configured.append(text)),
             event_label=SimpleNamespace(configure=lambda *, text: configured.append(text)),
             after=lambda delay, callback: scheduled.append((delay, callback)),
+            _poll_device_scan=lambda: None,
             _refresh_status=AutoCOCApp._refresh_status,
             _schedule_refresh=lambda: AutoCOCApp._schedule_refresh(app),
         ),
@@ -265,6 +275,7 @@ def test_app_polls_a_bounded_event_batch() -> None:
             resolution_label=SimpleNamespace(configure=lambda *, text: configured.append(text)),
             event_label=SimpleNamespace(configure=lambda *, text: configured.append(text)),
             after=lambda _delay, _callback: None,
+            _poll_device_scan=lambda: None,
             _refresh_status=AutoCOCApp._refresh_status,
             _schedule_refresh=lambda: AutoCOCApp._schedule_refresh(app),
         ),
@@ -299,6 +310,7 @@ def test_app_poll_preserves_error_over_later_non_error_event_in_same_tick() -> N
                 configure=lambda *, text: configured.append(text)
             ),
             after=lambda _delay, _callback: None,
+            _poll_device_scan=lambda: None,
             _refresh_status=AutoCOCApp._refresh_status,
             _schedule_refresh=lambda: AutoCOCApp._schedule_refresh(app),
         ),
@@ -312,6 +324,7 @@ def test_app_poll_preserves_error_over_later_non_error_event_in_same_tick() -> N
 def test_app_cancels_poll_once_and_does_not_reschedule_after_destroy() -> None:
     scheduled: list[tuple[int, object]] = []
     cancelled: list[str] = []
+    scan_closes: list[bool] = []
     app = cast(
         AutoCOCApp,
         SimpleNamespace(
@@ -325,6 +338,8 @@ def test_app_cancels_poll_once_and_does_not_reschedule_after_destroy() -> None:
             event_label=SimpleNamespace(configure=lambda **_kwargs: None),
             after=lambda delay, callback: scheduled.append((delay, callback)) or "poll-1",
             after_cancel=lambda callback_id: cancelled.append(callback_id),
+            _device_scan=SimpleNamespace(close=lambda: scan_closes.append(True)),
+            _poll_device_scan=lambda: None,
             _refresh_status=AutoCOCApp._refresh_status,
             _schedule_refresh=lambda: AutoCOCApp._schedule_refresh(app),
             _cancel_refresh=lambda: AutoCOCApp._cancel_refresh(app),
@@ -340,3 +355,180 @@ def test_app_cancels_poll_once_and_does_not_reschedule_after_destroy() -> None:
 
     assert cancelled == ["poll-1"]
     assert scheduled == [(250, AutoCOCApp._refresh_status)]
+    assert scan_closes == [True]
+
+
+def test_app_applies_scan_result_and_preserves_selected_endpoint(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    menu = RecordingWidget()
+    connect_button = RecordingWidget()
+    scan_button = RecordingWidget()
+    selected_values: list[str] = []
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _device_endpoints=(),
+            _device_scan=SimpleNamespace(active=False),
+            view_model=view_model,
+            device_menu=menu,
+            connect_button=connect_button,
+            scan_button=scan_button,
+            device_endpoint=SimpleNamespace(
+                get=lambda: "127.0.0.1:16384",
+                set=lambda value: selected_values.append(value),
+            ),
+            _render_device_controls=lambda selected=None: AutoCOCApp._render_device_controls(
+                app, selected
+            ),
+        ),
+    )
+    result = DeviceScanResult(
+        generation=1,
+        candidates=(
+            DeviceCandidate("127.0.0.1:7555", True, "process"),
+            DeviceCandidate("127.0.0.1:16384", True, "process"),
+        ),
+    )
+
+    AutoCOCApp._apply_device_scan_result(app, result)
+
+    assert app._device_endpoints == ("127.0.0.1:7555", "127.0.0.1:16384")
+    assert selected_values[-1] == "127.0.0.1:16384"
+    assert menu.configurations[-1] == {
+        "values": ["127.0.0.1:7555", "127.0.0.1:16384"],
+        "state": "normal",
+    }
+    assert connect_button.configurations[-1] == {"state": "normal"}
+    assert scan_button.configurations[-1] == {"state": "normal"}
+
+
+def test_app_empty_scan_disables_dropdown_and_connect(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    menu = RecordingWidget()
+    connect_button = RecordingWidget()
+    scan_button = RecordingWidget()
+    selected_values: list[str] = []
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _device_endpoints=(),
+            _device_scan=SimpleNamespace(active=False),
+            view_model=view_model,
+            device_menu=menu,
+            connect_button=connect_button,
+            scan_button=scan_button,
+            device_endpoint=SimpleNamespace(
+                get=lambda: "",
+                set=lambda value: selected_values.append(value),
+            ),
+            _render_device_controls=lambda selected=None: AutoCOCApp._render_device_controls(
+                app, selected
+            ),
+        ),
+    )
+
+    AutoCOCApp._apply_device_scan_result(app, DeviceScanResult(generation=1))
+
+    assert selected_values[-1] == "Không tìm thấy MuMu online"
+    assert menu.configurations[-1] == {
+        "values": ["Không tìm thấy MuMu online"],
+        "state": "disabled",
+    }
+    assert connect_button.configurations[-1] == {"state": "disabled"}
+    assert scan_button.configurations[-1] == {"state": "normal"}
+
+
+def test_app_preserves_current_endpoint_when_rerendering_controls() -> None:
+    menu = RecordingWidget()
+    connect_button = RecordingWidget()
+    scan_button = RecordingWidget()
+    endpoint = "127.0.0.1:16384"
+    selected_values: list[str] = []
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _device_endpoints=("127.0.0.1:7555", endpoint),
+            _device_scan=SimpleNamespace(active=False),
+            device_menu=menu,
+            connect_button=connect_button,
+            scan_button=scan_button,
+            device_endpoint=SimpleNamespace(
+                get=lambda: endpoint,
+                set=lambda value: selected_values.append(value),
+            ),
+        ),
+    )
+
+    AutoCOCApp._render_device_controls(app)
+
+    assert menu.configurations[-1] == {
+        "values": ["127.0.0.1:7555", endpoint],
+        "state": "normal",
+    }
+    assert selected_values == [endpoint]
+
+
+def test_app_scan_error_clears_stale_devices_and_reports_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    menu = RecordingWidget()
+    connect_button = RecordingWidget()
+    scan_button = RecordingWidget()
+    selected_values: list[str] = []
+    shown_errors: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "autococ.ui.app.messagebox.showerror",
+        lambda title, message: shown_errors.append((title, message)),
+    )
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _device_endpoints=("127.0.0.1:7555",),
+            _device_scan=SimpleNamespace(active=False),
+            view_model=view_model,
+            device_menu=menu,
+            connect_button=connect_button,
+            scan_button=scan_button,
+            device_endpoint=SimpleNamespace(
+                get=lambda: "127.0.0.1:7555",
+                set=lambda value: selected_values.append(value),
+            ),
+            _render_device_controls=lambda selected=None: AutoCOCApp._render_device_controls(
+                app, selected
+            ),
+        ),
+    )
+
+    AutoCOCApp._apply_device_scan_result(
+        app,
+        DeviceScanResult(generation=1, error=RuntimeError("ADB unavailable")),
+    )
+
+    assert app._device_endpoints == ()
+    assert selected_values[-1] == "Không tìm thấy MuMu online"
+    assert connect_button.configurations[-1] == {"state": "disabled"}
+    assert shown_errors == [("Quét MuMu thất bại", "ADB unavailable")]
+
+
+def test_app_connects_exact_dropdown_endpoint(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    candidates = view_model.refresh_online_devices()
+    view_model.apply_online_devices(candidates, current_endpoint=None)
+    connected: list[str] = []
+    view_model.connect_selected = lambda candidate: connected.append(candidate.endpoint)  # type: ignore[method-assign]
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            view_model=view_model,
+            device_endpoint=SimpleNamespace(get=lambda: "127.0.0.1:16384"),
+        ),
+    )
+
+    AutoCOCApp._connect(app)
+
+    assert connected == ["127.0.0.1:16384"]

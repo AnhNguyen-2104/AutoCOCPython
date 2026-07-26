@@ -273,6 +273,9 @@ class FakeVariable:
     def get(self) -> object:
         return self.value
 
+    def set(self, value: object) -> None:
+        self.value = value
+
 
 def fake_ctk() -> SimpleNamespace:
     return SimpleNamespace(
@@ -340,7 +343,7 @@ def test_app_builds_dashboard_sections_without_a_tk_window(monkeypatch: pytest.M
     assert app.wall_resource.get() == "Cả hai"
 
 
-def test_app_exposes_and_documents_manual_adb_endpoint_fallback(
+def test_app_exposes_verified_mumu_dropdown_and_rescan_control(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import autococ.ui.app as app_module
@@ -356,7 +359,9 @@ def test_app_exposes_and_documents_manual_adb_endpoint_fallback(
     controls = fake_ctk()
     controls.CTkFrame = RecordingWidget
     controls.CTkLabel = RecordingWidget
-    controls.CTkEntry = RecordingWidget
+    controls.CTkEntry = lambda *_args, **_kwargs: pytest.fail(
+        "connection settings must not expose a free-text ADB entry"
+    )
     monkeypatch.setattr(app_module, "ctk", controls)
     app = cast(
         AutoCOCApp,
@@ -364,36 +369,46 @@ def test_app_exposes_and_documents_manual_adb_endpoint_fallback(
             view_model=SimpleNamespace(
                 config=SimpleNamespace(manual_adb_endpoint="127.0.0.1:16384")
             ),
-            _save_manual_adb_endpoint=AutoCOCApp._save_manual_adb_endpoint,
+            _device_endpoints=(),
+            _device_scan=SimpleNamespace(active=False),
+            connect_button=FakeWidget(),
+            _device_selected=lambda _endpoint: None,
+            _start_device_scan=lambda: None,
+            _render_device_controls=lambda selected=None: AutoCOCApp._render_device_controls(
+                app, selected
+            ),
         ),
     )
 
     AutoCOCApp._build_connection_settings(app, FakeWidget())
 
-    assert app.manual_adb_endpoint.get() == "127.0.0.1:16384"
-    assert any("dự phòng" in label for label in labels)
-    assert any("host:port" in label for label in labels)
+    assert app.device_endpoint.get() == "Không tìm thấy MuMu online"
+    assert app.device_menu.kwargs["values"] == ["Không tìm thấy MuMu online"]
+    assert app.device_menu.kwargs["state"] == "disabled"
+    assert app.scan_button.kwargs["text"] == "Quét lại"
+    assert any("Thiết bị MuMuPlayer" in label for label in labels)
+    assert all("host:port" not in label for label in labels)
 
 
-def test_app_connect_selects_evidence_backed_mumu_instead_of_first_device() -> None:
+def test_app_connects_the_current_dropdown_endpoint() -> None:
     connected: list[str] = []
-    candidates = [
-        DeviceCandidate("phone-serial", True, "adb"),
-        DeviceCandidate("127.0.0.1:7555", True, "process"),
-    ]
+    candidate = DeviceCandidate("127.0.0.1:16384", True, "process")
     app = cast(
         AutoCOCApp,
         SimpleNamespace(
             view_model=SimpleNamespace(
-                refresh_devices=lambda: candidates,
+                candidate_for_endpoint=lambda endpoint: (
+                    candidate if endpoint == candidate.endpoint else pytest.fail(endpoint)
+                ),
                 connect_selected=lambda candidate: connected.append(candidate.endpoint),
-            )
+            ),
+            device_endpoint=SimpleNamespace(get=lambda: "127.0.0.1:16384"),
         ),
     )
 
     AutoCOCApp._connect(app)
 
-    assert connected == ["127.0.0.1:7555"]
+    assert connected == ["127.0.0.1:16384"]
 
 
 def test_diagnostics_requires_a_discovered_device(tmp_path: Path) -> None:
