@@ -1,6 +1,9 @@
 import re
 from dataclasses import dataclass
+from io import BytesIO
 from typing import Protocol
+
+from PIL import Image, UnidentifiedImageError
 
 from autococ.adb.runner import CommandResult
 
@@ -9,6 +12,26 @@ class SessionRunner(Protocol):
     def wm_size(self, serial: str, timeout: float = 10) -> CommandResult: ...
 
     def screencap(self, serial: str, timeout: float = 10) -> bytes: ...
+
+    def tap(self, serial: str, x: int, y: int) -> None: ...
+
+    def swipe(
+        self,
+        serial: str,
+        start_x: int,
+        start_y: int,
+        end_x: int,
+        end_y: int,
+        duration_ms: int,
+    ) -> None: ...
+
+    def press_back(self, serial: str) -> None: ...
+
+    def launch_clash_of_clans(self, serial: str) -> None: ...
+
+
+class CancellationCheckpoint(Protocol):
+    def checkpoint(self) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +44,7 @@ class DeviceSession:
     def __init__(self, runner: SessionRunner, serial: str) -> None:
         self.runner = runner
         self.serial = serial
+        self._latest_frame_size: ScreenSize | None = None
 
     def screen_size(self) -> ScreenSize:
         result = self.runner.wm_size(self.serial)
@@ -34,3 +58,46 @@ class DeviceSession:
         if not data.startswith(b"\x89PNG\r\n\x1a\n"):
             raise RuntimeError("ADB screencap did not return PNG data")
         return data
+
+    def frame_size(self) -> ScreenSize:
+        try:
+            with Image.open(BytesIO(self.capture_png())) as image:
+                size = ScreenSize(*image.size)
+        except (UnidentifiedImageError, OSError) as error:
+            raise RuntimeError("Unable to decode PNG frame dimensions") from error
+        self._latest_frame_size = size
+        return size
+
+    def tap(self, token: CancellationCheckpoint, x: int, y: int) -> None:
+        self._validate_point(x, y)
+        token.checkpoint()
+        self.runner.tap(self.serial, x, y)
+
+    def swipe(
+        self,
+        token: CancellationCheckpoint,
+        start_x: int,
+        start_y: int,
+        end_x: int,
+        end_y: int,
+        duration_ms: int,
+    ) -> None:
+        self._validate_point(start_x, start_y)
+        self._validate_point(end_x, end_y)
+        if not 50 <= duration_ms <= 2000:
+            raise ValueError("Swipe duration must be between 50 and 2000 ms")
+        token.checkpoint()
+        self.runner.swipe(self.serial, start_x, start_y, end_x, end_y, duration_ms)
+
+    def press_back(self, token: CancellationCheckpoint) -> None:
+        token.checkpoint()
+        self.runner.press_back(self.serial)
+
+    def launch_clash_of_clans(self, token: CancellationCheckpoint) -> None:
+        token.checkpoint()
+        self.runner.launch_clash_of_clans(self.serial)
+
+    def _validate_point(self, x: int, y: int) -> None:
+        frame_size = self._latest_frame_size or self.frame_size()
+        if not 0 <= x < frame_size.width or not 0 <= y < frame_size.height:
+            raise ValueError(f"Point ({x}, {y}) is outside frame {frame_size}")

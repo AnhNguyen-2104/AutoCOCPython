@@ -5,6 +5,54 @@ import pytest
 from autococ.adb.runner import AdbRunner, CommandResult
 
 
+def test_typed_input_vectors_use_only_fixed_adb_commands(tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+
+    def execute(args: list[str], timeout: float) -> CommandResult:
+        calls.append(args)
+        assert timeout == 10
+        return CommandResult(0, "", "")
+
+    runner = AdbRunner(tmp_path / "adb.exe", execute=execute)
+
+    runner.tap("127.0.0.1:16384", 12, 34)
+    runner.swipe("127.0.0.1:16384", 1, 2, 3, 4, 250)
+    runner.press_back("127.0.0.1:16384")
+    runner.launch_clash_of_clans("127.0.0.1:16384")
+
+    assert calls == [
+        [str(runner.adb_path), "-s", "127.0.0.1:16384", "shell", "input", "tap", "12", "34"],
+        [
+            str(runner.adb_path),
+            "-s",
+            "127.0.0.1:16384",
+            "shell",
+            "input",
+            "swipe",
+            "1",
+            "2",
+            "3",
+            "4",
+            "250",
+        ],
+        [str(runner.adb_path), "-s", "127.0.0.1:16384", "shell", "input", "keyevent", "4"],
+        [
+            str(runner.adb_path),
+            "-s",
+            "127.0.0.1:16384",
+            "shell",
+            "monkey",
+            "-p",
+            "com.supercell.clashofclans",
+            "-c",
+            "android.intent.category.LAUNCHER",
+            "1",
+        ],
+    ]
+    assert not hasattr(runner, "shell")
+    assert not hasattr(runner, "exec_out")
+
+
 def test_list_devices_parses_serial_state_and_details() -> None:
     calls: list[list[str]] = []
 

@@ -84,6 +84,47 @@ class AdbRunner:
     def wm_size(self, serial: str, timeout: float = 10) -> CommandResult:
         return self._run("-s", serial, "shell", "wm", "size", timeout=timeout)
 
+    def tap(self, serial: str, x: int, y: int) -> None:
+        self._run("-s", serial, "shell", "input", "tap", str(x), str(y))
+
+    def swipe(
+        self,
+        serial: str,
+        start_x: int,
+        start_y: int,
+        end_x: int,
+        end_y: int,
+        duration_ms: int,
+    ) -> None:
+        self._run(
+            "-s",
+            serial,
+            "shell",
+            "input",
+            "swipe",
+            str(start_x),
+            str(start_y),
+            str(end_x),
+            str(end_y),
+            str(duration_ms),
+        )
+
+    def press_back(self, serial: str) -> None:
+        self._run("-s", serial, "shell", "input", "keyevent", "4")
+
+    def launch_clash_of_clans(self, serial: str) -> None:
+        self._run(
+            "-s",
+            serial,
+            "shell",
+            "monkey",
+            "-p",
+            "com.supercell.clashofclans",
+            "-c",
+            "android.intent.category.LAUNCHER",
+            "1",
+        )
+
     def screencap(self, serial: str, timeout: float = 10) -> bytes:
         returncode, stdout, stderr = self._execute_bytes(
             [str(self.adb_path), "-s", serial, "exec-out", "screencap", "-p"], timeout

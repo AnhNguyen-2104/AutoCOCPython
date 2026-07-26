@@ -1,7 +1,28 @@
+from io import BytesIO
+
 import pytest
+from PIL import Image
 
 from autococ.adb.runner import CommandResult
 from autococ.adb.session import DeviceSession, ScreenSize
+from autococ.controller import CancelledError
+
+
+def png(width: int, height: int) -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", (width, height)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+class RecordingToken:
+    def __init__(self, events: list[str], *, cancelled: bool = False) -> None:
+        self.events = events
+        self.cancelled = cancelled
+
+    def checkpoint(self) -> None:
+        self.events.append("checkpoint")
+        if self.cancelled:
+            raise CancelledError
 
 
 class FakeRunner:
@@ -13,6 +34,8 @@ class FakeRunner:
     ) -> None:
         self.screen_size = screen_size
         self.png = png
+        self.input_calls: list[str] = []
+        self.events: list[str] = []
 
     def wm_size(self, serial: str, timeout: float = 10) -> CommandResult:
         assert serial == "127.0.0.1:7555"
@@ -23,6 +46,34 @@ class FakeRunner:
         assert serial == "127.0.0.1:7555"
         assert timeout == 10
         return self.png
+
+    def tap(self, serial: str, x: int, y: int) -> None:
+        assert serial == "127.0.0.1:7555"
+        self.input_calls.append("tap")
+        self.events.append("tap")
+
+    def swipe(
+        self,
+        serial: str,
+        start_x: int,
+        start_y: int,
+        end_x: int,
+        end_y: int,
+        duration_ms: int,
+    ) -> None:
+        assert serial == "127.0.0.1:7555"
+        self.input_calls.append("swipe")
+        self.events.append("swipe")
+
+    def press_back(self, serial: str) -> None:
+        assert serial == "127.0.0.1:7555"
+        self.input_calls.append("press_back")
+        self.events.append("press_back")
+
+    def launch_clash_of_clans(self, serial: str) -> None:
+        assert serial == "127.0.0.1:7555"
+        self.input_calls.append("launch_clash_of_clans")
+        self.events.append("launch_clash_of_clans")
 
 
 def test_session_reads_size_and_validates_png() -> None:
@@ -44,3 +95,88 @@ def test_session_rejects_non_png_capture() -> None:
 
     with pytest.raises(RuntimeError, match="did not return PNG data"):
         session.capture_png()
+
+
+def test_frame_size_uses_decoded_landscape_png_dimensions() -> None:
+    session = DeviceSession(
+        FakeRunner(screen_size="Physical size: 900x1600\n", png=png(1600, 900)),
+        "127.0.0.1:7555",
+    )
+
+    assert session.frame_size() == ScreenSize(width=1600, height=900)
+
+
+def test_input_validation_uses_the_latest_successful_frame_size() -> None:
+    runner = FakeRunner(png=png(1600, 900))
+    session = DeviceSession(runner, "127.0.0.1:7555")
+    session.frame_size()
+    runner.png = b"not a PNG"
+
+    session.tap(RecordingToken([]), 1599, 899)
+
+    assert runner.input_calls == ["tap"]
+
+
+def test_pre_cancelled_token_prevents_input() -> None:
+    runner = FakeRunner(png=png(1600, 900))
+    session = DeviceSession(runner, "127.0.0.1:7555")
+    token = RecordingToken([], cancelled=True)
+
+    with pytest.raises(CancelledError):
+        session.tap(token, 1, 1)
+
+    assert runner.input_calls == []
+
+
+@pytest.mark.parametrize("x, y", [(-1, 0), (0, -1), (1600, 0), (0, 900)])
+def test_tap_rejects_out_of_bounds_points_without_input(x: int, y: int) -> None:
+    runner = FakeRunner(png=png(1600, 900))
+    session = DeviceSession(runner, "127.0.0.1:7555")
+
+    with pytest.raises(ValueError, match="outside frame"):
+        session.tap(RecordingToken([]), x, y)
+
+    assert runner.input_calls == []
+
+
+@pytest.mark.parametrize("duration_ms", [49, 2001])
+def test_swipe_rejects_unsafe_duration_without_input(duration_ms: int) -> None:
+    runner = FakeRunner(png=png(1600, 900))
+    session = DeviceSession(runner, "127.0.0.1:7555")
+
+    with pytest.raises(ValueError, match="duration"):
+        session.swipe(RecordingToken([]), 0, 0, 1, 1, duration_ms)
+
+    assert runner.input_calls == []
+
+
+def test_swipe_rejects_an_out_of_bounds_endpoint_without_input() -> None:
+    runner = FakeRunner(png=png(1600, 900))
+    session = DeviceSession(runner, "127.0.0.1:7555")
+
+    with pytest.raises(ValueError, match="outside frame"):
+        session.swipe(RecordingToken([]), 0, 0, 1600, 899, 50)
+
+    assert runner.input_calls == []
+
+
+def test_valid_input_checkpoints_immediately_before_each_runner_call() -> None:
+    runner = FakeRunner(png=png(1600, 900))
+    session = DeviceSession(runner, "127.0.0.1:7555")
+    token = RecordingToken(runner.events)
+
+    session.tap(token, 1, 1)
+    session.swipe(token, 1, 1, 2, 2, 50)
+    session.press_back(token)
+    session.launch_clash_of_clans(token)
+
+    assert runner.events == [
+        "checkpoint",
+        "tap",
+        "checkpoint",
+        "swipe",
+        "checkpoint",
+        "press_back",
+        "checkpoint",
+        "launch_clash_of_clans",
+    ]

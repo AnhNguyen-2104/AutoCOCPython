@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from threading import Event, Lock, Thread, current_thread
+from time import monotonic
 
 from autococ.domain import BotMode
 from autococ.events import BotEvent, BotState, EventBus
@@ -25,6 +26,15 @@ class CancellationToken:
                 raise CancelledError
         if self._stopped.is_set():
             raise CancelledError
+
+    def wait(self, seconds: float) -> None:
+        deadline = monotonic() + seconds
+        while True:
+            self.checkpoint()
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                return
+            self._stopped.wait(timeout=min(remaining, 0.1))
 
 
 Worker = Callable[[BotMode, CancellationToken], None]

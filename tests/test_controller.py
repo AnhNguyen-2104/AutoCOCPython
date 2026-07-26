@@ -4,7 +4,7 @@ from threading import Event, Lock, Thread, settrace
 from types import FrameType
 from unittest.mock import patch
 
-from autococ.controller import BotController, CancellationToken
+from autococ.controller import BotController, CancellationToken, CancelledError
 from autococ.domain import BotMode
 from autococ.events import BotEvent, BotState, EventBus
 
@@ -317,3 +317,30 @@ def test_stop_paused_worker_publishes_stopping_then_idle() -> None:
         BotState.STOPPING,
         BotState.IDLE,
     ]
+
+
+def test_cancellation_token_wait_is_interruptible() -> None:
+    stopped = Event()
+    resumed = Event()
+    resumed.set()
+    token = CancellationToken(stopped, resumed)
+    finished = Event()
+    errors: list[Exception] = []
+
+    def wait() -> None:
+        try:
+            token.wait(0.3)
+        except Exception as error:
+            errors.append(error)
+        finally:
+            finished.set()
+
+    thread = Thread(target=wait)
+    thread.start()
+    time.sleep(0.02)
+    stopped.set()
+
+    assert finished.wait(timeout=0.2)
+    thread.join(timeout=1)
+    assert len(errors) == 1
+    assert isinstance(errors[0], CancelledError)
