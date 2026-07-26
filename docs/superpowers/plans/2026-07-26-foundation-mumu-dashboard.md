@@ -17,6 +17,7 @@
 - ADB discovery must support automatic detection plus manual `host:port` fallback.
 - Reference assets must be copied into this repository with SHA-256 provenance; runtime must not read from `D:\COC\AutoCOCVN`.
 - Device input is disabled in this foundation plan except the explicit diagnostic screenshot and screen-size queries.
+- The foundation ADB runner must not expose a public generic shell-command method; it exposes only typed read operations.
 - Configuration writes must be atomic; invalid configuration must be backed up before defaults are restored.
 - GUI widgets must only be updated on the Tk main thread.
 - Tests must not require a running MuMuPlayer.
@@ -658,7 +659,7 @@ git commit -m "feat: add thread-safe bot controller"
 - Create: `tests/adb/test_session.py`
 
 **Interfaces:**
-- Produces: `CommandResult`, `AdbDevice`, `AdbRunner.list_devices()`, `connect()`, `shell()`, `exec_out()`.
+- Produces: `CommandResult`, `AdbDevice`, `AdbRunner.list_devices()`, `connect()`, `wm_size()`, `exec_out()`.
 - Produces: `ScreenSize`, `DeviceSession.screen_size()`, `capture_png()`.
 - Consumes: no GUI or feature-engine types.
 
@@ -699,9 +700,8 @@ from autococ.adb.session import DeviceSession, ScreenSize
 
 
 class FakeRunner:
-    def shell(self, serial: str, *args: str, timeout: float = 10) -> CommandResult:
+    def wm_size(self, serial: str, timeout: float = 10) -> CommandResult:
         assert serial == "127.0.0.1:7555"
-        assert args == ("wm", "size")
         return CommandResult(0, "Physical size: 1600x900\n", "")
 
     def exec_out(self, serial: str, *args: str, timeout: float = 10) -> bytes:
@@ -805,13 +805,8 @@ class AdbRunner:
     def connect(self, endpoint: str) -> CommandResult:
         return self._run("connect", endpoint, timeout=15)
 
-    def shell(
-        self,
-        serial: str,
-        *args: str,
-        timeout: float = 10,
-    ) -> CommandResult:
-        return self._run("-s", serial, "shell", *args, timeout=timeout)
+    def wm_size(self, serial: str, timeout: float = 10) -> CommandResult:
+        return self._run("-s", serial, "shell", "wm", "size", timeout=timeout)
 
     def exec_out(
         self,
@@ -842,12 +837,7 @@ from autococ.adb.runner import CommandResult
 
 
 class SessionRunner(Protocol):
-    def shell(
-        self,
-        serial: str,
-        *args: str,
-        timeout: float = 10,
-    ) -> CommandResult: ...
+    def wm_size(self, serial: str, timeout: float = 10) -> CommandResult: ...
 
     def exec_out(
         self,
@@ -869,7 +859,7 @@ class DeviceSession:
         self.serial = serial
 
     def screen_size(self) -> ScreenSize:
-        result = self.runner.shell(self.serial, "wm", "size")
+        result = self.runner.wm_size(self.serial)
         match = re.search(r"Physical size:\s*(\d+)x(\d+)", result.stdout)
         if match is None:
             raise RuntimeError(f"Unable to parse screen size: {result.stdout!r}")
