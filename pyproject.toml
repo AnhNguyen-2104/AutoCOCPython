@@ -32,7 +32,7 @@ autococ = "autococ.__main__:main"
 packages = ["src/autococ"]
 
 [tool.pytest.ini_options]
-addopts = "-ra"
+addopts = "-ra --cov-fail-under=85"
 testpaths = ["tests"]
 
 [tool.ruff]

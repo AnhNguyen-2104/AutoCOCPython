@@ -1,0 +1,230 @@
+from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
+
+import pytest
+
+import autococ.__main__ as entry_point
+from autococ.__main__ import resolve_adb, run_diagnostics
+from autococ.domain import BotMode, WallResourceMode
+from autococ.emulators.mumu import DeviceCandidate
+from autococ.ui.app import AutoCOCApp
+
+
+class FakeViewModel:
+    def refresh_devices(self) -> list[DeviceCandidate]:
+        return [DeviceCandidate("127.0.0.1:7555", True, "adb")]
+
+    def connect_selected(self, candidate: DeviceCandidate) -> None:
+        assert candidate.endpoint == "127.0.0.1:7555"
+
+    def capture_preview(self) -> bytes:
+        return b"\x89PNG\r\n\x1a\nfixture"
+
+
+def test_diagnostics_writes_screenshot(tmp_path: Path) -> None:
+    result = run_diagnostics(FakeViewModel(), tmp_path / "mumu.png")
+
+    assert result.read_bytes().startswith(b"\x89PNG")
+
+
+def test_resolve_adb_uses_path_before_other_sources(tmp_path: Path) -> None:
+    path_adb = tmp_path / "path-adb.exe"
+    found = resolve_adb(
+        which=lambda _name: str(path_adb),
+        working_directory=tmp_path,
+        running_executables=lambda: [tmp_path / "MuMuNxMain.exe"],
+    )
+
+    assert found == path_adb
+
+
+def test_resolve_adb_finds_adb_next_to_running_mumu(tmp_path: Path) -> None:
+    mumu_executable = tmp_path / "nx_main" / "MuMuNxMain.exe"
+    mumu_executable.parent.mkdir()
+    adjacent_adb = mumu_executable.with_name("adb.exe")
+    adjacent_adb.write_bytes(b"")
+
+    found = resolve_adb(
+        which=lambda _name: None,
+        working_directory=tmp_path,
+        running_executables=lambda: [mumu_executable],
+    )
+
+    assert found == adjacent_adb
+
+
+def test_resolve_adb_uses_bundled_tools_when_path_is_empty(tmp_path: Path) -> None:
+    bundled_adb = tmp_path / "tools" / "adb" / "adb.exe"
+    bundled_adb.parent.mkdir(parents=True)
+    bundled_adb.write_bytes(b"")
+
+    found = resolve_adb(
+        which=lambda _name: None,
+        working_directory=tmp_path,
+        running_executables=lambda: [],
+    )
+
+    assert found == bundled_adb
+
+
+def test_resolve_adb_explains_when_no_safe_source_exists(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="PATH, tools/adb, hoặc MuMuPlayer"):
+        resolve_adb(
+            which=lambda _name: None,
+            working_directory=tmp_path,
+            running_executables=lambda: [],
+        )
+
+
+def test_running_mumu_executables_filters_processes(monkeypatch: pytest.MonkeyPatch) -> None:
+    processes = [
+        SimpleNamespace(info={"name": "MuMuNxMain.exe", "exe": "D:/MuMu/nx_main/MuMuNxMain.exe"}),
+        SimpleNamespace(info={"name": "notepad.exe", "exe": "C:/Windows/notepad.exe"}),
+    ]
+    monkeypatch.setattr(entry_point.psutil, "process_iter", lambda _attrs: processes)
+
+    assert entry_point.running_mumu_executables() == [Path("D:/MuMu/nx_main/MuMuNxMain.exe")]
+
+
+def test_build_view_model_creates_persistent_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adb = tmp_path / "adb.exe"
+    adb.write_bytes(b"")
+    monkeypatch.setattr(entry_point, "resolve_adb", lambda: adb)
+
+    view_model = entry_point.build_view_model(tmp_path)
+
+    assert view_model.store.path == tmp_path / "data" / "app.json"
+    assert view_model.store.path.exists()
+
+
+def test_main_diagnose_prints_the_created_screenshot_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = tmp_path / "diagnostics" / "mumu.png"
+    monkeypatch.setattr(entry_point, "build_view_model", lambda _base: FakeViewModel())
+    monkeypatch.setattr(
+        "sys.argv", ["autococ", "--diagnose", "--diagnostic-output", str(output)]
+    )
+
+    entry_point.main()
+
+    assert capsys.readouterr().out.strip() == str(output.resolve())
+
+
+class FakeWidget:
+    def __init__(self, *_args: object, **kwargs: object) -> None:
+        self.kwargs = kwargs
+        self.children: list[FakeWidget] = []
+
+    def bind(self, *_args: object) -> None:
+        pass
+
+    def configure(self, **_kwargs: object) -> None:
+        pass
+
+    def destroy(self) -> None:
+        pass
+
+    def grid(self, **_kwargs: object) -> None:
+        pass
+
+    def grid_columnconfigure(self, *_args: object, **_kwargs: object) -> None:
+        pass
+
+    def grid_rowconfigure(self, *_args: object, **_kwargs: object) -> None:
+        pass
+
+    def pack(self, **_kwargs: object) -> None:
+        pass
+
+    def set(self, _value: str) -> None:
+        pass
+
+    def winfo_children(self) -> list["FakeWidget"]:
+        return self.children
+
+
+class FakeVariable:
+    def __init__(self, value: object) -> None:
+        self.value = value
+
+    def get(self) -> object:
+        return self.value
+
+
+def fake_ctk() -> SimpleNamespace:
+    return SimpleNamespace(
+        BooleanVar=FakeVariable,
+        CTkButton=FakeWidget,
+        CTkCheckBox=FakeWidget,
+        CTkEntry=FakeWidget,
+        CTkFrame=FakeWidget,
+        CTkLabel=FakeWidget,
+        CTkOptionMenu=FakeWidget,
+        CTkScrollableFrame=FakeWidget,
+        CTkSegmentedButton=FakeWidget,
+        StringVar=FakeVariable,
+    )
+
+
+def test_app_builds_dashboard_sections_without_a_tk_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    import autococ.ui.app as app_module
+
+    monkeypatch.setattr(app_module, "ctk", fake_ctk())
+    config = SimpleNamespace(
+        selected_mode=BotMode.MAIN_VILLAGE,
+        main_village=SimpleNamespace(
+            min_gold=1,
+            min_elixir=2,
+            min_dark_elixir=3,
+            min_gold_elixir_sum=4,
+        ),
+    )
+    policy = SimpleNamespace(
+        enabled=True,
+        after_attacks_enabled=True,
+        after_attacks_count=1,
+        when_resource_full_enabled=True,
+        resource_mode=WallResourceMode.BOTH,
+    )
+    view_model = SimpleNamespace(config=config, wall_policy_for=lambda _mode: policy)
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            view_model=view_model,
+            page=FakeWidget(),
+            resource_variables={},
+            _label_for_mode=AutoCOCApp._label_for_mode,
+            _label_for_resource=AutoCOCApp._label_for_resource,
+            _build_resource_settings=lambda _parent: None,
+            _build_wall_settings=lambda _parent, _mode: None,
+            _build_monitor=lambda: None,
+            _render_mode_page=lambda: None,
+            _connect=AutoCOCApp._connect,
+            _capture=AutoCOCApp._capture,
+            _mode_changed=AutoCOCApp._mode_changed,
+            _save_main_settings=AutoCOCApp._save_main_settings,
+            _save_wall_settings=AutoCOCApp._save_wall_settings,
+        ),
+    )
+
+    AutoCOCApp._build_header(app)
+    AutoCOCApp._build_navigation(app)
+    AutoCOCApp._build_main_page(app)
+    AutoCOCApp._build_resource_settings(app, FakeWidget())
+    AutoCOCApp._build_wall_settings(app, FakeWidget(), BotMode.MAIN_VILLAGE)
+
+    assert app.resource_variables["min_gold"].get() == "1"
+    assert app.wall_resource.get() == "Cả hai"
+
+
+def test_diagnostics_requires_a_discovered_device(tmp_path: Path) -> None:
+    class EmptyViewModel:
+        def refresh_devices(self) -> list[DeviceCandidate]:
+            return []
+
+    with pytest.raises(RuntimeError, match="Không tìm thấy thiết bị MuMuPlayer"):
+        run_diagnostics(EmptyViewModel(), tmp_path / "mumu.png")

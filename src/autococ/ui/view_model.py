@@ -7,8 +7,11 @@ from autococ.emulators.mumu import DeviceCandidate
 
 
 class ScreenSize(Protocol):
-    width: int
-    height: int
+    @property
+    def width(self) -> int: ...
+
+    @property
+    def height(self) -> int: ...
 
 
 class ConnectedSession(Protocol):
