@@ -1,5 +1,8 @@
 import json
+from datetime import UTC, datetime
 from pathlib import Path
+
+import pytest
 
 from autococ.config.models import AppConfig, BotMode, WallResourceMode
 from autococ.config.store import ConfigStore
@@ -39,3 +42,26 @@ def test_invalid_config_is_backed_up_and_replaced(tmp_path: Path) -> None:
     assert loaded == AppConfig()
     assert json.loads(path.read_text(encoding="utf-8"))["schema_version"] == 1
     assert len(list(tmp_path.glob("app.invalid-*.json"))) == 1
+
+
+def test_invalid_config_recoveries_in_same_second_preserve_each_payload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FixedDatetime:
+        @classmethod
+        def now(cls, tz: object) -> datetime:
+            assert tz is UTC
+            return datetime(2026, 7, 26, 12, 0, 0, tzinfo=UTC)
+
+    path = tmp_path / "app.json"
+    store = ConfigStore(path)
+    monkeypatch.setattr("autococ.config.store.datetime", FixedDatetime)
+
+    path.write_text("{first", encoding="utf-8")
+    store.load()
+    path.write_text("{second", encoding="utf-8")
+    store.load()
+
+    backups = list(tmp_path.glob("app.invalid-*.json"))
+    assert len(backups) == 2
+    assert {backup.read_text(encoding="utf-8") for backup in backups} == {"{first", "{second"}

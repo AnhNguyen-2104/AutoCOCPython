@@ -2,6 +2,7 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import mkstemp
+from uuid import uuid4
 
 from pydantic import ValidationError
 
@@ -21,7 +22,7 @@ class ConfigStore:
             return AppConfig.model_validate_json(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError, ValidationError):
             stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-            backup = self.path.with_name(f"{self.path.stem}.invalid-{stamp}.json")
+            backup = self.path.with_name(f"{self.path.stem}.invalid-{stamp}-{uuid4().hex}.json")
             self.path.replace(backup)
             config = AppConfig()
             self.save(config)
