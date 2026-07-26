@@ -28,10 +28,11 @@ class EventBus:
     def publish(self, event: BotEvent) -> None:
         self._queue.put(event)
 
-    def drain(self) -> list[BotEvent]:
+    def drain(self, limit: int | None = None) -> list[BotEvent]:
         events: list[BotEvent] = []
-        while True:
+        while limit is None or len(events) < limit:
             try:
                 events.append(self._queue.get_nowait())
             except Empty:
                 return events
+        return events
