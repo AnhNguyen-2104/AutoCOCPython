@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from subprocess import TimeoutExpired
 
 import psutil  # type: ignore[import-untyped]
 
@@ -54,7 +55,7 @@ class MuMuAdapter:
             try:
                 self.runner.connect(endpoint)
                 refreshed = self.runner.list_devices()
-            except RuntimeError:
+            except (RuntimeError, TimeoutExpired):
                 continue
             online.update(
                 device.serial for device in refreshed if device.state == "device"

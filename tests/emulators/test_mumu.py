@@ -1,3 +1,5 @@
+from subprocess import TimeoutExpired
+
 from autococ.adb.runner import AdbDevice, CommandResult
 from autococ.emulators.mumu import DeviceCandidate, MuMuAdapter
 
@@ -127,3 +129,20 @@ def test_discover_online_rejects_a_persisted_generic_adb_endpoint() -> None:
     adapter = MuMuAdapter(runner, port_provider=lambda: [])
 
     assert adapter.discover_online("phone-serial") == []
+
+
+def test_discover_online_skips_timed_out_listener_and_keeps_valid_endpoint() -> None:
+    class TimeoutRunner(FakeRunner):
+        def connect(self, endpoint: str) -> CommandResult:
+            if endpoint == "127.0.0.1:7555":
+                self.connected.append(endpoint)
+                raise TimeoutExpired(["adb", "connect", endpoint], timeout=1.0)
+            return super().connect(endpoint)
+
+    runner = TimeoutRunner(responsive_endpoints={"127.0.0.1:16384"})
+    adapter = MuMuAdapter(runner, port_provider=lambda: [7555, 16384])
+
+    assert adapter.discover_online() == [
+        DeviceCandidate("127.0.0.1:16384", connected=True, source="process")
+    ]
+    assert runner.connected == ["127.0.0.1:7555", "127.0.0.1:16384"]
