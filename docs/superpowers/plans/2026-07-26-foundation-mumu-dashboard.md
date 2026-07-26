@@ -17,7 +17,7 @@
 - ADB discovery must support automatic detection plus manual `host:port` fallback.
 - Reference assets must be copied into this repository with SHA-256 provenance; runtime must not read from `D:\COC\AutoCOCVN`.
 - Device input is disabled in this foundation plan except the explicit diagnostic screenshot and screen-size queries.
-- The foundation ADB runner must not expose a public generic shell-command method; it exposes only typed read operations.
+- The foundation ADB runner must not expose public generic shell or exec-out methods; it exposes only typed `wm_size()` and `screencap()` read operations.
 - Configuration writes must be atomic; invalid configuration must be backed up before defaults are restored.
 - GUI widgets must only be updated on the Tk main thread.
 - Tests must not require a running MuMuPlayer.
@@ -659,7 +659,7 @@ git commit -m "feat: add thread-safe bot controller"
 - Create: `tests/adb/test_session.py`
 
 **Interfaces:**
-- Produces: `CommandResult`, `AdbDevice`, `AdbRunner.list_devices()`, `connect()`, `wm_size()`, `exec_out()`.
+- Produces: `CommandResult`, `AdbDevice`, `AdbRunner.list_devices()`, `connect()`, `wm_size()`, `screencap()`.
 - Produces: `ScreenSize`, `DeviceSession.screen_size()`, `capture_png()`.
 - Consumes: no GUI or feature-engine types.
 
@@ -704,8 +704,7 @@ class FakeRunner:
         assert serial == "127.0.0.1:7555"
         return CommandResult(0, "Physical size: 1600x900\n", "")
 
-    def exec_out(self, serial: str, *args: str, timeout: float = 10) -> bytes:
-        assert args == ("screencap", "-p")
+    def screencap(self, serial: str, timeout: float = 10) -> bytes:
         return b"\x89PNG\r\n\x1a\nfixture"
 
 
@@ -808,14 +807,9 @@ class AdbRunner:
     def wm_size(self, serial: str, timeout: float = 10) -> CommandResult:
         return self._run("-s", serial, "shell", "wm", "size", timeout=timeout)
 
-    def exec_out(
-        self,
-        serial: str,
-        *args: str,
-        timeout: float = 10,
-    ) -> bytes:
+    def screencap(self, serial: str, timeout: float = 10) -> bytes:
         completed = subprocess.run(
-            [str(self.adb_path), "-s", serial, "exec-out", *args],
+            [str(self.adb_path), "-s", serial, "exec-out", "screencap", "-p"],
             capture_output=True,
             timeout=timeout,
             check=False,
@@ -839,12 +833,7 @@ from autococ.adb.runner import CommandResult
 class SessionRunner(Protocol):
     def wm_size(self, serial: str, timeout: float = 10) -> CommandResult: ...
 
-    def exec_out(
-        self,
-        serial: str,
-        *args: str,
-        timeout: float = 10,
-    ) -> bytes: ...
+    def screencap(self, serial: str, timeout: float = 10) -> bytes: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -866,7 +855,7 @@ class DeviceSession:
         return ScreenSize(int(match.group(1)), int(match.group(2)))
 
     def capture_png(self) -> bytes:
-        data = self.runner.exec_out(self.serial, "screencap", "-p")
+        data = self.runner.screencap(self.serial)
         if not data.startswith(b"\x89PNG\r\n\x1a\n"):
             raise RuntimeError("ADB screencap did not return PNG data")
         return data
