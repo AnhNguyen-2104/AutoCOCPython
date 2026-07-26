@@ -1,0 +1,72 @@
+from collections.abc import Mapping
+from pathlib import Path
+from types import MappingProxyType
+from typing import cast
+
+import cv2
+import numpy as np
+from numpy.typing import NDArray
+
+REQUIRED_TEMPLATES: Mapping[str, str] = MappingProxyType(
+    {
+        "home_attack": "attack_button.png",
+        "match_find": "find_match.png",
+        "match_find_disabled": "find_match_n.png",
+        "opponent_next": "next_button.png",
+        "battle_end": "end_battle.png",
+        "result_return": "return_home.png",
+    }
+)
+
+
+class MainVillageAssetRegistry:
+    """Validate and cache the project-owned templates used for scene detection."""
+
+    def __init__(self, template_root: Path) -> None:
+        self._template_root = template_root
+        self._templates: Mapping[str, NDArray[np.uint8]] | None = None
+
+    def validate(self) -> Mapping[str, NDArray[np.uint8]]:
+        if self._templates is not None:
+            return self._templates
+
+        try:
+            root = self._template_root.resolve(strict=True)
+        except OSError as error:
+            raise ValueError(f"Invalid template root: {self._template_root}") from error
+        if not root.is_dir():
+            raise ValueError(f"Invalid template root: {root}")
+
+        decoded: dict[str, NDArray[np.uint8]] = {}
+        for role, filename in REQUIRED_TEMPLATES.items():
+            candidate = root / filename
+            try:
+                if candidate.is_symlink():
+                    raise ValueError(f"Template for {role} must not be a symlink")
+                resolved = candidate.resolve(strict=True)
+                resolved.relative_to(root)
+                payload = resolved.read_bytes()
+            except (OSError, ValueError) as error:
+                raise ValueError(f"Invalid template for {role}: {candidate}") from error
+
+            decoded_image = cv2.imdecode(
+                np.frombuffer(payload, dtype=np.uint8),
+                cv2.IMREAD_COLOR,
+            )
+            if decoded_image is None or decoded_image.size == 0:
+                raise ValueError(f"Unreadable template for {role}: {candidate}")
+            image = cast(NDArray[np.uint8], decoded_image)
+            immutable_image = np.frombuffer(
+                image.tobytes(),
+                dtype=np.uint8,
+            ).reshape(image.shape)
+            decoded[role] = immutable_image
+
+        self._templates = MappingProxyType(decoded)
+        return self._templates
+
+    def template(self, role: str) -> NDArray[np.uint8]:
+        try:
+            return self.validate()[role]
+        except KeyError as error:
+            raise KeyError(f"Unknown Main Village template role: {role}") from error
