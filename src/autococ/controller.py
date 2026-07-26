@@ -51,12 +51,14 @@ class BotController:
                     state = BotState.RUNNING if self._resumed.is_set() else BotState.PAUSED
                     self._set_state_locked(state, f"Started {mode.value}")
             try:
+                token.checkpoint()
                 worker(mode, token)
             except CancelledError:
                 pass
             except Exception as error:
                 with self._lock:
-                    self._set_state_locked(BotState.ERROR, str(error))
+                    if not self._stopped.is_set():
+                        self._set_state_locked(BotState.ERROR, str(error))
             finally:
                 with self._lock:
                     if self._thread is current_thread():

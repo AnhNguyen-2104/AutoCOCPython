@@ -1,10 +1,12 @@
+import inspect
 import time
-from threading import Event, Lock, Thread
+from threading import Event, Lock, Thread, settrace
+from types import FrameType
 from unittest.mock import patch
 
 from autococ.controller import BotController, CancellationToken
 from autococ.domain import BotMode
-from autococ.events import BotState, EventBus
+from autococ.events import BotEvent, BotState, EventBus
 
 
 def test_controller_runs_worker_and_returns_to_idle() -> None:
@@ -31,20 +33,35 @@ def test_pause_blocks_until_resume() -> None:
     events = EventBus()
     controller = BotController(events)
     reached: list[str] = []
+    paused = Event()
+    original_publish = events.publish
+
+    def publish(event: BotEvent) -> None:
+        original_publish(event)
+        if event.state is BotState.PAUSED:
+            paused.set()
 
     def worker(mode: BotMode, token: CancellationToken) -> None:
         reached.append(mode.value)
         token.checkpoint()
         reached.append("resumed")
 
-    controller.pause()
-    controller.start(BotMode.BUILDER_BASE, worker)
-    time.sleep(0.05)
-    assert reached == [BotMode.BUILDER_BASE.value]
+    with patch.object(events, "publish", side_effect=publish):
+        controller.pause()
+        controller.start(BotMode.BUILDER_BASE, worker)
+        assert paused.wait(timeout=1)
+        assert controller.state is BotState.PAUSED
+        assert reached == []
 
-    controller.resume()
-    controller.join(timeout=1)
-    assert reached[-1] == "resumed"
+        controller.resume()
+        controller.join(timeout=1)
+
+    assert reached == [BotMode.BUILDER_BASE.value, "resumed"]
+    assert [event.state for event in events.drain()] == [
+        BotState.PAUSED,
+        BotState.RUNNING,
+        BotState.IDLE,
+    ]
 
 
 def test_stop_when_idle_leaves_controller_idle() -> None:
@@ -60,20 +77,30 @@ def test_stop_when_idle_leaves_controller_idle() -> None:
 def test_starting_while_paused_remains_paused_until_resume() -> None:
     events = EventBus()
     controller = BotController(events)
-    reached_checkpoint = Event()
+    invoked = Event()
+    paused = Event()
+    original_publish = events.publish
+
+    def publish(event: BotEvent) -> None:
+        original_publish(event)
+        if event.state is BotState.PAUSED:
+            paused.set()
 
     def worker(mode: BotMode, token: CancellationToken) -> None:
-        reached_checkpoint.set()
+        invoked.set()
         token.checkpoint()
 
-    controller.pause()
-    controller.start(BotMode.MAIN_VILLAGE, worker)
-    assert reached_checkpoint.wait(timeout=1)
+    with patch.object(events, "publish", side_effect=publish):
+        controller.pause()
+        controller.start(BotMode.MAIN_VILLAGE, worker)
+        assert paused.wait(timeout=1)
+        assert controller.state is BotState.PAUSED
+        assert not invoked.is_set()
 
-    assert controller.state is BotState.PAUSED
+        controller.resume()
+        controller.join(timeout=1)
 
-    controller.resume()
-    controller.join(timeout=1)
+    assert invoked.is_set()
 
 
 def test_concurrent_starts_launch_only_one_worker() -> None:
@@ -125,3 +152,123 @@ def test_concurrent_starts_launch_only_one_worker() -> None:
 
     assert outcomes == ["started"]
     assert len(errors) == 1
+
+
+def test_stop_before_callback_prevents_worker_invocation() -> None:
+    events = EventBus()
+    controller = BotController(events)
+    before_worker = Event()
+    allow_worker = Event()
+    invoked = Event()
+    source_lines, first_line = inspect.getsourcelines(BotController.start)
+    before_worker_line = first_line + next(
+        index for index, line in enumerate(source_lines) if "worker(mode, token)" in line
+    ) - 1
+
+    def worker(mode: BotMode, token: CancellationToken) -> None:
+        invoked.set()
+
+    def trace(frame: FrameType, event: str, arg: object) -> object:
+        if (
+            frame.f_code.co_name == "run"
+            and event == "line"
+            and frame.f_lineno == before_worker_line
+        ):
+            before_worker.set()
+            assert allow_worker.wait(timeout=1)
+        return trace
+
+    settrace(trace)
+    try:
+        controller.start(BotMode.MAIN_VILLAGE, worker)
+        assert before_worker.wait(timeout=1)
+        controller.stop()
+        allow_worker.set()
+        controller.join(timeout=1)
+    finally:
+        settrace(None)
+
+    assert not invoked.is_set()
+    assert [event.state for event in events.drain()] == [
+        BotState.RUNNING,
+        BotState.STOPPING,
+        BotState.IDLE,
+    ]
+
+
+def test_stop_suppresses_error_from_worker_that_raises_after_cancellation() -> None:
+    events = EventBus()
+    controller = BotController(events)
+    worker_started = Event()
+    raise_error = Event()
+
+    def worker(mode: BotMode, token: CancellationToken) -> None:
+        worker_started.set()
+        assert raise_error.wait(timeout=1)
+        raise RuntimeError("unexpected failure")
+
+    controller.start(BotMode.MAIN_VILLAGE, worker)
+    assert worker_started.wait(timeout=1)
+    controller.stop()
+    raise_error.set()
+    controller.join(timeout=1)
+
+    assert [event.state for event in events.drain()] == [
+        BotState.RUNNING,
+        BotState.STOPPING,
+        BotState.IDLE,
+    ]
+
+
+def test_stop_active_worker_publishes_stopping_then_idle() -> None:
+    events = EventBus()
+    controller = BotController(events)
+    worker_started = Event()
+    check_cancellation = Event()
+
+    def worker(mode: BotMode, token: CancellationToken) -> None:
+        worker_started.set()
+        assert check_cancellation.wait(timeout=1)
+        token.checkpoint()
+
+    controller.start(BotMode.MAIN_VILLAGE, worker)
+    assert worker_started.wait(timeout=1)
+    controller.stop()
+    check_cancellation.set()
+    controller.join(timeout=1)
+
+    assert [event.state for event in events.drain()] == [
+        BotState.RUNNING,
+        BotState.STOPPING,
+        BotState.IDLE,
+    ]
+
+
+def test_stop_paused_worker_publishes_stopping_then_idle() -> None:
+    events = EventBus()
+    controller = BotController(events)
+    paused = Event()
+    invoked = Event()
+    original_publish = events.publish
+
+    def publish(event: BotEvent) -> None:
+        original_publish(event)
+        if event.state is BotState.PAUSED:
+            paused.set()
+
+    def worker(mode: BotMode, token: CancellationToken) -> None:
+        invoked.set()
+
+    with patch.object(events, "publish", side_effect=publish):
+        controller.pause()
+        controller.start(BotMode.MAIN_VILLAGE, worker)
+        assert paused.wait(timeout=1)
+        controller.stop()
+        controller.join(timeout=1)
+
+    assert not invoked.is_set()
+    assert [event.state for event in events.drain()] == [
+        BotState.PAUSED,
+        BotState.STOPPING,
+        BotState.IDLE,
+    ]
