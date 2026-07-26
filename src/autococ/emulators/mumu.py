@@ -87,6 +87,16 @@ class MuMuAdapter:
         )
         return candidates
 
+    def discover_online(
+        self,
+        preferred_endpoint: str | None = None,
+    ) -> list[DeviceCandidate]:
+        return [
+            candidate
+            for candidate in self.discover(preferred_endpoint)
+            if candidate.connected and candidate.source in {"manual", "process"}
+        ]
+
     def connect(self, candidate: DeviceCandidate) -> DeviceSession:
         if not candidate.connected:
             self.runner.connect(candidate.endpoint)

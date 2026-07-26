@@ -27,6 +27,16 @@ class FakeAdapter:
     def discover(self, manual_endpoint: str | None = None) -> list[DeviceCandidate]:
         return [DeviceCandidate("127.0.0.1:7555", True, "adb")]
 
+    def discover_online(
+        self,
+        preferred_endpoint: str | None = None,
+    ) -> list[DeviceCandidate]:
+        del preferred_endpoint
+        return [
+            DeviceCandidate("127.0.0.1:7555", True, "process"),
+            DeviceCandidate("127.0.0.1:16384", True, "process"),
+        ]
+
     def mumu_endpoints(self) -> set[str]:
         return {"127.0.0.1:7555"}
 
@@ -76,6 +86,52 @@ def test_view_model_saves_normalized_manual_adb_endpoint_fallback(tmp_path: Path
 
     assert view_model.config.manual_adb_endpoint is None
     assert view_model.store.load().manual_adb_endpoint is None
+
+
+def test_view_model_preserves_current_online_endpoint(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    candidates = view_model.refresh_online_devices()
+
+    selected = view_model.apply_online_devices(
+        candidates,
+        current_endpoint="127.0.0.1:16384",
+    )
+
+    assert selected == "127.0.0.1:16384"
+    assert view_model.config.manual_adb_endpoint == "127.0.0.1:16384"
+    assert view_model.candidate_for_endpoint(selected).endpoint == selected
+
+
+def test_view_model_prefers_persisted_endpoint_then_first_result(tmp_path: Path) -> None:
+    store = ConfigStore(tmp_path / "app.json")
+    view_model = DashboardViewModel(store, FakeAdapter())
+    view_model.set_manual_adb_endpoint("127.0.0.1:16384")
+    candidates = view_model.refresh_online_devices()
+
+    assert view_model.apply_online_devices(candidates, current_endpoint=None) == (
+        "127.0.0.1:16384"
+    )
+
+    selected = view_model.apply_online_devices(
+        [DeviceCandidate("127.0.0.1:7555", True, "process")],
+        current_endpoint="127.0.0.1:16384",
+    )
+
+    assert selected == "127.0.0.1:7555"
+    assert store.load().manual_adb_endpoint == "127.0.0.1:7555"
+
+
+def test_view_model_empty_scan_keeps_preference_but_has_no_candidate(
+    tmp_path: Path,
+) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    view_model.set_manual_adb_endpoint("127.0.0.1:7555")
+
+    assert view_model.apply_online_devices([], current_endpoint=None) is None
+    assert view_model.config.manual_adb_endpoint == "127.0.0.1:7555"
+
+    with pytest.raises(RuntimeError, match="không còn online"):
+        view_model.candidate_for_endpoint("127.0.0.1:7555")
 
 
 def test_view_model_saves_each_village_wall_policy_independently(tmp_path: Path) -> None:

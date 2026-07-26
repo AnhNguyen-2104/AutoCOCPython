@@ -25,6 +25,11 @@ class ConnectedSession(Protocol):
 class EmulatorAdapter(Protocol):
     def discover(self, manual_endpoint: str | None = None) -> list[DeviceCandidate]: ...
 
+    def discover_online(
+        self,
+        preferred_endpoint: str | None = None,
+    ) -> list[DeviceCandidate]: ...
+
     def connect(self, candidate: DeviceCandidate) -> ConnectedSession: ...
 
 
@@ -37,9 +42,53 @@ class DashboardViewModel:
         self.endpoint = "—"
         self.resolution = "—"
         self._session: ConnectedSession | None = None
+        self._online_candidates: dict[str, DeviceCandidate] = {}
 
     def refresh_devices(self) -> list[DeviceCandidate]:
         return self.adapter.discover(self.config.manual_adb_endpoint)
+
+    def refresh_online_devices(self) -> list[DeviceCandidate]:
+        return self.adapter.discover_online(self.config.manual_adb_endpoint)
+
+    def apply_online_devices(
+        self,
+        candidates: list[DeviceCandidate],
+        current_endpoint: str | None,
+    ) -> str | None:
+        self._online_candidates = {
+            candidate.endpoint: candidate
+            for candidate in candidates
+            if candidate.connected
+        }
+        if not self._online_candidates:
+            return None
+
+        preferred = self.config.manual_adb_endpoint
+        selected = next(
+            (
+                endpoint
+                for endpoint in (current_endpoint, preferred)
+                if endpoint is not None and endpoint in self._online_candidates
+            ),
+            next(iter(self._online_candidates)),
+        )
+        self.select_endpoint(selected)
+        return selected
+
+    def select_endpoint(self, endpoint: str) -> None:
+        if endpoint not in self._online_candidates:
+            raise RuntimeError(f"Thiết bị MuMuPlayer {endpoint} không còn online")
+        if self.config.manual_adb_endpoint != endpoint:
+            self.config.manual_adb_endpoint = endpoint
+            self.save()
+
+    def candidate_for_endpoint(self, endpoint: str) -> DeviceCandidate:
+        try:
+            return self._online_candidates[endpoint]
+        except KeyError as error:
+            raise RuntimeError(
+                f"Thiết bị MuMuPlayer {endpoint} không còn online"
+            ) from error
 
     def connect_selected(self, candidate: DeviceCandidate) -> None:
         session = self.adapter.connect(candidate)
