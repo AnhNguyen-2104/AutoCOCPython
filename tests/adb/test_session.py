@@ -106,6 +106,18 @@ def test_frame_size_uses_decoded_landscape_png_dimensions() -> None:
     assert session.frame_size() == ScreenSize(width=1600, height=900)
 
 
+def test_truncated_png_with_valid_signature_and_ihdr_cannot_enable_input() -> None:
+    runner = FakeRunner(png=png(1600, 900)[:41])
+    session = DeviceSession(runner, "127.0.0.1:7555")
+
+    with pytest.raises(RuntimeError, match="Unable to decode PNG frame dimensions"):
+        session.frame_size()
+    with pytest.raises(RuntimeError, match="Unable to decode PNG frame dimensions"):
+        session.tap(RecordingToken([]), 1, 1)
+
+    assert runner.input_calls == []
+
+
 def test_input_validation_uses_the_latest_successful_frame_size() -> None:
     runner = FakeRunner(png=png(1600, 900))
     session = DeviceSession(runner, "127.0.0.1:7555")

@@ -61,9 +61,13 @@ class DeviceSession:
 
     def frame_size(self) -> ScreenSize:
         try:
-            with Image.open(BytesIO(self.capture_png())) as image:
+            data = self.capture_png()
+            with Image.open(BytesIO(data)) as image:
+                image.verify()
+            with Image.open(BytesIO(data)) as image:
+                image.load()
                 size = ScreenSize(*image.size)
-        except (UnidentifiedImageError, OSError) as error:
+        except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as error:
             raise RuntimeError("Unable to decode PNG frame dimensions") from error
         self._latest_frame_size = size
         return size

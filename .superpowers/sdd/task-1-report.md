@@ -107,3 +107,44 @@ interruptible waits.
 Implementation commit: `d7b9a6900b3502077021d205b10f4fb2cb167430`
 (`feat: add cancellation-safe typed adb input`).
 There are no concerns or out-of-scope changes.
+
+## Critical safety regression fix
+
+Review identified that `Image.open(...).size` accepts a PNG containing a valid
+signature, IHDR, and IDAT header without the image data. The session then
+cached unverified dimensions and could allow a tap from that cache.
+
+RED command:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\adb\test_session.py::test_truncated_png_with_valid_signature_and_ihdr_cannot_enable_input -v
+```
+
+Observed result: `1 failed`; the expected `RuntimeError` was not raised for a
+41-byte signature-valid, IHDR-valid PNG prefix. This reproduced the reported
+cache-and-input safety defect.
+
+GREEN command:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\adb\test_session.py::test_truncated_png_with_valid_signature_and_ihdr_cannot_enable_input -v
+```
+
+Observed result: `1 passed`. `frame_size()` now verifies the PNG, reopens it,
+and fully loads it before caching dimensions. The regression test also proves
+that a subsequent `tap` raises and produces zero fake-runner input calls.
+
+Verification command:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\adb\test_runner.py tests\adb\test_session.py tests\test_controller.py -v
+.\.venv\Scripts\python.exe -m ruff check src tests
+.\.venv\Scripts\python.exe -m mypy src
+git diff --check
+```
+
+Observed result: `35 passed in 0.64s`; Ruff and mypy both exited 0; `git diff
+--check` exited 0 (with only Git CRLF conversion warnings).
+
+Safety-fix implementation commit: recorded in the follow-up handoff after
+commit. No live device input was sent.
