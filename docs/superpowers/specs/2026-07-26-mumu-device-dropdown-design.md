@@ -1,7 +1,7 @@
 # MuMu Device Dropdown Design
 
 **Date:** 2026-07-26  
-**Status:** Approved in conversation; awaiting written-spec review
+**Status:** Approved
 
 ## Goal
 
@@ -61,14 +61,17 @@ not merely one selected candidate.
 
 An endpoint is eligible for the dropdown only when:
 
-- it is backed by a MuMu/Nemu process listener or the previously selected
-  endpoint;
+- it is backed by a MuMu/Nemu process listener;
 - the typed ADB connection/list operation confirms the exact endpoint in
   `state=device`;
 - it is deduplicated by endpoint string.
 
 Non-ADB MuMu listener ports, offline transports, generic phones, and unrelated
 emulators are excluded.
+
+The persisted preferred endpoint is only a selection-order hint among endpoints
+that independently pass process-backed MuMu verification. A legacy or
+user-edited configuration value never grants device trust by itself.
 
 The existing evidence-based selector remains available for diagnostics. The
 dashboard does not ask the selector to guess: it connects the exact
@@ -96,7 +99,8 @@ results and prevents callbacks from updating destroyed widgets.
 After every successful scan:
 
 1. preserve the currently selected endpoint if it remains in the result;
-2. otherwise select the persisted preferred endpoint if it is online;
+2. otherwise select the persisted preferred endpoint if it is present in the
+   process-verified online result;
 3. otherwise select the first verified endpoint in deterministic order;
 4. if the result is empty, clear the selection and disable **Kết nối**.
 
@@ -183,4 +187,3 @@ The full repository gate remains:
 - Ruff passes over `src`, `tests`, and `scripts`;
 - strict mypy passes over `src`;
 - the worktree is clean after commit.
-

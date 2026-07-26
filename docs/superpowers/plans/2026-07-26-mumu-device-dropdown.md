@@ -12,6 +12,8 @@
 
 - Show only MuMu endpoints that are online and confirmed as `state=device`.
 - Exclude offline transports, generic phones, unrelated emulators, and non-ADB MuMu listener ports.
+- Treat the persisted endpoint only as an ordering hint among process-verified
+  MuMu results; it must never grant trust to a generic online ADB device.
 - Scan automatically once when the dashboard opens and expose a **Quét lại** button.
 - Do not run ADB probing on the Tk event thread.
 - Never start more than one device scan at a time.
@@ -62,17 +64,26 @@ def test_discover_online_returns_only_verified_connected_mumu_endpoints() -> Non
     ]
 
 
-def test_discover_online_keeps_a_preferred_endpoint_only_when_online() -> None:
-    online_runner = FakeRunner(
-        devices=[AdbDevice("127.0.0.1:7555", "device", "product:MuMu")]
+def test_discover_online_prefers_only_a_process_verified_endpoint() -> None:
+    runner = FakeRunner(
+        devices=[AdbDevice("phone-serial", "device", "product:phone")],
+        responsive_endpoints={"127.0.0.1:7555", "127.0.0.1:16384"},
     )
-    online_adapter = MuMuAdapter(online_runner, port_provider=lambda: [])
-    offline_adapter = MuMuAdapter(FakeRunner(), port_provider=lambda: [])
+    adapter = MuMuAdapter(runner, port_provider=lambda: [7555, 16384])
 
-    assert online_adapter.discover_online("127.0.0.1:7555") == [
-        DeviceCandidate("127.0.0.1:7555", connected=True, source="manual")
+    assert adapter.discover_online("127.0.0.1:16384") == [
+        DeviceCandidate("127.0.0.1:16384", connected=True, source="process"),
+        DeviceCandidate("127.0.0.1:7555", connected=True, source="process"),
     ]
-    assert offline_adapter.discover_online("127.0.0.1:7555") == []
+
+
+def test_discover_online_rejects_a_persisted_generic_adb_endpoint() -> None:
+    runner = FakeRunner(
+        devices=[AdbDevice("phone-serial", "device", "product:phone")]
+    )
+    adapter = MuMuAdapter(runner, port_provider=lambda: [])
+
+    assert adapter.discover_online("phone-serial") == []
 ```
 
 - [ ] **Step 2: Run the adapter tests and verify RED**
@@ -82,10 +93,12 @@ Run:
 ```powershell
 .\.venv\Scripts\python.exe -m pytest `
   tests/emulators/test_mumu.py::test_discover_online_returns_only_verified_connected_mumu_endpoints `
-  tests/emulators/test_mumu.py::test_discover_online_keeps_a_preferred_endpoint_only_when_online -v
+  tests/emulators/test_mumu.py::test_discover_online_prefers_only_a_process_verified_endpoint `
+  tests/emulators/test_mumu.py::test_discover_online_rejects_a_persisted_generic_adb_endpoint -v
 ```
 
-Expected: both tests fail because `MuMuAdapter.discover_online` does not exist.
+Expected: all three tests fail because `MuMuAdapter.discover_online` does not
+exist.
 
 - [ ] **Step 3: Implement filtered online discovery**
 
@@ -96,11 +109,16 @@ Add to `MuMuAdapter` in `src/autococ/emulators/mumu.py`:
         self,
         preferred_endpoint: str | None = None,
     ) -> list[DeviceCandidate]:
-        return [
+        candidates = [
             candidate
-            for candidate in self.discover(preferred_endpoint)
-            if candidate.connected and candidate.source in {"manual", "process"}
+            for candidate in self.discover()
+            if candidate.connected and candidate.source == "process"
         ]
+        if preferred_endpoint is not None:
+            candidates.sort(
+                key=lambda candidate: candidate.endpoint != preferred_endpoint
+            )
+        return candidates
 ```
 
 This method must preserve the deterministic order produced by `discover()` and
