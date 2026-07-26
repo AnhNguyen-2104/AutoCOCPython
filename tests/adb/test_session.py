@@ -19,9 +19,8 @@ class FakeRunner:
         assert timeout == 10
         return CommandResult(0, self.screen_size, "")
 
-    def exec_out(self, serial: str, *args: str, timeout: float = 10) -> bytes:
+    def screencap(self, serial: str, timeout: float = 10) -> bytes:
         assert serial == "127.0.0.1:7555"
-        assert args == ("screencap", "-p")
         assert timeout == 10
         return self.png
 

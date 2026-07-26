@@ -84,14 +84,9 @@ class AdbRunner:
     def wm_size(self, serial: str, timeout: float = 10) -> CommandResult:
         return self._run("-s", serial, "shell", "wm", "size", timeout=timeout)
 
-    def exec_out(
-        self,
-        serial: str,
-        *args: str,
-        timeout: float = 10,
-    ) -> bytes:
+    def screencap(self, serial: str, timeout: float = 10) -> bytes:
         returncode, stdout, stderr = self._execute_bytes(
-            [str(self.adb_path), "-s", serial, "exec-out", *args], timeout
+            [str(self.adb_path), "-s", serial, "exec-out", "screencap", "-p"], timeout
         )
         if returncode != 0:
             message = stderr.decode("utf-8", errors="replace").strip()

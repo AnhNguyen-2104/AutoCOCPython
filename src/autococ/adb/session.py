@@ -8,12 +8,7 @@ from autococ.adb.runner import CommandResult
 class SessionRunner(Protocol):
     def wm_size(self, serial: str, timeout: float = 10) -> CommandResult: ...
 
-    def exec_out(
-        self,
-        serial: str,
-        *args: str,
-        timeout: float = 10,
-    ) -> bytes: ...
+    def screencap(self, serial: str, timeout: float = 10) -> bytes: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +30,7 @@ class DeviceSession:
         return ScreenSize(int(match.group(1)), int(match.group(2)))
 
     def capture_png(self) -> bytes:
-        data = self.runner.exec_out(self.serial, "screencap", "-p")
+        data = self.runner.screencap(self.serial)
         if not data.startswith(b"\x89PNG\r\n\x1a\n"):
             raise RuntimeError("ADB screencap did not return PNG data")
         return data
