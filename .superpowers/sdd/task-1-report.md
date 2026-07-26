@@ -146,5 +146,6 @@ git diff --check
 Observed result: `35 passed in 0.64s`; Ruff and mypy both exited 0; `git diff
 --check` exited 0 (with only Git CRLF conversion warnings).
 
-Safety-fix implementation commit: recorded in the follow-up handoff after
-commit. No live device input was sent.
+Safety-fix implementation commit:
+`c059aff5ac917757b6df89226b6e4df800f9177e`
+(`fix: reject truncated screenshot frames`). No live device input was sent.
