@@ -25,10 +25,12 @@ it is only replay-verified offline; a live Builder Base battle has not been
 validated. Its required one-battle gate keeps **Số trận mỗi lần chạy = 1** and
 allows `0` only after that gate succeeds. Follow
 [docs/builder-base-operator-checklist.md](docs/builder-base-operator-checklist.md)
-before arming input. Builder wall execution and Clan Games are not implemented.
-There is no Smart mode or automatic village switching. Wall settings visible in
-the dashboard are stored configuration only; they do not trigger upgrade
-actions.
+before arming input. Builder vision accepts only an exact `1600x900` decoded
+frame and otherwise fails closed before input. Its ability delay and maximum-use
+budget apply once to the whole battle, including an optional second stage.
+Builder wall execution and Clan Games are not implemented. There is no Smart
+mode or automatic village switching. Wall settings visible in the dashboard are
+stored configuration only; they do not trigger upgrade actions.
 
 Read the required live-validation procedure before arming input:
 [docs/main-village-operator-checklist.md](docs/main-village-operator-checklist.md).
@@ -54,5 +56,12 @@ Run a read-only connection and screenshot diagnostic:
 .\.venv\Scripts\python.exe -m autococ --diagnose
 ```
 
-`--diagnose` connects to a verified candidate and captures a screenshot only;
-it does not tap, swipe, or launch Clash of Clans.
+`--diagnose` connects to a verified candidate, captures a screenshot, runs
+Builder vision, and prints the detected scene, confidence, required matched
+center, and confirmation result. It exits nonzero unless the required Builder
+scene is confirmed. The command is read-only: it never taps, swipes, sends a
+key/Back action, launches Clash of Clans, or saves configuration.
+
+Wheel builds include the required Builder templates, attack digit templates,
+and `deploy_zone.onnx`; startup fails closed if that packaged asset set is
+unavailable.

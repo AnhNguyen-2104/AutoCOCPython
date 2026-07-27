@@ -19,7 +19,8 @@ class ConfigStore:
             self.save(config)
             return config
         try:
-            return AppConfig.model_validate_json(self.path.read_text(encoding="utf-8"))
+            raw = self.path.read_text(encoding="utf-8")
+            config = AppConfig.model_validate_json(raw)
         except (OSError, ValueError, ValidationError):
             stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
             backup = self.path.with_name(f"{self.path.stem}.invalid-{stamp}-{uuid4().hex}.json")
@@ -27,6 +28,10 @@ class ConfigStore:
             config = AppConfig()
             self.save(config)
             return config
+        normalized = f"{config.model_dump_json(indent=2)}\n"
+        if raw != normalized:
+            self.save(config)
+        return config
 
     def save(self, config: AppConfig) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

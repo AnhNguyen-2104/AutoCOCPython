@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -39,6 +40,69 @@ def test_store_round_trips_atomically(tmp_path: Path) -> None:
     store.save(config)
 
     assert store.load() == config
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_legacy_config_is_atomically_normalized_without_losing_existing_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "app.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "selected_mode": "builder_base",
+                "manual_adb_endpoint": "127.0.0.1:16384",
+                "allow_live_input": True,
+                "main_village": {
+                    "min_gold": 765432,
+                    "combo_name": "dragon",
+                },
+                "builder_base": {
+                    "combo_name": "legacy_spread",
+                    "wall": {
+                        "enabled": False,
+                        "after_attacks_count": 7,
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    replacements: list[tuple[Path, Path]] = []
+    real_replace = os.replace
+
+    def record_replace(source: str | Path, destination: str | Path) -> None:
+        replacements.append((Path(source), Path(destination)))
+        real_replace(source, destination)
+
+    monkeypatch.setattr("autococ.config.store.os.replace", record_replace)
+
+    loaded = ConfigStore(path).load()
+
+    assert loaded.selected_mode is BotMode.BUILDER_BASE
+    assert loaded.manual_adb_endpoint == "127.0.0.1:16384"
+    assert loaded.allow_live_input is True
+    assert loaded.main_village.min_gold == 765432
+    assert loaded.main_village.combo_name == "dragon"
+    assert loaded.builder_base.combo_name == "legacy_spread"
+    assert loaded.builder_base.wall.enabled is False
+    assert loaded.builder_base.wall.after_attacks_count == 7
+    assert loaded.builder_base.two_stage_enabled is True
+    assert loaded.builder_base.ability_first_delay_s == 10.0
+    assert loaded.builder_base.ability_interval_s == 15.0
+    assert loaded.builder_base.ability_max_uses == 8
+    assert loaded.builder_base.max_battles_per_run == 1
+    assert len(replacements) == 1
+    assert replacements[0][0].parent == tmp_path
+    assert replacements[0][0].suffix == ".tmp"
+    assert replacements[0][1] == path
+    normalized = json.loads(path.read_text(encoding="utf-8"))
+    assert normalized["main_village"]["min_gold"] == 765432
+    assert normalized["builder_base"]["ability_first_delay_s"] == 10.0
+    assert normalized["builder_base"]["ability_interval_s"] == 15.0
+    assert normalized["builder_base"]["ability_max_uses"] == 8
+    assert normalized["builder_base"]["max_battles_per_run"] == 1
     assert not list(tmp_path.glob("*.tmp"))
 
 

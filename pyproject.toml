@@ -32,6 +32,20 @@ autococ = "autococ.__main__:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/autococ"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"assets/models/deploy_zone.onnx" = "autococ/assets/models/deploy_zone.onnx"
+"assets/templates/attack_button.png" = "autococ/assets/templates/attack_button.png"
+"assets/templates/battle_copter.png" = "autococ/assets/templates/battle_copter.png"
+"assets/templates/battle_copter_a.png" = "autococ/assets/templates/battle_copter_a.png"
+"assets/templates/battle_machine.png" = "autococ/assets/templates/battle_machine.png"
+"assets/templates/battle_machine_a.png" = "autococ/assets/templates/battle_machine_a.png"
+"assets/templates/digits/attack" = "autococ/assets/templates/digits/attack"
+"assets/templates/end_battle.png" = "autococ/assets/templates/end_battle.png"
+"assets/templates/find_match_n.png" = "autococ/assets/templates/find_match_n.png"
+"assets/templates/return_home_n.png" = "autococ/assets/templates/return_home_n.png"
+"assets/templates/start_attack_n.png" = "autococ/assets/templates/start_attack_n.png"
+"assets/templates/switch_machine.png" = "autococ/assets/templates/switch_machine.png"
+
 [tool.pytest.ini_options]
 addopts = "-ra --cov-fail-under=85"
 testpaths = ["tests"]
