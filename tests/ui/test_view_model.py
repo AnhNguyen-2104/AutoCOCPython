@@ -1,11 +1,13 @@
 from collections.abc import Callable
 from pathlib import Path
-from threading import Event, get_ident
+from threading import Event, Thread, get_ident
 from types import SimpleNamespace
 from typing import cast
 
 import pytest
 
+from autococ.adb.runner import CommandResult
+from autococ.adb.session import DeviceSession
 from autococ.config.models import AppConfig
 from autococ.config.store import ConfigStore
 from autococ.controller import BotController, CancellationToken
@@ -76,6 +78,99 @@ class SignalingDeviceScanCoordinator(DeviceScanCoordinator):
             super()._run(generation)
         finally:
             self.done.set()
+
+
+class BlockingInputRunner:
+    def __init__(self) -> None:
+        self.input_started = Event()
+        self.release_input = Event()
+        self.input_calls: list[str] = []
+
+    def wm_size(self, serial: str, timeout: float = 10) -> CommandResult:
+        del serial, timeout
+        return CommandResult(0, "Physical size: 1600x900\n", "")
+
+    def screencap(self, serial: str, timeout: float = 10) -> bytes:
+        del serial, timeout
+        return b"\x89PNG\r\n\x1a\nfixture"
+
+    def tap(self, serial: str, x: int, y: int) -> None:
+        del serial, x, y
+        self.input_calls.append("tap")
+
+    def swipe(
+        self,
+        serial: str,
+        start_x: int,
+        start_y: int,
+        end_x: int,
+        end_y: int,
+        duration_ms: int,
+    ) -> None:
+        del serial, start_x, start_y, end_x, end_y, duration_ms
+        self.input_calls.append("swipe")
+
+    def press_back(self, serial: str) -> None:
+        del serial
+        self.input_started.set()
+        assert self.release_input.wait(timeout=1)
+        self.input_calls.append("press_back")
+
+    def launch_clash_of_clans(self, serial: str) -> None:
+        del serial
+        self.input_calls.append("launch_clash_of_clans")
+
+
+class QueuedScanCoordinator:
+    def __init__(self, results: list[DeviceScanResult]) -> None:
+        self.results = results
+        self.active = False
+
+    def start(self) -> bool:
+        if self.active or not self.results:
+            return False
+        self.active = True
+        return True
+
+    def poll(self) -> DeviceScanResult | None:
+        if not self.active:
+            return None
+        self.active = False
+        return self.results.pop(0)
+
+    def close(self) -> None:
+        self.active = False
+
+
+def scan_app(
+    view_model: DashboardViewModel,
+    coordinator: QueuedScanCoordinator,
+) -> tuple[AutoCOCApp, list[str]]:
+    selected_values: list[str] = []
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _device_endpoints=("127.0.0.1:7555",),
+            _device_scan=coordinator,
+            _scan_is_interactive=False,
+            view_model=view_model,
+            device_menu=RecordingWidget(),
+            connect_button=RecordingWidget(),
+            scan_button=RecordingWidget(),
+            device_endpoint=SimpleNamespace(
+                get=lambda: "127.0.0.1:7555",
+                set=lambda value: selected_values.append(value),
+            ),
+            _apply_device_scan_result=lambda result: (
+                AutoCOCApp._apply_device_scan_result(app, result)
+            ),
+            _render_device_controls=lambda selected=None: AutoCOCApp._render_device_controls(
+                app, selected
+            ),
+        ),
+    )
+    return app, selected_values
 
 
 def test_view_model_connects_and_exposes_device_state(tmp_path: Path) -> None:
@@ -217,6 +312,7 @@ def test_heartbeat_reverifies_process_and_revokes_lost_active_session(
             _device_endpoints=(candidate.endpoint,),
             _device_scan=coordinator,
             _scan_after_id=None,
+            _scan_is_interactive=True,
             view_model=view_model,
             controller=controller,
             device_menu=RecordingWidget(),
@@ -228,7 +324,9 @@ def test_heartbeat_reverifies_process_and_revokes_lost_active_session(
             ),
             after=lambda delay, callback: scheduled.append((delay, callback))
             or "scan-heartbeat-1",
-            _start_device_scan=lambda: AutoCOCApp._start_device_scan(app),
+            _start_device_scan=lambda *, interactive=True: (
+                AutoCOCApp._start_device_scan(app, interactive=interactive)
+            ),
             _poll_device_scan=lambda: AutoCOCApp._poll_device_scan(app),
             _apply_device_scan_result=lambda result: AutoCOCApp._apply_device_scan_result(
                 app, result
@@ -249,6 +347,7 @@ def test_heartbeat_reverifies_process_and_revokes_lost_active_session(
     assert scan_calls == [scan_calls[0]]
     assert scan_calls[0] != get_ident()
     assert scheduled == [(5000, app._device_scan_heartbeat)]
+    assert app._scan_is_interactive is False
 
     AutoCOCApp._start_device_scan(app)
     assert len(scan_calls) == 1
@@ -265,6 +364,87 @@ def test_heartbeat_reverifies_process_and_revokes_lost_active_session(
     assert view_model.session_revoked is True
     assert controller.state is BotState.IDLE
     assert actions == []
+
+
+def test_heartbeat_loss_seals_session_without_waiting_for_inflight_input(
+    tmp_path: Path,
+) -> None:
+    runner = BlockingInputRunner()
+    session = DeviceSession(runner, "127.0.0.1:7555")
+
+    class SessionAdapter(FakeAdapter):
+        def connect(self, candidate: DeviceCandidate) -> DeviceSession:
+            del candidate
+            return session
+
+    view_model = DashboardViewModel(
+        ConfigStore(tmp_path / "app.json"),
+        SessionAdapter(),
+    )
+    candidate = view_model.refresh_online_devices()[0]
+    view_model.apply_online_devices([candidate], current_endpoint=candidate.endpoint)
+    view_model.connect_selected(candidate)
+    view_model.set_allow_live_input(True)
+    input_errors: list[BaseException] = []
+    token = SimpleNamespace(checkpoint=lambda: None)
+
+    def dispatch() -> None:
+        try:
+            session.press_back(token)
+        except BaseException as exc:
+            input_errors.append(exc)
+
+    input_thread = Thread(target=dispatch)
+    input_thread.start()
+    assert runner.input_started.wait(timeout=1)
+
+    controller = SimpleNamespace(stops=0)
+
+    def stop() -> bool:
+        controller.stops += 1
+        return True
+
+    controller.stop = stop
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _device_endpoints=(candidate.endpoint,),
+            _device_scan=SimpleNamespace(active=False),
+            _scan_is_interactive=False,
+            view_model=view_model,
+            controller=controller,
+            device_menu=RecordingWidget(),
+            connect_button=RecordingWidget(),
+            scan_button=RecordingWidget(),
+            device_endpoint=SimpleNamespace(
+                get=lambda: candidate.endpoint,
+                set=lambda _value: None,
+            ),
+            _render_device_controls=lambda selected=None: AutoCOCApp._render_device_controls(
+                app, selected
+            ),
+            _stop_requested=False,
+        ),
+    )
+
+    try:
+        AutoCOCApp._apply_device_scan_result(app, DeviceScanResult(generation=2))
+
+        assert input_thread.is_alive() is True
+        assert view_model.connected_session is None
+        assert view_model.config.allow_live_input is False
+        assert controller.stops == 1
+        with pytest.raises(RuntimeError, match="revoked"):
+            session.launch_clash_of_clans(token)
+        assert runner.input_calls == []
+    finally:
+        runner.release_input.set()
+        input_thread.join(timeout=1)
+
+    assert input_thread.is_alive() is False
+    assert input_errors == []
+    assert runner.input_calls == ["press_back"]
 
 
 def test_non_revoking_scan_does_not_stop_an_active_controller(tmp_path: Path) -> None:
@@ -776,49 +956,59 @@ def test_app_preserves_current_endpoint_when_rerendering_controls() -> None:
     assert selected_values == [endpoint]
 
 
-def test_app_scan_error_clears_stale_devices_and_reports_error(
+def test_manual_scan_error_clears_stale_devices_and_reports_one_modal(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
-    menu = RecordingWidget()
-    connect_button = RecordingWidget()
-    scan_button = RecordingWidget()
-    selected_values: list[str] = []
+    coordinator = QueuedScanCoordinator(
+        [DeviceScanResult(generation=1, error=RuntimeError("ADB unavailable"))]
+    )
+    app, selected_values = scan_app(view_model, coordinator)
     shown_errors: list[tuple[str, str]] = []
     monkeypatch.setattr(
         "autococ.ui.app.messagebox.showerror",
         lambda title, message: shown_errors.append((title, message)),
     )
-    app = cast(
-        AutoCOCApp,
-        SimpleNamespace(
-            _closed=False,
-            _device_endpoints=("127.0.0.1:7555",),
-            _device_scan=SimpleNamespace(active=False),
-            view_model=view_model,
-            device_menu=menu,
-            connect_button=connect_button,
-            scan_button=scan_button,
-            device_endpoint=SimpleNamespace(
-                get=lambda: "127.0.0.1:7555",
-                set=lambda value: selected_values.append(value),
-            ),
-            _render_device_controls=lambda selected=None: AutoCOCApp._render_device_controls(
-                app, selected
-            ),
-        ),
-    )
 
-    AutoCOCApp._apply_device_scan_result(
-        app,
-        DeviceScanResult(generation=1, error=RuntimeError("ADB unavailable")),
-    )
+    AutoCOCApp._start_device_scan(app)
+    AutoCOCApp._start_device_scan(app, interactive=False)
+    AutoCOCApp._poll_device_scan(app)
 
     assert app._device_endpoints == ()
     assert selected_values[-1] == "Không tìm thấy MuMu online"
-    assert connect_button.configurations[-1] == {"state": "disabled"}
+    assert app.connect_button.configurations[-1] == {"state": "disabled"}
     assert shown_errors == [("Quét MuMu thất bại", "ADB unavailable")]
+
+
+def test_repeated_automatic_scan_errors_are_non_modal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    coordinator = QueuedScanCoordinator(
+        [
+            DeviceScanResult(generation=1, error=RuntimeError("ADB unavailable")),
+            DeviceScanResult(generation=2, error=RuntimeError("ADB still unavailable")),
+        ]
+    )
+    app, _selected_values = scan_app(view_model, coordinator)
+    shown_errors: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "autococ.ui.app.messagebox.showerror",
+        lambda title, message: shown_errors.append((title, message)),
+    )
+
+    AutoCOCApp._start_device_scan(app, interactive=False)
+    AutoCOCApp._start_device_scan(app)
+    AutoCOCApp._poll_device_scan(app)
+    AutoCOCApp._start_device_scan(app, interactive=False)
+    AutoCOCApp._start_device_scan(app)
+    AutoCOCApp._poll_device_scan(app)
+
+    assert shown_errors == []
+    assert view_model.status == "Quét MuMu thất bại: ADB still unavailable"
+    assert app.scan_button.configurations[-1] == {"state": "normal"}
 
 
 def test_app_connects_exact_dropdown_endpoint(tmp_path: Path) -> None:

@@ -248,43 +248,42 @@ def test_revocation_wins_after_checkpoint_before_input_dispatch(
     assert runner.input_calls == []
 
 
-def test_revocation_waits_for_linearized_input_then_blocks_later_input() -> None:
+def test_revocation_seals_without_waiting_for_linearized_input() -> None:
     runner = FakeRunner(png=png(1600, 900))
     input_started = Event()
     release_input = Event()
+    errors: list[BaseException] = []
 
     def blocking_tap(serial: str, x: int, y: int) -> None:
         input_started.set()
         assert release_input.wait(timeout=1)
         FakeRunner.tap(runner, serial, x, y)
 
+    def dispatch() -> None:
+        try:
+            session.tap(RecordingToken([]), 1, 1)
+        except BaseException as exc:
+            errors.append(exc)
+
     runner.tap = blocking_tap  # type: ignore[method-assign]
     session = DeviceSession(runner, "127.0.0.1:7555")
     session.frame_size()
-    input_thread = Thread(target=lambda: session.tap(RecordingToken([]), 1, 1))
+    input_thread = Thread(target=dispatch)
     input_thread.start()
     assert input_started.wait(timeout=1)
 
-    revoke_started = Event()
-    revoke_done = Event()
-
-    def revoke() -> None:
-        revoke_started.set()
+    try:
         session.revoke_input()
-        revoke_done.set()
+        assert input_thread.is_alive() is True
+        with pytest.raises(RuntimeError, match="revoked"):
+            session.press_back(RecordingToken([]))
+        assert runner.input_calls == []
+    finally:
+        release_input.set()
+        input_thread.join(timeout=1)
 
-    revoke_thread = Thread(target=revoke)
-    revoke_thread.start()
-    assert revoke_started.wait(timeout=1)
-    assert revoke_done.is_set() is False
-
-    release_input.set()
-    input_thread.join(timeout=1)
-    revoke_thread.join(timeout=1)
-
+    assert errors == []
     assert input_thread.is_alive() is False
-    assert revoke_thread.is_alive() is False
-    assert revoke_done.is_set() is True
     assert runner.input_calls == ["tap"]
     with pytest.raises(RuntimeError, match="revoked"):
         session.press_back(RecordingToken([]))

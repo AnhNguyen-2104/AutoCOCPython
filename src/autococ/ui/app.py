@@ -56,6 +56,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self._closed = False
         self._after_id: str | None = None
         self._scan_after_id: str | None = None
+        self._scan_is_interactive = False
         self._device_endpoints: tuple[str, ...] = ()
         self._device_scan = DeviceScanCoordinator(self.view_model.refresh_online_devices)
         self.resource_variables: dict[str, ctk.StringVar] = {}
@@ -70,7 +71,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self._build_main_page()
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         self._schedule_refresh()
-        self._start_device_scan()
+        self._start_device_scan(interactive=False)
         self._schedule_device_scan_heartbeat()
 
     def _build_header(self) -> None:
@@ -443,9 +444,10 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self._render_mode_page()
         AutoCOCApp._sync_runtime_controls(self)
 
-    def _start_device_scan(self) -> None:
+    def _start_device_scan(self, *, interactive: bool = True) -> None:
         if self._closed or not self._device_scan.start():
             return
+        self._scan_is_interactive = interactive
         self.device_endpoint.set(SCANNING_LABEL)
         self.device_menu.configure(values=[SCANNING_LABEL], state="disabled")
         self.connect_button.configure(state="disabled")
@@ -460,7 +462,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self._scan_after_id = None
         if self._closed:
             return
-        self._start_device_scan()
+        self._start_device_scan(interactive=False)
         self._schedule_device_scan_heartbeat()
 
     def _schedule_device_scan_heartbeat(self) -> None:
@@ -480,6 +482,8 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
     def _apply_device_scan_result(self, result: DeviceScanResult) -> None:
         if self._closed:
             return
+        interactive = getattr(self, "_scan_is_interactive", True)
+        self._scan_is_interactive = False
         current = self.device_endpoint.get()
         if current in {SCANNING_LABEL, NO_DEVICES_LABEL}:
             current = ""
@@ -488,7 +492,10 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             self.view_model.apply_online_devices([], current_endpoint=None)
             AutoCOCApp._stop_for_revoked_session(self)
             self._render_device_controls()
-            messagebox.showerror("Quét MuMu thất bại", str(result.error))
+            if interactive:
+                messagebox.showerror("Quét MuMu thất bại", str(result.error))
+            else:
+                self.view_model.status = f"Quét MuMu thất bại: {result.error}"
             return
 
         candidates = list(result.candidates)

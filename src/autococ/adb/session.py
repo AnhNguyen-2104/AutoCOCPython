@@ -127,7 +127,7 @@ class DeviceSession:
         with self._input_authority:
             if self._input_revoked:
                 raise RuntimeError("Device input authority has been revoked")
-            dispatch()
+        dispatch()
 
     def _validate_point(self, x: int, y: int) -> None:
         frame_size = self._latest_frame_size or self.frame_size()
