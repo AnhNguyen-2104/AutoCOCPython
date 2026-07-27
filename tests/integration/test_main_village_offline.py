@@ -247,3 +247,105 @@ def test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home() -> 
         for action in session.actions
         if action[0] == "tap"
     )
+
+
+def test_offline_runtime_confirms_army_before_replaying_main_village_battle() -> None:
+    battle, icon = battle_frame()
+    blank = np.zeros_like(battle)
+    session = ReplaySession(
+        deque(
+            png(frame)
+            for frame in (
+                blank,
+                blank,
+                blank,
+                blank,
+                blank,
+                blank,
+                blank,
+                battle,
+                blank,
+                blank,
+                blank,
+                blank,
+            )
+        )
+    )
+    vision = ReplayVision(
+        deque(
+            [
+                observation(MainScene.HOME),
+                observation(MainScene.HOME, centers={"home_attack": Point(30, 40)}),
+                observation(MainScene.MATCH_MENU),
+                observation(
+                    MainScene.MATCH_MENU,
+                    centers={"match_find": Point(300, 400)},
+                    find_match_available=True,
+                ),
+                observation(MainScene.ARMY_REVIEW),
+                observation(
+                    MainScene.ARMY_REVIEW,
+                    centers={"army_attack": Point(350, 410)},
+                ),
+                observation(
+                    MainScene.OPPONENT,
+                    gold=500_000,
+                    elixir=500_000,
+                    dark_elixir=100,
+                ),
+                observation(MainScene.OPPONENT),
+                observation(MainScene.BATTLE),
+                observation(MainScene.RESULT),
+                observation(MainScene.RESULT, centers={"result_return": Point(750, 100)}),
+                observation(MainScene.HOME),
+            ]
+        )
+    )
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "offline",
+            "coordinate_sets": {"@troops": [[800, 450], [1000, 600]]},
+            "actions": [
+                {
+                    "type": "drop_troop",
+                    "troop_name": "dragon.png",
+                    "count": -1,
+                    "coords": "@troops",
+                }
+            ],
+        }
+    )
+    settings = MainVillageSettings(combo_name="offline")
+    port = MainVillageDevicePort(
+        cast(object, session),
+        cast(object, vision),
+        cast(object, FakeCatalog(program)),
+        DeploymentExecutor(
+            session,
+            FakeAssets(icon),
+            gem_exclusions=MAIN_VILLAGE_GEM_EXCLUSIONS,
+        ),
+        settings,
+        Direction.TOP_LEFT,
+    )
+    events = EventBus()
+    runtime = AutomationRuntime(
+        cast(object, session),
+        AppConfig(main_village=settings),
+        events,
+        main_village_factory=lambda _session, configured, bus: MainVillageEngine(
+            port, configured, bus, max_battles=1
+        ),
+    )
+
+    runtime.worker(BotMode.MAIN_VILLAGE, cast(CancellationToken, FakeToken()))
+
+    assert session.actions == [
+        ("tap", 30, 40),
+        ("tap", 300, 400),
+        ("tap", 350, 410),
+        ("tap", 101, 401),
+        ("tap", 400, 225),
+        ("tap", 500, 300),
+        ("tap", 750, 100),
+    ]

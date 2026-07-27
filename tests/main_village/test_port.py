@@ -241,6 +241,54 @@ def test_result_clicks_only_its_matched_return_home_center() -> None:
     assert session.taps == [(35, 45)]
 
 
+def test_army_review_clicks_only_its_matched_attack_center() -> None:
+    png = frame(61)
+    port, session, _, _ = port_for(
+        [
+            (
+                png,
+                observation(
+                    MainScene.ARMY_REVIEW,
+                    centers={"army_attack": Point(36, 46)},
+                ),
+            )
+        ]
+    )
+
+    port.confirm_army_attack(FakeToken())
+
+    assert session.taps == [(36, 46)]
+
+
+@pytest.mark.parametrize(
+    "candidate",
+    [
+        observation(MainScene.ARMY_REVIEW, centers={}),
+        observation(
+            MainScene.ARMY_REVIEW,
+            confidence=0.84,
+            centers={"army_attack": Point(36, 46)},
+        ),
+        observation(
+            MainScene.ARMY_REVIEW,
+            centers={"army_attack": Point(160, 46)},
+        ),
+    ],
+)
+def test_army_review_without_a_safe_attack_center_causes_zero_input(
+    candidate: MainObservation,
+) -> None:
+    png = frame(62)
+    port, session, _, executor = port_for([(png, candidate)])
+
+    with pytest.raises(SafetyStop):
+        port.confirm_army_attack(FakeToken())
+
+    assert session.taps == []
+    assert session.backs == 0
+    assert executor.calls == []
+
+
 @pytest.mark.parametrize(
     "method",
     ["open_attack", "find_match", "skip_opponent", "deploy", "return_home"],
@@ -305,10 +353,15 @@ def test_polling_cancellation_stops_before_the_next_capture() -> None:
     token = FakeToken(cancel_after_wait=True)
 
     with pytest.raises(RuntimeError, match="cancelled"):
-        port.wait_for_scene(token, MainScene.HOME, timeout_s=2.5)
+        port.wait_for_any_scene(
+            token,
+            frozenset({MainScene.ARMY_REVIEW, MainScene.OPPONENT}),
+            timeout_s=2.5,
+        )
 
     assert token.waits == [2.0]
     assert list(session.frames) == []
+    assert session.taps == []
 
 
 def test_polling_timeout_is_a_safety_stop_with_bounded_waits() -> None:
@@ -328,3 +381,55 @@ def test_polling_timeout_is_a_safety_stop_with_bounded_waits() -> None:
         port.wait_for_scene(token, MainScene.HOME, timeout_s=3.0)
 
     assert token.waits == [2.0, 1.0]
+
+
+@pytest.mark.parametrize("scene", [MainScene.ARMY_REVIEW, MainScene.OPPONENT])
+def test_polling_returns_each_trusted_expected_scene(scene: MainScene) -> None:
+    png = frame(63 if scene is MainScene.ARMY_REVIEW else 64)
+    port, session, _, _ = port_for([(png, observation(scene))])
+
+    matched = port.wait_for_any_scene(
+        FakeToken(),
+        frozenset({MainScene.ARMY_REVIEW, MainScene.OPPONENT}),
+        timeout_s=2.5,
+    )
+
+    assert matched.scene is scene
+    assert session.taps == []
+
+
+def test_polling_unknown_frames_times_out_with_bounded_waits_and_no_input() -> None:
+    first = frame(65)
+    second = frame(66)
+    third = frame(67)
+    port, session, _, _ = port_for(
+        [
+            (first, observation(MainScene.UNKNOWN, confidence=0.0)),
+            (second, observation(MainScene.UNKNOWN, confidence=0.0)),
+            (third, observation(MainScene.UNKNOWN, confidence=0.0)),
+        ]
+    )
+    token = FakeToken()
+
+    with pytest.raises(SafetyStop, match="Timed out"):
+        port.wait_for_any_scene(
+            token,
+            frozenset({MainScene.ARMY_REVIEW, MainScene.OPPONENT}),
+            timeout_s=3.0,
+        )
+
+    assert token.waits == [2.0, 1.0]
+    assert session.taps == []
+
+
+@pytest.mark.parametrize(
+    "expected",
+    [frozenset(), frozenset({MainScene.UNKNOWN}), frozenset({MainScene.HOME, MainScene.UNKNOWN})],
+)
+def test_polling_rejects_empty_or_unknown_expected_scenes(
+    expected: frozenset[MainScene],
+) -> None:
+    port, _, _, _ = port_for([])
+
+    with pytest.raises(ValueError, match="Expected scenes"):
+        port.wait_for_any_scene(FakeToken(), expected, timeout_s=2.5)

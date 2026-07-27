@@ -117,6 +117,9 @@ class MainVillageDevicePort:
         self._session.press_back(token)
         return False
 
+    def confirm_army_attack(self, token: CancellationToken) -> None:
+        self._tap_for_scene(token, MainScene.ARMY_REVIEW, "army_attack")
+
     def skip_opponent(self, token: CancellationToken) -> None:
         self._tap_for_scene(token, MainScene.OPPONENT, "opponent_next")
 
@@ -145,15 +148,33 @@ class MainVillageDevicePort:
         timeout_s: float,
         interval_s: float = POLL_INTERVAL_S,
     ) -> MainObservation:
+        return self.wait_for_any_scene(
+            token,
+            frozenset({expected}),
+            timeout_s=timeout_s,
+            interval_s=interval_s,
+        )
+
+    def wait_for_any_scene(
+        self,
+        token: CancellationToken,
+        expected: frozenset[MainScene],
+        *,
+        timeout_s: float,
+        interval_s: float = POLL_INTERVAL_S,
+    ) -> MainObservation:
+        if not expected or MainScene.UNKNOWN in expected:
+            raise ValueError("Expected scenes must be non-empty and exclude unknown")
         if timeout_s <= 0.0 or interval_s <= 0.0:
             raise ValueError("Polling timeout and interval must be positive")
         remaining = timeout_s
         while True:
             observation = self.observe(token)
-            if self._is_trusted(observation) and observation.scene is expected:
+            if self._is_trusted(observation) and observation.scene in expected:
                 return observation
             if remaining <= 0.0:
-                raise SafetyStop(f"Timed out waiting for {expected.value}")
+                expected_names = ", ".join(scene.value for scene in sorted(expected))
+                raise SafetyStop(f"Timed out waiting for {expected_names}")
             delay = min(interval_s, remaining)
             token.wait(delay)
             remaining -= delay

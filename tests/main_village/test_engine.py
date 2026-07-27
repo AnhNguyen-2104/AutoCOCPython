@@ -56,12 +56,26 @@ class FakePort:
         self.calls.append(f"wait:{expected.value}:{timeout_s}")
         return self.observations.popleft()
 
+    def wait_for_any_scene(
+        self,
+        token: FakeToken,
+        expected: frozenset[MainScene],
+        *,
+        timeout_s: float,
+    ) -> MainObservation:
+        scenes = ",".join(scene.value for scene in sorted(expected, key=str))
+        self.calls.append(f"wait_any:{scenes}:{timeout_s}")
+        return self.observations.popleft()
+
     def open_attack(self, token: FakeToken) -> None:
         self.calls.append("open_attack")
 
     def find_match(self, token: FakeToken) -> bool:
         self.calls.append("find_match")
         return self.find_results.popleft()
+
+    def confirm_army_attack(self, token: FakeToken) -> None:
+        self.calls.append("confirm_army_attack")
 
     def skip_opponent(self, token: FakeToken) -> None:
         self.calls.append("skip_opponent")
@@ -120,7 +134,7 @@ def phases(events: EventBus) -> list[str]:
     return [event.details["phase"] for event in events.drain()]
 
 
-def test_runs_one_accepted_battle_and_publishes_stable_phases() -> None:
+def test_legacy_direct_opponent_is_reused_without_a_second_capture() -> None:
     port = FakePort(
         deque(
             [
@@ -142,6 +156,47 @@ def test_runs_one_accepted_battle_and_publishes_stable_phases() -> None:
         "open_attack",
         "wait:match_menu:30.0",
         "find_match",
+        "wait_any:army_review,opponent:45.0",
+        "deploy",
+        "wait:result:240.0",
+        "return_home",
+        "wait:home:30.0",
+    ]
+    assert phases(events) == [
+        "home_verified",
+        "matchmaking",
+        "opponent_accepted",
+        "deployment_started",
+        "battle_wait",
+        "returned_home",
+    ]
+
+
+def test_confirms_army_review_before_searching_for_the_first_opponent() -> None:
+    port = FakePort(
+        deque(
+            [
+                observation(MainScene.HOME),
+                observation(MainScene.MATCH_MENU),
+                observation(MainScene.ARMY_REVIEW),
+                accepted_opponent(),
+                observation(MainScene.RESULT),
+                observation(MainScene.HOME),
+            ]
+        ),
+        deque([True]),
+    )
+    events = EventBus()
+
+    engine(port, events).run(FakeToken())
+
+    assert port.calls == [
+        "wait:home:30.0",
+        "open_attack",
+        "wait:match_menu:30.0",
+        "find_match",
+        "wait_any:army_review,opponent:45.0",
+        "confirm_army_attack",
         "wait:opponent:45.0",
         "deploy",
         "wait:result:240.0",
@@ -150,6 +205,8 @@ def test_runs_one_accepted_battle_and_publishes_stable_phases() -> None:
     ]
     assert phases(events) == [
         "home_verified",
+        "matchmaking",
+        "army_review_confirmed",
         "matchmaking",
         "opponent_accepted",
         "deployment_started",
@@ -197,7 +254,8 @@ def test_reaching_skip_limit_stops_before_another_opponent_is_requested() -> Non
         engine(port, EventBus(), max_opponent_skips=2).run(FakeToken())
 
     assert port.calls.count("skip_opponent") == 2
-    assert port.calls.count("wait:opponent:45.0") == 2
+    assert port.calls.count("wait_any:army_review,opponent:45.0") == 1
+    assert port.calls.count("wait:opponent:45.0") == 1
 
 
 def test_untrusted_observation_stops_before_any_action() -> None:
@@ -321,7 +379,7 @@ def port_before_late_transition(transition: str) -> FakePort:
                 "open_attack",
                 "wait:match_menu:30.0",
                 "find_match",
-                "wait:opponent:45.0",
+                "wait_any:army_review,opponent:45.0",
             ],
         ),
         (
@@ -332,7 +390,7 @@ def port_before_late_transition(transition: str) -> FakePort:
                 "open_attack",
                 "wait:match_menu:30.0",
                 "find_match",
-                "wait:opponent:45.0",
+                "wait_any:army_review,opponent:45.0",
             ],
         ),
         (
@@ -343,7 +401,7 @@ def port_before_late_transition(transition: str) -> FakePort:
                 "open_attack",
                 "wait:match_menu:30.0",
                 "find_match",
-                "wait:opponent:45.0",
+                "wait_any:army_review,opponent:45.0",
                 "deploy",
                 "wait:result:240.0",
             ],

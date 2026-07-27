@@ -33,9 +33,19 @@ class MainVillagePort(Protocol):
         timeout_s: float,
     ) -> MainObservation: ...
 
+    def wait_for_any_scene(
+        self,
+        token: CancellationToken,
+        expected: frozenset[MainScene],
+        *,
+        timeout_s: float,
+    ) -> MainObservation: ...
+
     def open_attack(self, token: CancellationToken) -> None: ...
 
     def find_match(self, token: CancellationToken) -> bool: ...
+
+    def confirm_army_attack(self, token: CancellationToken) -> None: ...
 
     def skip_opponent(self, token: CancellationToken) -> None: ...
 
@@ -105,7 +115,19 @@ class MainVillageEngine:
 
             army_wait_remaining = self._army_wait_timeout_s
             self._publish("matchmaking")
-            self._run_opponent_search(token)
+            first_matchmaking_scene = self._wait_for_any(
+                token,
+                frozenset({MainScene.ARMY_REVIEW, MainScene.OPPONENT}),
+                OPPONENT_TIMEOUT_S,
+            )
+            if first_matchmaking_scene.scene is MainScene.ARMY_REVIEW:
+                self._require_scene(first_matchmaking_scene, MainScene.ARMY_REVIEW)
+                self._publish("army_review_confirmed")
+                self._transition(token, self._port.confirm_army_attack)
+                self._publish("matchmaking")
+                self._run_opponent_search(token)
+            else:
+                self._run_opponent_search(token, initial=first_matchmaking_scene)
             self._publish("deployment_started")
             self._transition(token, self._port.deploy)
             self._publish("battle_wait")
@@ -122,10 +144,16 @@ class MainVillageEngine:
             if not self._continuous and self._max_battles is None:
                 return
 
-    def _run_opponent_search(self, token: CancellationToken) -> None:
+    def _run_opponent_search(
+        self,
+        token: CancellationToken,
+        initial: MainObservation | None = None,
+    ) -> None:
         skips = 0
+        opponent = initial
         while True:
-            opponent = self._wait_for(token, MainScene.OPPONENT, OPPONENT_TIMEOUT_S)
+            if opponent is None:
+                opponent = self._wait_for(token, MainScene.OPPONENT, OPPONENT_TIMEOUT_S)
             self._require_scene(opponent, MainScene.OPPONENT)
             if meets_resource_thresholds(opponent.resources, self._settings):
                 self._publish("opponent_accepted")
@@ -135,6 +163,7 @@ class MainVillageEngine:
             self._publish("opponent_skipped", skips=skips)
             if skips >= self._max_opponent_skips:
                 raise SafetyStop("Opponent skip limit reached")
+            opponent = None
 
     def _wait_for(
         self,
@@ -144,6 +173,15 @@ class MainVillageEngine:
     ) -> MainObservation:
         token.checkpoint()
         return self._port.wait_for_scene(token, scene, timeout_s=timeout_s)
+
+    def _wait_for_any(
+        self,
+        token: CancellationToken,
+        scenes: frozenset[MainScene],
+        timeout_s: float,
+    ) -> MainObservation:
+        token.checkpoint()
+        return self._port.wait_for_any_scene(token, scenes, timeout_s=timeout_s)
 
     @staticmethod
     def _transition(
