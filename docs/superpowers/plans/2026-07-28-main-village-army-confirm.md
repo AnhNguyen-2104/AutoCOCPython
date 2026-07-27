@@ -139,7 +139,7 @@ Commit message:
 - Produces: `MainVillageDevicePort.wait_for_any_scene(...) -> MainObservation`.
 - Produces: `MainVillageDevicePort.confirm_army_attack(token) -> None`.
 
-- [ ] **Step 1: Write failing port tests**
+- [x] **Step 1: Write failing port tests**
 
 Add tests proving:
 
@@ -148,7 +148,7 @@ Add tests proving:
 - `wait_for_any_scene()` returns either trusted `ARMY_REVIEW` or `OPPONENT`.
 - Unexpected/unknown frames time out with bounded cancellation-aware waits and no input.
 
-- [ ] **Step 2: Write failing engine tests**
+- [x] **Step 2: Write failing engine tests**
 
 Add a two-step flow:
 
@@ -168,7 +168,7 @@ Assert phases contain `army_review_confirmed` immediately before the confirmatio
 
 Update the legacy direct-opponent test to prove its first `OPPONENT` observation is passed into opponent search without a second capture.
 
-- [ ] **Step 3: Run RED**
+- [x] **Step 3: Run RED**
 
 Run:
 
@@ -178,7 +178,7 @@ Run:
 
 Expected: failures because the new port methods and engine branch do not exist.
 
-- [ ] **Step 4: Implement typed multi-scene waiting**
+- [x] **Step 4: Implement typed multi-scene waiting**
 
 Add:
 
@@ -195,7 +195,7 @@ def wait_for_any_scene(
 
 Require a non-empty set that excludes `UNKNOWN`. Poll with the same trust gate, timeout accounting, and cancellation semantics as `wait_for_scene`. Make existing `wait_for_scene` delegate to this method with a one-item set.
 
-- [ ] **Step 5: Implement scene-confirmed Army tap**
+- [x] **Step 5: Implement scene-confirmed Army tap**
 
 Add:
 
@@ -204,7 +204,7 @@ def confirm_army_attack(self, token: CancellationToken) -> None:
     self._tap_for_scene(token, MainScene.ARMY_REVIEW, "army_attack")
 ```
 
-- [ ] **Step 6: Implement dual matchmaking entry**
+- [x] **Step 6: Implement dual matchmaking entry**
 
 After successful `find_match`, publish `matchmaking` and wait for either `ARMY_REVIEW` or `OPPONENT`.
 
@@ -213,11 +213,11 @@ After successful `find_match`, publish `matchmaking` and wait for either `ARMY_R
 
 Change `_run_opponent_search()` to accept `initial: MainObservation | None = None`; consume it only once and retain all current resource, skip, timeout, and skip-limit behavior.
 
-- [ ] **Step 7: Add offline integration replay**
+- [x] **Step 7: Add offline integration replay**
 
 Replay the new two-step path and assert the only added input before opponent processing is the exact matched `"army_attack"` center. Keep the existing replay as the legacy path guard.
 
-- [ ] **Step 8: Run focused and full verification**
+- [x] **Step 8: Run focused and full verification**
 
 Run:
 
@@ -232,7 +232,7 @@ git diff --check
 
 Expected: all commands exit `0`; the only allowed skip is the existing Windows symlink-permission test.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 Commit message:
 

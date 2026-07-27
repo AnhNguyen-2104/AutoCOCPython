@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Protocol, cast
 
@@ -165,8 +166,13 @@ class MainVillageDevicePort:
     ) -> MainObservation:
         if not expected or MainScene.UNKNOWN in expected:
             raise ValueError("Expected scenes must be non-empty and exclude unknown")
-        if timeout_s <= 0.0 or interval_s <= 0.0:
-            raise ValueError("Polling timeout and interval must be positive")
+        if (
+            not math.isfinite(timeout_s)
+            or timeout_s <= 0.0
+            or not math.isfinite(interval_s)
+            or interval_s <= 0.0
+        ):
+            raise ValueError("Polling timeout and interval must be finite and positive")
         remaining = timeout_s
         while True:
             observation = self.observe(token)

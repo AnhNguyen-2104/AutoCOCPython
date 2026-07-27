@@ -433,3 +433,32 @@ def test_polling_rejects_empty_or_unknown_expected_scenes(
 
     with pytest.raises(ValueError, match="Expected scenes"):
         port.wait_for_any_scene(FakeToken(), expected, timeout_s=2.5)
+
+
+@pytest.mark.parametrize(
+    ("timeout_s", "interval_s"),
+    [
+        (float("nan"), 2.0),
+        (float("inf"), 2.0),
+        (float("-inf"), 2.0),
+        (2.5, float("nan")),
+        (2.5, float("inf")),
+        (2.5, float("-inf")),
+    ],
+)
+def test_polling_rejects_non_finite_wait_bounds(
+    timeout_s: float,
+    interval_s: float,
+) -> None:
+    port, _, _, _ = port_for([])
+
+    with pytest.raises(
+        ValueError,
+        match="Polling timeout and interval must be finite and positive",
+    ):
+        port.wait_for_any_scene(
+            FakeToken(),
+            frozenset({MainScene.HOME}),
+            timeout_s=timeout_s,
+            interval_s=interval_s,
+        )

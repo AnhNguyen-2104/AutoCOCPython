@@ -75,7 +75,7 @@ git diff --check: exit 0
 
 ## Commit
 
-`8258402` — `feat: recognize main village army review`
+`f4de8ec` — `feat: recognize main village army review`
 
 ## Concerns
 
