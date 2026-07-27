@@ -108,15 +108,17 @@ class BotController:
             ):
                 self._set_state_locked(BotState.RUNNING, "Resumed")
 
-    def stop(self) -> None:
+    def stop(self) -> bool:
         """Request non-blocking cancellation and wake any paused worker."""
         with self._lock:
             if self._thread is None:
-                return
+                return False
             if not self._stopped.is_set():
                 self._set_state_locked(BotState.STOPPING, "Stopping")
                 self._stopped.set()
                 self._resumed.set()
+                return True
+            return False
 
     def join(self, timeout: float | None = None) -> None:
         with self._lock:

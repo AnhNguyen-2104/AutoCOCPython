@@ -184,6 +184,54 @@ def test_non_revoking_scan_does_not_stop_an_active_controller(tmp_path: Path) ->
     assert view_model.connected_session is not None
 
 
+def test_idle_revocation_does_not_latch_stop_and_allows_rearm(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    candidate = view_model.refresh_online_devices()[0]
+    view_model.apply_online_devices([candidate], current_endpoint=candidate.endpoint)
+    view_model.connect_selected(candidate)
+    view_model.set_allow_live_input(True)
+    controller = BotController(EventBus())
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _device_endpoints=(candidate.endpoint,),
+            _device_scan=SimpleNamespace(active=False),
+            view_model=view_model,
+            controller=controller,
+            device_menu=RecordingWidget(),
+            connect_button=RecordingWidget(),
+            scan_button=RecordingWidget(),
+            start_button=RecordingWidget(),
+            pause_button=RecordingWidget(),
+            stop_button=RecordingWidget(),
+            _bot_state=BotState.IDLE,
+            _start_requested=False,
+            _stop_requested=False,
+            device_endpoint=SimpleNamespace(
+                get=lambda: candidate.endpoint,
+                set=lambda _value: None,
+            ),
+            _render_device_controls=lambda selected=None: AutoCOCApp._render_device_controls(
+                app, selected
+            ),
+        ),
+    )
+
+    AutoCOCApp._apply_device_scan_result(app, DeviceScanResult(generation=1))
+    assert app._stop_requested is False
+
+    AutoCOCApp._apply_device_scan_result(
+        app,
+        DeviceScanResult(generation=2, candidates=(candidate,)),
+    )
+    view_model.connect_selected(candidate)
+    view_model.set_allow_live_input(True)
+    AutoCOCApp._sync_runtime_controls(app)
+
+    assert app.start_button.configurations[-1] == {"state": "normal"}
+
+
 def test_view_model_passes_manual_endpoint_to_discovery(tmp_path: Path) -> None:
     observed: list[str | None] = []
 

@@ -456,9 +456,8 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         if not getattr(self.view_model, "session_revoked", False):
             return
         controller = getattr(self, "controller", None)
-        if controller is not None:
-            controller.stop()
-        self._stop_requested = True
+        if controller is not None and controller.stop():
+            self._stop_requested = True
 
     def _render_device_controls(self, selected: str | None = None) -> None:
         if self._device_scan.active:
