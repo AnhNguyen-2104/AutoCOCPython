@@ -6,7 +6,7 @@ requesting continuous runs. The final diagnostic action is read-only: it may
 capture a screenshot, but it must not tap, swipe, or launch the game.
 
 1. Open MuMuPlayer and manually enter Builder Base Home.
-2. Run `\.venv\Scripts\python.exe -m autococ --diagnose` and inspect that the saved screenshot shows Builder Base Home recognition before proceeding.
+2. Run `.\.venv\Scripts\python.exe -m autococ --diagnose` and inspect that the saved screenshot shows Builder Base Home recognition before proceeding.
 3. Keep **Số trận mỗi lần chạy = 1**.
 4. Explicitly arm **Cho phép thao tác trực tiếp (cho phép chạm/vuốt)** only after steps 1–3 are satisfactory.
 5. Watch the complete sequence: Home → Find Now → stage one deployment → ability → optional stage two → result → Home.

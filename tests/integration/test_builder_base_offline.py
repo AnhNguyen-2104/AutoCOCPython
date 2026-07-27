@@ -35,6 +35,7 @@ PROJECT_ROOT = Path(__file__).parents[2]
 FIXTURES = PROJECT_ROOT / "tests" / "fixtures" / "builder_base"
 TEMPLATE_ROOT = PROJECT_ROOT / "assets" / "templates"
 MODEL_PATH = PROJECT_ROOT / "assets" / "models" / "deploy_zone.onnx"
+RELOCATED_ABILITY_CENTER = Point(262, 789)
 
 
 @dataclass(frozen=True)
@@ -187,6 +188,39 @@ def image(name: str) -> np.ndarray:
     return frame
 
 
+def current_battle_rescan_fixture() -> ReplayFrame:
+    """Relocate only the active-machine template in an approved battle fixture."""
+    assets = BuilderBaseAssetRegistry(TEMPLATE_ROOT)
+    vision = BuilderBaseVision(assets, matcher=TemplateMatcher())
+    frame = image("stage2_battle_1600x900.png").copy()
+    before = vision.observe(frame)
+    assert before.scene is BuilderScene.STAGE2_BATTLE
+    assert before.ability_center is not None
+    template = assets.template("battle_copter_active")
+    half_width = template.shape[1] // 2
+    half_height = template.shape[0] // 2
+    source_left = before.ability_center.x - half_width
+    source_top = before.ability_center.y - half_height
+    target_left = RELOCATED_ABILITY_CENTER.x - half_width
+    target_top = RELOCATED_ABILITY_CENTER.y - half_height
+    source_bounds = (
+        slice(source_top, source_top + template.shape[0]),
+        slice(source_left, source_left + template.shape[1]),
+    )
+    target_bounds = (
+        slice(target_top, target_top + template.shape[0]),
+        slice(target_left, target_left + template.shape[1]),
+    )
+    frame[source_bounds] = 0
+    frame[target_bounds] = template
+    after = vision.observe(frame)
+    assert after.scene is BuilderScene.STAGE2_BATTLE
+    assert after.ability_center == RELOCATED_ABILITY_CENTER
+    encoded, payload = cv2.imencode(".png", frame)
+    assert encoded
+    return ReplayFrame("stage2_battle_relocated_ability", payload.tobytes())
+
+
 def compose_replay(
     frames: list[ReplayFrame],
     expected_scenes: list[str],
@@ -263,7 +297,7 @@ def test_offline_two_stage_replay_has_exact_safe_input_order_and_one_completion(
             fixture("stage1_prep_1600x900.png"),
             fixture("stage1_prep_1600x900.png"),
             fixture("stage2_battle_1600x900.png"),
-            fixture("stage2_battle_1600x900.png"),
+            current_battle_rescan_fixture(),
             fixture("stage2_battle_1600x900.png"),
             fixture("stage2_battle_1600x900.png"),
             fixture("stage2_battle_1600x900.png"),
@@ -299,14 +333,15 @@ def test_offline_two_stage_replay_has_exact_safe_input_order_and_one_completion(
         (1419, 699),
         (183, 861),
         (1419, 100),
-        (162, 789),
+        (262, 789),
         (183, 861),
         (653, 626),
         (797, 759),
     ]
     assert runner.taps[3].capture_index < runner.taps[5].capture_index
-    assert runner.taps[6].x == vision.battle_ability_centers[0].x
-    assert runner.taps[6].y == vision.battle_ability_centers[0].y
+    assert vision.battle_ability_centers == [Point(162, 789), RELOCATED_ABILITY_CENTER]
+    assert Point(runner.taps[6].x, runner.taps[6].y) == vision.battle_ability_centers[1]
+    assert Point(runner.taps[6].x, runner.taps[6].y) != vision.battle_ability_centers[0]
     assert runner.taps[8].x == zones.points[2][0].x
     assert runner.taps[8].y == zones.points[2][0].y
     assert runner.captures == [
@@ -318,7 +353,7 @@ def test_offline_two_stage_replay_has_exact_safe_input_order_and_one_completion(
         "stage1_prep",
         "stage1_prep",
         "stage2_battle",
-        "stage2_battle",
+        "stage2_battle_relocated_ability",
         "stage2_battle",
         "stage2_battle",
         "stage2_battle",
