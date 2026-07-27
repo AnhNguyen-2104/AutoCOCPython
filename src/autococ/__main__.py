@@ -120,7 +120,14 @@ def build_main_village_factory(base_dir: Path) -> MainVillageFactory:
             settings,
             settings.deployment_direction,
         )
-        return MainVillageEngine(port, settings, events)
+        continuous = settings.max_battles_per_run == 0
+        return MainVillageEngine(
+            port,
+            settings,
+            events,
+            continuous=continuous,
+            max_battles=None if continuous else settings.max_battles_per_run,
+        )
 
     return factory
 

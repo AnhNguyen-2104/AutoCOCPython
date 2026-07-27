@@ -1,9 +1,32 @@
 # AutoCOC Python
 
-Python 3.12 desktop automation foundation for MuMuPlayer.
+Python 3.12 desktop automation for one verified MuMuPlayer Clash of Clans
+session. This is a clean implementation: it does not load the compiled
+modules, license system, updater, or executables from the reference
+distribution.
 
-The project is a clean implementation. It does not load the compiled modules,
-license system, updater, or executables from the reference distribution.
+## Main Village safety boundary
+
+Main Village is the only automation mode currently usable. It is deliberately
+fail-closed: inputs require a verified MuMuPlayer connection, a confirmed
+screen scene and matched center, readable loot that reaches every configured
+threshold, and a valid deployment program with safe in-frame coordinates.
+There are no fallback taps and the runtime must not select a gem action.
+
+Live input is disabled by default. Main Village becomes usable only after the
+operator has connected through the verified device dropdown and explicitly
+checked **Cho phép thao tác trực tiếp (cho phép chạm/vuốt)**. Disconnecting or
+losing verification revokes that permission. Start snapshots the configuration;
+Pause, Resume, and Stop operate through the dashboard controls.
+**Số trận mỗi lần chạy** defaults to `1` for the one-battle validation gate;
+set it to `0` only after that gate to request continuous farming.
+
+Builder Base, wall execution, and Clan Games remain disabled pending their
+respective later plans. Wall settings visible in the dashboard are stored
+configuration only; they do not trigger upgrade actions.
+
+Read the required live-validation procedure before arming input:
+[docs/main-village-operator-checklist.md](docs/main-village-operator-checklist.md).
 
 ## Development
 
@@ -16,9 +39,8 @@ uv sync --locked --extra dev
 .\.venv\Scripts\python.exe -m autococ
 ```
 
-When the dashboard opens, it scans for every MuMuPlayer endpoint that is online
-and verified through ADB. Choose an endpoint from **Thiết bị MuMuPlayer** and
-press **Kết nối**. Use **Quét lại** after starting or stopping a MuMu instance.
+When the dashboard opens, it scans online, process-verified MuMuPlayer
+endpoints. Choose one in **Thiết bị MuMuPlayer** and press **Kết nối**.
 Offline endpoints and unrelated ADB devices are not shown.
 
 Run a read-only connection and screenshot diagnostic:
@@ -27,6 +49,5 @@ Run a read-only connection and screenshot diagnostic:
 .\.venv\Scripts\python.exe -m autococ --diagnose
 ```
 
-This milestone is the dashboard and read-only MuMuPlayer foundation, not the
-finished battle engine. It does not perform taps, swipes, package launches,
-battles, or upgrades.
+`--diagnose` connects to a verified candidate and captures a screenshot only;
+it does not tap, swipe, or launch Clash of Clans.

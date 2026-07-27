@@ -161,6 +161,16 @@ class DashboardViewModel:
         self.config.main_village.deployment_direction = direction
         self.save()
 
+    def set_max_battles_per_run(self, value: int) -> None:
+        settings = MainVillageSettings.model_validate(
+            {
+                **self.config.main_village.model_dump(),
+                "max_battles_per_run": value,
+            }
+        )
+        self.config.main_village = settings
+        self.save()
+
     def update_main_resources(
         self,
         *,

@@ -251,6 +251,20 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             entry = ctk.CTkEntry(row, textvariable=variable)
             entry.pack(side="left", fill="x", expand=True)
             entry.bind("<FocusOut>", self._save_main_settings)
+        run_limit_row = ctk.CTkFrame(section, fg_color="transparent")
+        run_limit_row.pack(fill="x", padx=12, pady=4)
+        ctk.CTkLabel(
+            run_limit_row,
+            text="Số trận mỗi lần chạy (0 = liên tục)",
+            width=180,
+            anchor="w",
+        ).pack(side="left")
+        self.max_battles_per_run = ctk.StringVar(
+            value=str(self.view_model.config.main_village.max_battles_per_run)
+        )
+        run_limit_entry = ctk.CTkEntry(run_limit_row, textvariable=self.max_battles_per_run)
+        run_limit_entry.pack(side="left", fill="x", expand=True)
+        run_limit_entry.bind("<FocusOut>", self._save_max_battles_per_run)
         direction_row = ctk.CTkFrame(section, fg_color="transparent")
         direction_row.pack(fill="x", padx=12, pady=4)
         ctk.CTkLabel(direction_row, text="Hướng thả quân", width=180, anchor="w").pack(
@@ -343,6 +357,16 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
     def _save_live_input(self) -> None:
         self.view_model.set_allow_live_input(self.live_input.get())
         AutoCOCApp._sync_runtime_controls(self)
+
+    def _save_max_battles_per_run(self, event: object | None = None) -> None:
+        del event
+        try:
+            self.view_model.set_max_battles_per_run(int(self.max_battles_per_run.get()))
+        except (ValidationError, ValueError):
+            messagebox.showerror(
+                "Cấu hình không hợp lệ",
+                "Số trận phải là số nguyên không âm (0 = liên tục).",
+            )
 
     def _save_deployment_direction(self, value: str) -> None:
         try:

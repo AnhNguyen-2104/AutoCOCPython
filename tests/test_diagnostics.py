@@ -319,6 +319,7 @@ def test_app_builds_dashboard_sections_without_a_tk_window(monkeypatch: pytest.M
             min_elixir=2,
             min_dark_elixir=3,
             min_gold_elixir_sum=4,
+            max_battles_per_run=1,
         ),
     )
     policy = SimpleNamespace(
@@ -345,6 +346,7 @@ def test_app_builds_dashboard_sections_without_a_tk_window(monkeypatch: pytest.M
             _capture=AutoCOCApp._capture,
             _mode_changed=AutoCOCApp._mode_changed,
             _save_main_settings=AutoCOCApp._save_main_settings,
+            _save_max_battles_per_run=AutoCOCApp._save_max_battles_per_run,
             _save_wall_settings=AutoCOCApp._save_wall_settings,
         ),
     )

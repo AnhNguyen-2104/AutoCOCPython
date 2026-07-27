@@ -114,7 +114,7 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
         )
         or object(),
     )
-    monkeypatch.setattr(entry_point, "MainVillageEngine", lambda *_args: object())
+    monkeypatch.setattr(entry_point, "MainVillageEngine", lambda *_args, **_kwargs: object())
 
     factory = entry_point.build_main_village_factory(base_dir)
 
@@ -127,3 +127,38 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
     assert calls["executor_session"] is session
     assert calls["port_session"] is session
     assert calls["direction"] == "bottom_right"
+
+
+@pytest.mark.parametrize(
+    ("run_limit", "expected_continuous", "expected_max_battles"),
+    [(1, False, 1), (0, True, None)],
+)
+def test_main_village_factory_maps_persisted_run_limit_to_engine_mode(
+    tmp_path: object,
+    monkeypatch: pytest.MonkeyPatch,
+    run_limit: int,
+    expected_continuous: bool,
+    expected_max_battles: int | None,
+) -> None:
+    base_dir = cast(Path, tmp_path)
+    calls: dict[str, object] = {}
+    monkeypatch.setattr(entry_point, "MainVillageAssetRegistry", lambda _root: object())
+    monkeypatch.setattr(entry_point, "ResourceDigitReader", lambda _root: object())
+    monkeypatch.setattr(entry_point, "MainVillageVision", lambda _assets, **_kwargs: object())
+    monkeypatch.setattr(entry_point, "DeploymentCatalog", lambda *_args: object())
+    monkeypatch.setattr(entry_point, "DeploymentExecutor", lambda *_args: object())
+    monkeypatch.setattr(entry_point, "MainVillageDevicePort", lambda *_args: object())
+    monkeypatch.setattr(
+        entry_point,
+        "MainVillageEngine",
+        lambda *_args, **kwargs: calls.update(kwargs) or object(),
+    )
+
+    settings = AppConfig().main_village
+    settings.max_battles_per_run = run_limit
+    entry_point.build_main_village_factory(base_dir)(cast(object, object()), settings, EventBus())
+
+    assert calls == {
+        "continuous": expected_continuous,
+        "max_battles": expected_max_battles,
+    }

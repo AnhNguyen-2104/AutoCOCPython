@@ -104,6 +104,21 @@ def test_start_uses_the_connected_session_snapshot_and_runtime_worker() -> None:
     assert controller.calls == [("start", BotMode.MAIN_VILLAGE, expected_worker)]
 
 
+def test_run_limit_control_saves_zero_as_continuous() -> None:
+    saved: list[int] = []
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            max_battles_per_run=SimpleNamespace(get=lambda: "0"),
+            view_model=SimpleNamespace(set_max_battles_per_run=saved.append),
+        ),
+    )
+
+    AutoCOCApp._save_max_battles_per_run(app)
+
+    assert saved == [0]
+
+
 def test_pause_control_resumes_when_controller_is_paused() -> None:
     app, controller = app_for(
         verified_session=object(),

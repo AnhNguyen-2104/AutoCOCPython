@@ -360,6 +360,15 @@ def test_invalid_main_resource_update_leaves_config_and_store_unchanged(tmp_path
     assert view_model.store.load() == before
 
 
+def test_view_model_persists_zero_run_limit_for_continuous_main_village(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+
+    view_model.set_max_battles_per_run(0)
+
+    assert view_model.config.main_village.max_battles_per_run == 0
+    assert view_model.store.load().main_village.max_battles_per_run == 0
+
+
 @pytest.mark.parametrize("mode", [BotMode.MAIN_VILLAGE, BotMode.BUILDER_BASE])
 def test_invalid_wall_update_leaves_both_villages_and_store_unchanged(
     tmp_path: Path, mode: BotMode

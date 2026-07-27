@@ -16,6 +16,7 @@ def test_defaults_match_approved_design() -> None:
     assert config.main_village.min_elixir == 500_000
     assert config.main_village.min_dark_elixir == 100
     assert config.main_village.min_gold_elixir_sum == 1_000_000
+    assert config.main_village.max_battles_per_run == 1
     assert config.main_village.deployment_direction == "top_left"
     assert config.main_village.wall.resource_mode is WallResourceMode.BOTH
     assert config.allow_live_input is False
