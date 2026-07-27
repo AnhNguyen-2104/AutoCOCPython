@@ -14,7 +14,13 @@ from autococ.main_village.models import (
     SceneObservation,
     Viewport,
 )
-from autococ.main_village.vision import MainVillageVision, ResourceDigitReader
+from autococ.main_village.vision import (
+    DARK_RECT,
+    ELIXIR_RECT,
+    GOLD_RECT,
+    MainVillageVision,
+    ResourceDigitReader,
+)
 
 PROJECT_ROOT = Path(__file__).parents[2]
 TEMPLATE_ROOT = PROJECT_ROOT / "assets" / "templates"
@@ -29,6 +35,28 @@ def _png(frame: np.ndarray) -> bytes:
     encoded, payload = cv2.imencode(".png", frame)
     assert encoded
     return payload.tobytes()
+
+
+def _readable_low_confidence_glyph_frame() -> np.ndarray:
+    image = cv2.imread(
+        str(TEMPLATE_ROOT / "digits" / "4.png"),
+        cv2.IMREAD_UNCHANGED,
+    )
+    assert image is not None
+    gray = cv2.cvtColor(image[:, :, :3], cv2.COLOR_BGR2GRAY)
+    mask = np.where((gray > 100) & (image[:, :, 3] > 0), 255, 0).astype(
+        np.uint8
+    )
+    points = cv2.findNonZero(mask)
+    assert points is not None
+    x, y, width, height = cv2.boundingRect(points)
+    glyph = np.repeat(mask[y : y + height, x : x + width, None], 3, axis=2)
+    frame = np.zeros((900, 1600, 3), dtype=np.uint8)
+    for rect in (GOLD_RECT, ELIXIR_RECT, DARK_RECT):
+        top = rect.top + 10
+        left = rect.left + 48
+        frame[top : top + height, left : left + width] = glyph
+    return frame
 
 
 @pytest.fixture
@@ -140,14 +168,45 @@ def test_return_home_takes_precedence_over_star_templates(
     assert vision.observe(_png(frame)).scene is MainScene.RESULT
 
 
-def test_low_resource_confidence_returns_no_numbers() -> None:
-    reader = ResourceDigitReader(TEMPLATE_ROOT / "digits")
-    resources = reader.read(np.zeros((900, 1600, 3), dtype=np.uint8))
+def test_readable_glyphs_below_confidence_threshold_return_no_numbers() -> None:
+    frame = _readable_low_confidence_glyph_frame()
+    candidates = ResourceDigitReader(
+        TEMPLATE_ROOT / "digits",
+        min_confidence=0.0,
+    ).read(frame)
+    resources = ResourceDigitReader(TEMPLATE_ROOT / "digits").read(frame)
 
+    assert candidates.gold is not None
+    assert candidates.elixir is not None
+    assert candidates.dark_elixir is not None
+    assert 0.0 < candidates.confidence < 0.85
+    assert resources.confidence == pytest.approx(candidates.confidence)
     assert resources.confidence < 0.85
     assert resources.gold is None
     assert resources.elixir is None
     assert resources.dark_elixir is None
+
+
+def test_digit_template_mapping_is_read_only() -> None:
+    reader = ResourceDigitReader(TEMPLATE_ROOT / "digits")
+
+    with pytest.raises(TypeError):
+        reader._templates[10] = reader._templates[0]  # type: ignore[index]
+
+    assert set(reader._templates) == set(range(10))
+
+
+def test_cached_digit_templates_cannot_be_made_writeable_or_corrupted() -> None:
+    reader = ResourceDigitReader(TEMPLATE_ROOT / "digits")
+    cached = reader._templates[4]
+    before = cached.copy()
+
+    with pytest.raises(ValueError, match="WRITEABLE"):
+        cached.setflags(write=True)
+    with pytest.raises(ValueError, match="read-only"):
+        cached[0, 0] = 255
+
+    assert np.array_equal(cached, before)
 
 
 def test_ambiguous_digit_template_returns_no_numbers(tmp_path: Path) -> None:

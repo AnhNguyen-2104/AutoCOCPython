@@ -1,6 +1,7 @@
 import math
 from collections.abc import Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import cast
 
 import cv2
@@ -176,9 +177,12 @@ class ResourceDigitReader:
                 0,
             ).astype(np.uint8)
             normalized = ResourceDigitReader._normalize_mask(mask)
-            normalized.setflags(write=False)
-            templates[digit] = normalized
-        return templates
+            immutable_template = np.frombuffer(
+                normalized.tobytes(),
+                dtype=np.uint8,
+            ).reshape(normalized.shape)
+            templates[digit] = immutable_template
+        return MappingProxyType(templates)
 
     @staticmethod
     def _normalize_mask(mask: NDArray[np.uint8]) -> NDArray[np.uint8]:
