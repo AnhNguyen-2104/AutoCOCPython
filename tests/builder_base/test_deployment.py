@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 import pytest
 
+from autococ.adb.session import DeviceSession
 from autococ.builder_base.assets import BuilderBaseAssetRegistry
 from autococ.builder_base.deployment import (
     BATTLEFIELD,
@@ -102,6 +103,21 @@ class BrokenModelSession:
 
     def run(self, names: object, values: object) -> list[np.ndarray]:
         raise RuntimeError("model execution failed")
+
+
+class RevokingRunner:
+    def __init__(self, frame: np.ndarray) -> None:
+        self.png = png(frame)
+        self.input_calls: list[tuple[int, int]] = []
+        self.session: DeviceSession | None = None
+
+    def screencap(self, serial: str) -> bytes:
+        return self.png
+
+    def tap(self, serial: str, x: int, y: int) -> None:
+        self.input_calls.append((x, y))
+        assert self.session is not None
+        self.session.revoke_input()
 
 
 def model_outputs(*, confidence: float, box: tuple[float, float, float, float]) -> list[np.ndarray]:
@@ -277,7 +293,50 @@ def test_executor_rejects_unsafe_transformed_point_before_card_tap() -> None:
     with pytest.raises(BuilderDeploymentSafetyError, match="excluded UI"):
         executor.deploy_remaining(frame, stage=1, token=FakeToken(), allow_empty=False)
 
-    assert session.actions == [("tap", 300, 800)]
+    assert session.actions == []
+
+
+def test_stage_one_rejects_scattered_red_noise_as_a_boundary(
+    detector: BuilderDeployZoneDetector,
+) -> None:
+    frame = np.zeros((900, 1600, 3), dtype=np.uint8)
+    random = np.random.default_rng(7)
+    xs = random.integers(BATTLEFIELD.left, BATTLEFIELD.right, size=500)
+    ys = random.integers(BATTLEFIELD.top, BATTLEFIELD.bottom, size=500)
+    frame[ys, xs] = (0, 0, 255)
+
+    with pytest.raises(BuilderDeploymentSafetyError, match="red deployment boundary"):
+        detector.points_for_stage(frame, stage=1)
+
+
+def test_stage_two_rejects_object_tensors_with_valid_shapes() -> None:
+    prediction = np.zeros((1, 37, 33600), dtype=object)
+    prototypes = np.zeros((1, 32, 320, 320), dtype=object)
+    detector = BuilderDeployZoneDetector(
+        MODEL_PATH,
+        ScreenGeometry(1600, 900),
+        session_factory=lambda path: FakeModelSession([prediction, prototypes]),
+    )
+
+    with pytest.raises(BuilderDeploymentSafetyError, match="model output"):
+        detector.points_for_stage(read_fixture("stage2_battle_1600x900.png"), stage=2)
+
+
+def test_executor_stops_after_device_session_revocation_without_next_input() -> None:
+    frame = np.zeros((900, 1600, 3), dtype=np.uint8)
+    runner = RevokingRunner(frame)
+    session = DeviceSession(runner, "fake-builder-base")
+    runner.session = session
+    executor = BuilderDeploymentExecutor(
+        session,
+        zones=StubZones((Point(700, 300),)),
+        cards=StubCards((Point(300, 800),)),
+    )
+
+    with pytest.raises(RuntimeError, match="revoked"):
+        executor.deploy_remaining(frame, stage=1, token=FakeToken(), allow_empty=False)
+
+    assert runner.input_calls == [(300, 800)]
 
 
 def test_executor_stops_at_the_twelve_unit_stage_ceiling() -> None:

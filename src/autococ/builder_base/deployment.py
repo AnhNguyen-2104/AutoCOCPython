@@ -241,6 +241,7 @@ class BuilderDeploymentExecutor:
             card = cards[0]
             point = points[deployed % len(points)]
             self._validate_safe(card, current)
+            self._validate_safe(point, current)
             self._session.tap(token, card.x, card.y)
             token.checkpoint()
             self._validate_safe(point, current)
@@ -272,16 +273,24 @@ def _has_three_separated_sides(red: NDArray[np.uint8]) -> bool:
     ys, xs = np.where(red > 0)
     if len(xs) == 0:
         return False
-    middle_x = int(np.median(xs))
-    middle_y = int(np.median(ys))
-    separation = 30
-    side_counts = (
-        int(np.count_nonzero(xs < middle_x - separation)),
-        int(np.count_nonzero(xs > middle_x + separation)),
-        int(np.count_nonzero(ys < middle_y - separation)),
-        int(np.count_nonzero(ys > middle_y + separation)),
+    left, right = int(xs.min()), int(xs.max()) + 1
+    top, bottom = int(ys.min()), int(ys.max()) + 1
+    separation = max(
+        1,
+        round(
+            _STAGE_ONE_MARGIN
+            * min(red.shape[1] / _REFERENCE_WIDTH, red.shape[0] / _REFERENCE_HEIGHT)
+        ),
     )
-    return sum(count >= _STAGE_ONE_MIN_PIXELS // 10 for count in side_counts) >= 3
+    if right - left < separation * 3 or bottom - top < separation * 3:
+        return False
+    side_counts = (
+        int(np.count_nonzero(red[top:bottom, left : left + separation])),
+        int(np.count_nonzero(red[top:bottom, right - separation : right])),
+        int(np.count_nonzero(red[top : top + separation, left:right])),
+        int(np.count_nonzero(red[bottom - separation : bottom, left:right])),
+    )
+    return sum(count >= _STAGE_ONE_MIN_PIXELS // 6 for count in side_counts) >= 3
 
 
 def _safe_mask(
@@ -345,6 +354,10 @@ def _decode_stage_two_outputs(
     prototypes = np.asarray(outputs[1])
     if prediction.shape != (1, 37, 33600) or prototypes.shape != (1, 32, 320, 320):
         raise BuilderDeploymentSafetyError("Unexpected deploy-zone model tensor shape")
+    if not np.issubdtype(prediction.dtype, np.floating) or not np.issubdtype(
+        prototypes.dtype, np.floating
+    ):
+        raise BuilderDeploymentSafetyError("Non-numeric deploy-zone model output")
     if not np.isfinite(prediction).all() or not np.isfinite(prototypes).all():
         raise BuilderDeploymentSafetyError("Non-finite deploy-zone model output")
     candidates = prediction[0].T
