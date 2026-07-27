@@ -438,6 +438,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         if result.error is not None:
             self._device_endpoints = ()
             self.view_model.apply_online_devices([], current_endpoint=None)
+            AutoCOCApp._stop_for_revoked_session(self)
             self._render_device_controls()
             messagebox.showerror("Quét MuMu thất bại", str(result.error))
             return
@@ -447,8 +448,17 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             candidates,
             current_endpoint=current or None,
         )
+        AutoCOCApp._stop_for_revoked_session(self)
         self._device_endpoints = tuple(candidate.endpoint for candidate in candidates)
         self._render_device_controls(selected)
+
+    def _stop_for_revoked_session(self) -> None:
+        if not getattr(self.view_model, "session_revoked", False):
+            return
+        controller = getattr(self, "controller", None)
+        if controller is not None:
+            controller.stop()
+        self._stop_requested = True
 
     def _render_device_controls(self, selected: str | None = None) -> None:
         if self._device_scan.active:

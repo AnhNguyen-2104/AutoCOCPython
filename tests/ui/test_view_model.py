@@ -1,4 +1,5 @@
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from typing import cast
 
@@ -6,6 +7,7 @@ import pytest
 
 from autococ.config.models import AppConfig
 from autococ.config.store import ConfigStore
+from autococ.controller import BotController, CancellationToken
 from autococ.domain import BotMode, WallResourceMode
 from autococ.emulators.mumu import DeviceCandidate
 from autococ.events import BotEvent, BotState, EventBus
@@ -86,7 +88,100 @@ def test_lost_verified_endpoint_clears_session_disarms_live_input_and_blocks_sta
     assert view_model.has_verified_session is False
     assert view_model.config.allow_live_input is False
     assert view_model.store.load().allow_live_input is False
+    assert view_model.session_revoked is True
     assert AutoCOCApp._can_start(app) is False
+
+
+def test_scan_revocation_stops_active_worker_before_its_next_checkpoint(
+    tmp_path: Path,
+) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    candidate = view_model.refresh_online_devices()[0]
+    view_model.apply_online_devices([candidate], current_endpoint=candidate.endpoint)
+    view_model.connect_selected(candidate)
+    view_model.set_allow_live_input(True)
+    events = EventBus()
+    controller = BotController(events)
+    waiting = Event()
+    checkpoint = Event()
+    actions: list[str] = []
+
+    def worker(_mode: BotMode, token: CancellationToken) -> None:
+        waiting.set()
+        assert checkpoint.wait(timeout=1)
+        token.checkpoint()
+        actions.append("input")
+
+    controller.start(BotMode.MAIN_VILLAGE, worker)
+    assert waiting.wait(timeout=1)
+    menu = RecordingWidget()
+    connect_button = RecordingWidget()
+    scan_button = RecordingWidget()
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _device_endpoints=(candidate.endpoint,),
+            _device_scan=SimpleNamespace(active=False),
+            view_model=view_model,
+            controller=controller,
+            device_menu=menu,
+            connect_button=connect_button,
+            scan_button=scan_button,
+            device_endpoint=SimpleNamespace(
+                get=lambda: candidate.endpoint,
+                set=lambda _value: None,
+            ),
+            _render_device_controls=lambda selected=None: AutoCOCApp._render_device_controls(
+                app, selected
+            ),
+        ),
+    )
+
+    AutoCOCApp._apply_device_scan_result(app, DeviceScanResult(generation=1))
+    checkpoint.set()
+    controller.join(timeout=1)
+
+    assert controller.state is BotState.IDLE
+    assert actions == []
+
+
+def test_non_revoking_scan_does_not_stop_an_active_controller(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    candidate = view_model.refresh_online_devices()[0]
+    view_model.apply_online_devices([candidate], current_endpoint=candidate.endpoint)
+    view_model.connect_selected(candidate)
+    controller = SimpleNamespace(stops=0)
+    controller.stop = lambda: setattr(controller, "stops", controller.stops + 1)
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _device_endpoints=(candidate.endpoint,),
+            _device_scan=SimpleNamespace(active=False),
+            view_model=view_model,
+            controller=controller,
+            device_menu=RecordingWidget(),
+            connect_button=RecordingWidget(),
+            scan_button=RecordingWidget(),
+            device_endpoint=SimpleNamespace(
+                get=lambda: candidate.endpoint,
+                set=lambda _value: None,
+            ),
+            _render_device_controls=lambda selected=None: AutoCOCApp._render_device_controls(
+                app, selected
+            ),
+        ),
+    )
+
+    AutoCOCApp._apply_device_scan_result(
+        app,
+        DeviceScanResult(generation=1, candidates=(candidate,)),
+    )
+
+    assert controller.stops == 0
+    assert view_model.session_revoked is False
+    assert view_model.connected_session is not None
 
 
 def test_view_model_passes_manual_endpoint_to_discovery(tmp_path: Path) -> None:

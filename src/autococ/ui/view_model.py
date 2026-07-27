@@ -44,6 +44,7 @@ class DashboardViewModel:
         self.resolution = "—"
         self._session: ConnectedSession | None = None
         self._connected_candidate: DeviceCandidate | None = None
+        self._session_revoked = False
         self._online_candidates: dict[str, DeviceCandidate] = {}
 
     def refresh_devices(self) -> list[DeviceCandidate]:
@@ -57,6 +58,7 @@ class DashboardViewModel:
         candidates: list[DeviceCandidate],
         current_endpoint: str | None,
     ) -> str | None:
+        self._session_revoked = False
         self._online_candidates = {
             candidate.endpoint: candidate
             for candidate in candidates
@@ -66,6 +68,7 @@ class DashboardViewModel:
         if connected is not None and connected.endpoint not in self._online_candidates:
             self._session = None
             self._connected_candidate = None
+            self._session_revoked = True
             self.status = "Chưa kết nối"
             self.endpoint = "—"
             self.resolution = "—"
@@ -114,6 +117,10 @@ class DashboardViewModel:
     @property
     def connected_session(self) -> ConnectedSession | None:
         return self._session
+
+    @property
+    def session_revoked(self) -> bool:
+        return self._session_revoked
 
     @property
     def has_verified_session(self) -> bool:
