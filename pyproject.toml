@@ -11,6 +11,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "customtkinter>=5.2,<6",
   "numpy>=2.0,<3",
+  "onnxruntime>=1.20,<2",
   "opencv-python-headless>=4.10,<5",
   "pillow>=10.4,<12",
   "psutil>=6,<8",
