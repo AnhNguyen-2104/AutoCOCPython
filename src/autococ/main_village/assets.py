@@ -17,6 +17,7 @@ REQUIRED_TEMPLATES: Mapping[str, str] = MappingProxyType(
         "result_return": "return_home.png",
     }
 )
+_HERO_TEMPLATE_FILENAMES = ("gq.png", "gqg.png", "send_bk.png")
 
 
 class MainVillageAssetRegistry:
@@ -25,6 +26,7 @@ class MainVillageAssetRegistry:
     def __init__(self, template_root: Path) -> None:
         self._template_root = template_root
         self._templates: Mapping[str, NDArray[np.uint8]] | None = None
+        self._deployment_templates: dict[str, NDArray[np.uint8]] = {}
 
     def validate(self) -> Mapping[str, NDArray[np.uint8]]:
         if self._templates is not None:
@@ -70,3 +72,34 @@ class MainVillageAssetRegistry:
             return self.validate()[role]
         except KeyError as error:
             raise KeyError(f"Unknown Main Village template role: {role}") from error
+
+    def deployment_template(self, filename: str) -> NDArray[np.uint8]:
+        """Return one project-owned battle-bar PNG without accepting paths."""
+        if Path(filename).name != filename or Path(filename).suffix.lower() != ".png":
+            raise ValueError(f"Invalid deployment template name: {filename}")
+        cached = self._deployment_templates.get(filename)
+        if cached is not None:
+            return cached
+        root = self._template_root.resolve(strict=True)
+        candidate = root / filename
+        try:
+            if candidate.is_symlink():
+                raise ValueError
+            resolved = candidate.resolve(strict=True)
+            resolved.relative_to(root)
+            payload = resolved.read_bytes()
+        except (OSError, ValueError) as error:
+            raise ValueError(f"Invalid deployment template: {filename}") from error
+        decoded = cv2.imdecode(np.frombuffer(payload, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if decoded is None or decoded.size == 0:
+            raise ValueError(f"Unreadable deployment template: {filename}")
+        image = cast(NDArray[np.uint8], decoded)
+        immutable = np.frombuffer(image.tobytes(), dtype=np.uint8).reshape(image.shape)
+        self._deployment_templates[filename] = immutable
+        return immutable
+
+    def deployment_hero_templates(self) -> dict[str, NDArray[np.uint8]]:
+        return {
+            filename: self.deployment_template(filename)
+            for filename in _HERO_TEMPLATE_FILENAMES
+        }

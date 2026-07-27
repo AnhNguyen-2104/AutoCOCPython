@@ -1,0 +1,183 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+import pytest
+from numpy.typing import NDArray
+
+from autococ.deployment.executor import DeploymentExecutor, DeploymentSafetyError
+from autococ.deployment.models import DeploymentProgram
+from autococ.vision.geometry import Rect
+
+
+@dataclass
+class FakeToken:
+    cancelled: bool = False
+    cancel_after_wait: bool = False
+    waits: list[float] = field(default_factory=list)
+
+    def checkpoint(self) -> None:
+        if self.cancelled:
+            raise RuntimeError("cancelled")
+
+    def wait(self, seconds: float) -> None:
+        self.checkpoint()
+        self.waits.append(seconds)
+        self.cancelled = self.cancel_after_wait
+
+
+@dataclass
+class FakeSession:
+    taps: list[tuple[int, int]] = field(default_factory=list)
+    swipes: list[tuple[int, int, int, int, int]] = field(default_factory=list)
+
+    def tap(self, token: FakeToken, x: int, y: int) -> None:
+        token.checkpoint()
+        self.taps.append((x, y))
+
+    def swipe(
+        self,
+        token: FakeToken,
+        start_x: int,
+        start_y: int,
+        end_x: int,
+        end_y: int,
+        duration_ms: int,
+    ) -> None:
+        token.checkpoint()
+        self.swipes.append((start_x, start_y, end_x, end_y, duration_ms))
+
+
+class FakeAssets:
+    def __init__(self, templates: dict[str, NDArray[np.uint8]]) -> None:
+        self._templates = templates
+
+    def deployment_template(self, filename: str) -> NDArray[np.uint8]:
+        return self._templates[filename]
+
+
+def icon_frame() -> tuple[NDArray[np.uint8], NDArray[np.uint8]]:
+    frame = np.zeros((450, 800, 3), dtype=np.uint8)
+    icon = np.array(
+        [
+            [[0, 0, 0], [255, 255, 255], [0, 0, 0]],
+            [[255, 255, 255], [255, 0, 255], [255, 255, 255]],
+            [[0, 0, 0], [255, 255, 255], [0, 0, 0]],
+        ],
+        dtype=np.uint8,
+    )
+    frame[400:403, 100:103] = icon
+    return frame, icon
+
+
+def troop_program(*, points: list[list[int]] | None = None) -> DeploymentProgram:
+    return DeploymentProgram.model_validate(
+        {
+            "name": "test",
+            "coordinate_sets": {"@troops": points or [[800, 450], [1000, 600]]},
+            "actions": [
+                {
+                    "type": "drop_troop",
+                    "troop_name": "dragon.png",
+                    "count": -1,
+                    "coords": "@troops",
+                }
+            ],
+        }
+    )
+
+
+def test_selects_bottom_bar_icon_before_scaled_deployment_points() -> None:
+    frame, icon = icon_frame()
+    session = FakeSession()
+    executor = DeploymentExecutor(session, FakeAssets({"dragon.png": icon}))
+
+    executor.execute(troop_program(), frame, FakeToken())
+
+    assert session.taps == [(101, 401), (400, 225), (500, 300)]
+    assert all(0 <= x < 800 and 0 <= y < 450 for x, y in session.taps)
+
+
+def test_missing_or_low_confidence_icon_fails_before_any_deployment_click() -> None:
+    frame, icon = icon_frame()
+    session = FakeSession()
+    executor = DeploymentExecutor(session, FakeAssets({"dragon.png": icon}))
+
+    with pytest.raises(DeploymentSafetyError, match="icon"):
+        executor.execute(troop_program(), np.zeros_like(frame), FakeToken())
+
+    assert session.taps == []
+
+
+def test_unreadable_icon_fails_closed_before_any_deployment_click() -> None:
+    frame, _ = icon_frame()
+    session = FakeSession()
+
+    class UnreadableAssets:
+        def deployment_template(self, filename: str) -> NDArray[np.uint8]:
+            raise OSError(f"cannot read {filename}")
+
+    with pytest.raises(DeploymentSafetyError, match="Missing deployment icon"):
+        DeploymentExecutor(session, UnreadableAssets()).execute(
+            troop_program(), frame, FakeToken()
+        )
+
+    assert session.taps == []
+
+
+def test_delay_uses_cancellation_aware_wait_and_cancellation_stops_later_actions() -> None:
+    frame, icon = icon_frame()
+    session = FakeSession()
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "delayed",
+            "coordinate_sets": {"@troops": [[800, 450]]},
+            "actions": [
+                {"type": "delay", "time_ms": 250},
+                {
+                    "type": "drop_troop",
+                    "troop_name": "dragon.png",
+                    "count": 1,
+                    "coords": "@troops",
+                },
+            ],
+        }
+    )
+    token = FakeToken(cancel_after_wait=True)
+
+    with pytest.raises(RuntimeError, match="cancelled"):
+        DeploymentExecutor(session, FakeAssets({"dragon.png": icon})).execute(program, frame, token)
+
+    assert token.waits == [0.25]
+    assert session.taps == []
+
+
+def test_rejects_configured_gem_button_exclusion_before_clicking() -> None:
+    frame, icon = icon_frame()
+    session = FakeSession()
+    executor = DeploymentExecutor(
+        session,
+        FakeAssets({"dragon.png": icon}),
+        gem_exclusions=(Rect(790, 440, 810, 460),),
+    )
+
+    with pytest.raises(DeploymentSafetyError, match="gem"):
+        executor.execute(troop_program(points=[[800, 450]]), frame, FakeToken())
+
+    assert session.taps == []
+
+
+def test_rejects_an_icon_selection_inside_a_configured_gem_exclusion() -> None:
+    frame, icon = icon_frame()
+    session = FakeSession()
+    executor = DeploymentExecutor(
+        session,
+        FakeAssets({"dragon.png": icon}),
+        gem_exclusions=(Rect(190, 790, 210, 820),),
+    )
+
+    with pytest.raises(DeploymentSafetyError, match="gem"):
+        executor.execute(troop_program(), frame, FakeToken())
+
+    assert session.taps == []

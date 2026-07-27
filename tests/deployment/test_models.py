@@ -1,0 +1,66 @@
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from autococ.deployment.models import DeploymentProgram
+
+
+def troop_action(**overrides: Any) -> dict[str, Any]:
+    return {
+        "type": "drop_troop",
+        "troop_name": "dragon.png",
+        "count": 1,
+        "coords": "@troops",
+        **overrides,
+    }
+
+
+@pytest.mark.parametrize("count", [0, -2, 101])
+def test_rejects_invalid_troop_counts(count: int) -> None:
+    with pytest.raises(ValidationError):
+        DeploymentProgram.model_validate({"actions": [troop_action(count=count)]})
+
+
+def test_accepts_all_remaining_troops() -> None:
+    program = DeploymentProgram.model_validate({"actions": [troop_action(count=-1)]})
+
+    assert program.actions[0].count == -1
+
+
+@pytest.mark.parametrize("time_ms", [-1, 30_001])
+def test_rejects_delay_outside_safe_range(time_ms: int) -> None:
+    with pytest.raises(ValidationError):
+        DeploymentProgram.model_validate({"actions": [{"type": "delay", "time_ms": time_ms}]})
+
+
+def test_rejects_more_than_200_actions() -> None:
+    with pytest.raises(ValidationError):
+        DeploymentProgram.model_validate({"actions": [troop_action() for _ in range(201)]})
+
+
+@pytest.mark.parametrize("coords", ["@invalid", "troops", "@heroes[0]"])
+def test_rejects_unknown_coordinate_references(coords: str) -> None:
+    with pytest.raises(ValidationError):
+        DeploymentProgram.model_validate({"actions": [troop_action(coords=coords)]})
+
+
+@pytest.mark.parametrize("points", [[[-1, 0]], [[1600, 0]], [[0, 900]]])
+def test_rejects_custom_points_outside_reference_viewport(
+    points: list[list[int]],
+) -> None:
+    with pytest.raises(ValidationError):
+        DeploymentProgram.model_validate(
+            {
+                "actions": [
+                    troop_action(coords="@custom", custom_points=points),
+                ]
+            }
+        )
+
+
+def test_rejects_unknown_fields_and_blank_template_names() -> None:
+    with pytest.raises(ValidationError):
+        DeploymentProgram.model_validate({"actions": [troop_action(unexpected=True)]})
+    with pytest.raises(ValidationError):
+        DeploymentProgram.model_validate({"actions": [troop_action(troop_name="")]})
