@@ -38,6 +38,10 @@ class MainVillageSettings(StrictModel):
 class BuilderBaseSettings(StrictModel):
     two_stage_enabled: bool = True
     combo_name: str = "spread_all"
+    ability_first_delay_s: float = Field(default=10.0, ge=1.0, le=60.0)
+    ability_interval_s: float = Field(default=15.0, ge=5.0, le=60.0)
+    ability_max_uses: int = Field(default=8, ge=1, le=12)
+    max_battles_per_run: int = Field(default=1, ge=0)
     wall: WallUpgradePolicy = Field(default_factory=lambda: WallUpgradePolicy(enabled=True))
 
 

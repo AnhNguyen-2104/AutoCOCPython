@@ -677,6 +677,56 @@ def test_view_model_persists_zero_run_limit_for_continuous_main_village(tmp_path
     assert view_model.store.load().main_village.max_battles_per_run == 0
 
 
+def test_view_model_persists_builder_runtime_settings(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+
+    view_model.update_builder_base_settings(
+        two_stage_enabled=False,
+        ability_first_delay_s=12.5,
+        ability_interval_s=20.0,
+        ability_max_uses=4,
+        max_battles_per_run=3,
+    )
+
+    assert view_model.config.builder_base.two_stage_enabled is False
+    assert view_model.config.builder_base.ability_first_delay_s == 12.5
+    assert view_model.config.builder_base.ability_interval_s == 20.0
+    assert view_model.config.builder_base.ability_max_uses == 4
+    assert view_model.config.builder_base.max_battles_per_run == 3
+    assert view_model.store.load().builder_base == view_model.config.builder_base
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {"ability_first_delay_s": 0.5},
+        {"ability_interval_s": 61.0},
+        {"ability_max_uses": 13},
+        {"max_battles_per_run": -1},
+    ],
+)
+def test_invalid_builder_update_leaves_config_and_store_unchanged(
+    tmp_path: Path, updates: dict[str, float | int]
+) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    before = view_model.config.model_copy(deep=True)
+
+    with pytest.raises(ValueError):
+        view_model.update_builder_base_settings(
+            **{
+                "two_stage_enabled": False,
+                "ability_first_delay_s": 10.0,
+                "ability_interval_s": 15.0,
+                "ability_max_uses": 8,
+                "max_battles_per_run": 1,
+                **updates,
+            }
+        )
+
+    assert view_model.config == before
+    assert view_model.store.load() == before
+
+
 @pytest.mark.parametrize("mode", [BotMode.MAIN_VILLAGE, BotMode.BUILDER_BASE])
 def test_invalid_wall_update_leaves_both_villages_and_store_unchanged(
     tmp_path: Path, mode: BotMode

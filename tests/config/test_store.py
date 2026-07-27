@@ -22,6 +22,12 @@ def test_defaults_match_approved_design() -> None:
     assert config.allow_live_input is False
     assert config.main_village.wall.should_trigger(attacks=10, resource_full=False)
     assert config.main_village.wall.should_trigger(attacks=0, resource_full=True)
+    assert config.builder_base.two_stage_enabled is True
+    assert config.builder_base.combo_name == "spread_all"
+    assert config.builder_base.ability_first_delay_s == 10.0
+    assert config.builder_base.ability_interval_s == 15.0
+    assert config.builder_base.ability_max_uses == 8
+    assert config.builder_base.max_battles_per_run == 1
 
 
 def test_store_round_trips_atomically(tmp_path: Path) -> None:

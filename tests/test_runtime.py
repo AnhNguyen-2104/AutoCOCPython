@@ -51,7 +51,30 @@ def test_runtime_creates_one_main_village_engine_from_a_deep_snapshot() -> None:
     assert engine.received_token is not None
 
 
-@pytest.mark.parametrize("mode", [BotMode.BUILDER_BASE, BotMode.CLAN_GAMES])
+def test_runtime_creates_one_builder_engine_from_a_deep_snapshot() -> None:
+    config = AppConfig()
+    session = object()
+    created: list[tuple[object, object]] = []
+    engine = RecordingEngine()
+
+    def factory(received_session: object, settings: object, _events: EventBus) -> RecordingEngine:
+        created.append((received_session, settings))
+        return engine
+
+    runtime = AutomationRuntime(
+        cast(object, session), config, EventBus(), builder_base_factory=factory
+    )
+    config.builder_base.ability_max_uses = 1
+
+    runtime.worker(BotMode.BUILDER_BASE, cast(CancellationToken, Token()))
+
+    assert created[0][0] is session
+    assert created[0][1].ability_max_uses == 8
+    assert len(created) == 1
+    assert engine.received_token is not None
+
+
+@pytest.mark.parametrize("mode", [BotMode.CLAN_GAMES])
 def test_runtime_rejects_unimplemented_modes(mode: BotMode) -> None:
     runtime = AutomationRuntime(cast(object, object()), AppConfig(), EventBus())
 
@@ -167,3 +190,70 @@ def test_main_village_factory_maps_persisted_run_limit_to_engine_mode(
         "continuous": expected_continuous,
         "max_battles": expected_max_battles,
     }
+
+
+@pytest.mark.parametrize("run_limit", [1, 3, 0])
+def test_builder_factory_uses_packaged_assets_exact_session_and_persisted_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_limit: int
+) -> None:
+    session = cast(object, object())
+    calls: dict[str, object] = {}
+    monkeypatch.setattr(entry_point, "application_base_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        entry_point,
+        "BuilderBaseAssetRegistry",
+        lambda root: calls.update(templates=root) or "assets",
+    )
+    monkeypatch.setattr(entry_point, "TemplateMatcher", lambda: "matcher")
+    monkeypatch.setattr(
+        entry_point,
+        "BuilderBaseVision",
+        lambda assets, **kwargs: calls.update(vision=(assets, kwargs)) or "vision",
+    )
+    monkeypatch.setattr(
+        entry_point,
+        "BuilderDeployZoneDetector",
+        lambda path, geometry: calls.update(model=(path, geometry)) or "zones",
+    )
+    monkeypatch.setattr(
+        entry_point,
+        "BuilderCardScanner",
+        lambda assets, matcher, geometry: calls.update(
+            cards=(assets, matcher, geometry)
+        )
+        or "cards",
+    )
+    monkeypatch.setattr(
+        entry_point,
+        "BuilderDeploymentExecutor",
+        lambda received_session, **kwargs: calls.update(
+            executor=(received_session, kwargs)
+        )
+        or "executor",
+    )
+    monkeypatch.setattr(
+        entry_point,
+        "BuilderBaseDevicePort",
+        lambda received_session, vision, executor, settings: calls.update(
+            port=(received_session, vision, executor, settings)
+        )
+        or "port",
+    )
+    monkeypatch.setattr(
+        entry_point,
+        "BuilderBaseEngine",
+        lambda port, settings, events, **kwargs: calls.update(
+            engine=(port, settings, events, kwargs)
+        )
+        or object(),
+    )
+
+    settings = AppConfig().builder_base
+    settings.max_battles_per_run = run_limit
+    entry_point.build_builder_base_factory()(session, settings, EventBus())
+
+    assert calls["templates"] == tmp_path / "assets" / "templates"
+    assert calls["model"][0] == tmp_path / "assets" / "models" / "deploy_zone.onnx"
+    assert calls["executor"][0] is session
+    assert calls["port"][0] is session
+    assert calls["engine"][3] == {"max_battles": run_limit}

@@ -1,6 +1,11 @@
 from typing import Protocol
 
-from autococ.config.models import AppConfig, MainVillageSettings, WallUpgradePolicy
+from autococ.config.models import (
+    AppConfig,
+    BuilderBaseSettings,
+    MainVillageSettings,
+    WallUpgradePolicy,
+)
 from autococ.config.store import ConfigStore
 from autococ.deployment.models import Direction
 from autococ.domain import BotMode, WallResourceMode
@@ -175,6 +180,28 @@ class DashboardViewModel:
             }
         )
         self.config.main_village = settings
+        self.save()
+
+    def update_builder_base_settings(
+        self,
+        *,
+        two_stage_enabled: bool,
+        ability_first_delay_s: float,
+        ability_interval_s: float,
+        ability_max_uses: int,
+        max_battles_per_run: int,
+    ) -> None:
+        settings = BuilderBaseSettings.model_validate(
+            {
+                **self.config.builder_base.model_dump(),
+                "two_stage_enabled": two_stage_enabled,
+                "ability_first_delay_s": ability_first_delay_s,
+                "ability_interval_s": ability_interval_s,
+                "ability_max_uses": ability_max_uses,
+                "max_battles_per_run": max_battles_per_run,
+            }
+        )
+        self.config.builder_base = settings
         self.save()
 
     def update_main_resources(

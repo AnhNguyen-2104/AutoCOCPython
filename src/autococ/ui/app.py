@@ -164,6 +164,9 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         if mode is BotMode.MAIN_VILLAGE:
             self._build_resource_settings(settings)
             self._build_wall_settings(settings, mode)
+        elif mode is BotMode.BUILDER_BASE:
+            self._build_builder_base_settings(settings)
+            self._build_wall_settings(settings, mode)
         else:
             ctk.CTkLabel(settings, text=self._mode_message(mode)).pack(padx=12, pady=12)
         self._build_monitor()
@@ -286,6 +289,41 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             command=lambda value: AutoCOCApp._save_deployment_direction(self, value),
         ).pack(side="left", fill="x", expand=True)
 
+    def _build_builder_base_settings(self, parent: ctk.CTkScrollableFrame) -> None:
+        section = ctk.CTkFrame(parent)
+        section.pack(fill="x", padx=8, pady=8)
+        ctk.CTkLabel(section, text="Làng đêm", font=("", 17, "bold")).pack(
+            anchor="w", padx=12, pady=10
+        )
+        settings = self.view_model.config.builder_base
+        self.builder_two_stage = ctk.BooleanVar(value=settings.two_stage_enabled)
+        ctk.CTkCheckBox(
+            section,
+            text="Đánh đủ hai khu vực",
+            variable=self.builder_two_stage,
+            command=self._save_builder_base_settings,
+        ).pack(anchor="w", padx=12, pady=6)
+        values = [
+            ("Kỹ năng lần đầu (giây)", "ability_first_delay_s", settings.ability_first_delay_s),
+            ("Lặp kỹ năng mỗi (giây)", "ability_interval_s", settings.ability_interval_s),
+            ("Số lần kỹ năng tối đa", "ability_max_uses", settings.ability_max_uses),
+            (
+                "Số trận mỗi lần chạy (0 = liên tục)",
+                "max_battles_per_run",
+                settings.max_battles_per_run,
+            ),
+        ]
+        self.builder_variables: dict[str, ctk.StringVar] = {}
+        for label, field, value in values:
+            row = ctk.CTkFrame(section, fg_color="transparent")
+            row.pack(fill="x", padx=12, pady=4)
+            ctk.CTkLabel(row, text=label, width=250, anchor="w").pack(side="left")
+            variable = ctk.StringVar(value=str(value))
+            self.builder_variables[field] = variable
+            entry = ctk.CTkEntry(row, textvariable=variable)
+            entry.pack(side="left", fill="x", expand=True)
+            entry.bind("<FocusOut>", self._save_builder_base_settings)
+
     def _build_wall_settings(self, parent: ctk.CTkScrollableFrame, mode: BotMode) -> None:
         section = ctk.CTkFrame(parent)
         section.pack(fill="x", padx=8, pady=8)
@@ -328,6 +366,10 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         ctk.CTkLabel(section, text="Ưu tiên tường cấp thấp nhất").pack(
             anchor="w", padx=12, pady=8
         )
+        if mode is BotMode.BUILDER_BASE:
+            ctk.CTkLabel(section, text="Chính sách chỉ được lưu, chưa thực thi.").pack(
+                anchor="w", padx=12, pady=(0, 8)
+            )
 
     def _save_main_settings(self, event: object | None = None) -> None:
         del event
@@ -358,6 +400,22 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
                 "Số trận phải là số nguyên lớn hơn 0.",
             )
 
+    def _save_builder_base_settings(self, event: object | None = None) -> None:
+        del event
+        try:
+            self.view_model.update_builder_base_settings(
+                two_stage_enabled=self.builder_two_stage.get(),
+                ability_first_delay_s=float(self.builder_variables["ability_first_delay_s"].get()),
+                ability_interval_s=float(self.builder_variables["ability_interval_s"].get()),
+                ability_max_uses=int(self.builder_variables["ability_max_uses"].get()),
+                max_battles_per_run=int(self.builder_variables["max_battles_per_run"].get()),
+            )
+        except (ValidationError, ValueError):
+            messagebox.showerror(
+                "Cấu hình không hợp lệ",
+                "Kiểm tra thời gian kỹ năng, số lần dùng và số trận chạy.",
+            )
+
     def _save_live_input(self) -> None:
         self.view_model.set_allow_live_input(self.live_input.get())
         AutoCOCApp._sync_runtime_controls(self)
@@ -380,13 +438,17 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
 
     @staticmethod
     def _mode_message(mode: BotMode) -> str:
-        return "" if mode is BotMode.MAIN_VILLAGE else "Chưa triển khai"
+        return "" if mode in {BotMode.MAIN_VILLAGE, BotMode.BUILDER_BASE} else "Chưa triển khai"
 
     def _can_start(self) -> bool:
         return (
-            self.view_model.config.selected_mode is BotMode.MAIN_VILLAGE
+            self.view_model.config.selected_mode
+            in {BotMode.MAIN_VILLAGE, BotMode.BUILDER_BASE}
             and self.view_model.config.allow_live_input
             and self.view_model.has_verified_session
+            and getattr(self, "_bot_state", BotState.IDLE) is BotState.IDLE
+            and not getattr(self, "_start_requested", False)
+            and not getattr(self, "_stop_requested", False)
         )
 
     def _sync_runtime_controls(self) -> None:
@@ -423,7 +485,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             self.view_model.snapshot_config(),
             self.event_bus,
         )
-        self.controller.start(BotMode.MAIN_VILLAGE, runtime.worker)
+        self.controller.start(self.view_model.config.selected_mode, runtime.worker)
         self._start_requested = True
         AutoCOCApp._sync_runtime_controls(self)
 

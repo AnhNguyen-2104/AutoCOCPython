@@ -185,9 +185,12 @@ def test_completion_requires_confirmed_returned_home_before_next_battle() -> Non
     assert port.calls.count("open_attack") == 1
 
 
-def test_positive_run_limit_completes_exactly_n_battles() -> None:
+@pytest.mark.parametrize(("max_battles", "expected_completed"), [(1, 1), (3, 3)])
+def test_positive_run_limit_completes_exactly_n_battles(
+    max_battles: int, expected_completed: int
+) -> None:
     observations = [observation(BuilderScene.HOME)]
-    for _ in range(3):
+    for _ in range(expected_completed):
         observations.extend(
             [
                 observation(BuilderScene.MATCH_MENU),
@@ -196,14 +199,16 @@ def test_positive_run_limit_completes_exactly_n_battles() -> None:
                 observation(BuilderScene.HOME),
             ]
         )
-    port = FakePort(deque(observations), deque([BattleOutcome.RESULT] * 3))
+    port = FakePort(deque(observations), deque([BattleOutcome.RESULT] * expected_completed))
 
-    engine(port, settings=BuilderBaseSettings(two_stage_enabled=False), max_battles=3).run(
-        FakeToken()
-    )
+    engine(
+        port,
+        settings=BuilderBaseSettings(two_stage_enabled=False),
+        max_battles=max_battles,
+    ).run(FakeToken())
 
-    assert port.calls.count("open_attack") == 3
-    assert port.calls.count("return_home") == 3
+    assert port.calls.count("open_attack") == expected_completed
+    assert port.calls.count("return_home") == expected_completed
 
 
 def test_continuous_mode_obeys_its_test_only_bound() -> None:

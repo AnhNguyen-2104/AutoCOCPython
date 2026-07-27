@@ -9,7 +9,16 @@ import psutil  # type: ignore[import-untyped]
 
 from autococ.adb.runner import AdbRunner
 from autococ.adb.session import DeviceSession
-from autococ.config.models import AppConfig, MainVillageSettings
+from autococ.builder_base.assets import BuilderBaseAssetRegistry
+from autococ.builder_base.deployment import (
+    BuilderCardScanner,
+    BuilderDeploymentExecutor,
+    BuilderDeployZoneDetector,
+)
+from autococ.builder_base.engine import BuilderBaseEngine
+from autococ.builder_base.port import BuilderBaseDevicePort
+from autococ.builder_base.vision import BuilderBaseVision
+from autococ.config.models import AppConfig, BuilderBaseSettings, MainVillageSettings
 from autococ.config.store import ConfigStore
 from autococ.controller import BotController
 from autococ.deployment.catalog import DeploymentCatalog
@@ -24,9 +33,11 @@ from autococ.main_village.assets import MainVillageAssetRegistry
 from autococ.main_village.engine import MainVillageEngine
 from autococ.main_village.port import MAIN_VILLAGE_GEM_EXCLUSIONS, MainVillageDevicePort
 from autococ.main_village.vision import MainVillageVision, ResourceDigitReader
-from autococ.runtime import AutomationRuntime, MainVillageFactory
+from autococ.runtime import AutomationRuntime, BuilderBaseFactory, MainVillageFactory
 from autococ.ui.app import AutoCOCApp
 from autococ.ui.view_model import DashboardViewModel
+from autococ.vision.geometry import ScreenGeometry
+from autococ.vision.templates import TemplateMatcher
 
 
 class DiagnosticViewModel(Protocol):
@@ -136,6 +147,37 @@ def build_main_village_factory(base_dir: Path) -> MainVillageFactory:
     return factory
 
 
+def build_builder_base_factory() -> BuilderBaseFactory:
+    """Compose Builder Base only from the connected session and packaged assets."""
+    assets_dir = application_base_dir() / "assets"
+    template_root = assets_dir / "templates"
+    model_path = assets_dir / "models" / "deploy_zone.onnx"
+
+    def factory(
+        session: DeviceSession,
+        settings: BuilderBaseSettings,
+        events: EventBus,
+    ) -> BuilderBaseEngine:
+        geometry = ScreenGeometry(1600, 900)
+        assets = BuilderBaseAssetRegistry(template_root)
+        matcher = TemplateMatcher()
+        vision = BuilderBaseVision(assets, matcher=matcher)
+        executor = BuilderDeploymentExecutor(
+            session,
+            zones=BuilderDeployZoneDetector(model_path, geometry),
+            cards=BuilderCardScanner(assets, matcher, geometry),
+        )
+        port = BuilderBaseDevicePort(session, vision, executor, settings)
+        return BuilderBaseEngine(
+            port,
+            settings,
+            events,
+            max_battles=settings.max_battles_per_run,
+        )
+
+    return factory
+
+
 def build_runtime(
     base_dir: Path,
     session: DeviceSession,
@@ -147,6 +189,7 @@ def build_runtime(
         config,
         events,
         main_village_factory=build_main_village_factory(base_dir),
+        builder_base_factory=build_builder_base_factory(),
     )
 
 

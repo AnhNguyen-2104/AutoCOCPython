@@ -92,7 +92,7 @@ def test_start_is_gated_by_verified_connection_and_explicit_live_input() -> None
     assert app.start_button.values[-1] == {"state": "normal"}
 
 
-def test_start_uses_the_connected_session_snapshot_and_runtime_worker() -> None:
+def test_start_uses_the_connected_session_snapshot_and_selected_runtime_worker() -> None:
     session = object()
     app, controller = app_for(verified_session=session, allow_live_input=True)
 
@@ -135,13 +135,30 @@ def test_pause_control_resumes_when_controller_is_paused() -> None:
     assert app.pause_button.values[-1] == {"text": "Tiếp tục", "state": "normal"}
 
 
-def test_builder_and_clan_games_cannot_start_and_show_unimplemented_message() -> None:
-    for mode in (BotMode.BUILDER_BASE, BotMode.CLAN_GAMES):
-        app, _controller = app_for(mode=mode, verified_session=object(), allow_live_input=True)
-        AutoCOCApp._sync_runtime_controls(app)
+def test_builder_can_start_but_clan_games_remains_unimplemented() -> None:
+    app, _controller = app_for(
+        mode=BotMode.BUILDER_BASE, verified_session=object(), allow_live_input=True
+    )
+    AutoCOCApp._sync_runtime_controls(app)
+    assert app.start_button.values[-1] == {"state": "normal"}
 
-        assert app.start_button.values[-1] == {"state": "disabled"}
-        assert AutoCOCApp._mode_message(mode) == "Chưa triển khai"
+    app, _controller = app_for(
+        mode=BotMode.CLAN_GAMES, verified_session=object(), allow_live_input=True
+    )
+    AutoCOCApp._sync_runtime_controls(app)
+    assert app.start_button.values[-1] == {"state": "disabled"}
+    assert AutoCOCApp._mode_message(BotMode.CLAN_GAMES) == "Chưa triển khai"
+
+
+def test_start_passes_builder_mode_to_controller() -> None:
+    session = object()
+    app, controller = app_for(
+        mode=BotMode.BUILDER_BASE, verified_session=session, allow_live_input=True
+    )
+
+    AutoCOCApp._start(app)
+
+    assert controller.calls[0][:2] == ("start", BotMode.BUILDER_BASE)
 
 
 def test_stop_is_non_blocking_and_close_waits_at_most_two_seconds() -> None:
