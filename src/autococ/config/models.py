@@ -1,5 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
+from autococ.deployment.models import Direction
 from autococ.domain import BotMode, WallResourceMode
 
 
@@ -29,6 +30,7 @@ class MainVillageSettings(StrictModel):
     min_gold_elixir_sum: int = Field(default=1_000_000, ge=0)
     combo_name: str = "electro_dragon"
     custom_combo_path: str | None = None
+    deployment_direction: Direction = Direction.TOP_LEFT
     wall: WallUpgradePolicy = Field(default_factory=lambda: WallUpgradePolicy(enabled=True))
 
 
@@ -61,6 +63,7 @@ class AppConfig(StrictModel):
     schema_version: int = 1
     selected_mode: BotMode = BotMode.MAIN_VILLAGE
     manual_adb_endpoint: str | None = None
+    allow_live_input: bool = False
     main_village: MainVillageSettings = Field(default_factory=MainVillageSettings)
     builder_base: BuilderBaseSettings = Field(default_factory=BuilderBaseSettings)
     clan_games: ClanGamesSettings = Field(default_factory=ClanGamesSettings)

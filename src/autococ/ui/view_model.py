@@ -2,6 +2,7 @@ from typing import Protocol
 
 from autococ.config.models import AppConfig, MainVillageSettings, WallUpgradePolicy
 from autococ.config.store import ConfigStore
+from autococ.deployment.models import Direction
 from autococ.domain import BotMode, WallResourceMode
 from autococ.emulators.mumu import DeviceCandidate
 
@@ -42,6 +43,7 @@ class DashboardViewModel:
         self.endpoint = "—"
         self.resolution = "—"
         self._session: ConnectedSession | None = None
+        self._connected_candidate: DeviceCandidate | None = None
         self._online_candidates: dict[str, DeviceCandidate] = {}
 
     def refresh_devices(self) -> list[DeviceCandidate]:
@@ -94,9 +96,27 @@ class DashboardViewModel:
         session = self.adapter.connect(candidate)
         size = session.screen_size()
         self._session = session
+        self._connected_candidate = candidate
         self.status = "Đã kết nối"
         self.endpoint = candidate.endpoint
         self.resolution = f"{size.width} × {size.height}"
+
+    @property
+    def connected_session(self) -> ConnectedSession | None:
+        return self._session
+
+    @property
+    def has_verified_session(self) -> bool:
+        candidate = self._connected_candidate
+        return (
+            self._session is not None
+            and candidate is not None
+            and candidate.connected
+            and candidate.source == "process"
+        )
+
+    def snapshot_config(self) -> AppConfig:
+        return self.config.model_copy(deep=True)
 
     def capture_preview(self) -> bytes:
         if self._session is None:
@@ -110,6 +130,14 @@ class DashboardViewModel:
     def set_manual_adb_endpoint(self, endpoint: str) -> None:
         normalized = endpoint.strip()
         self.config.manual_adb_endpoint = normalized or None
+        self.save()
+
+    def set_allow_live_input(self, allowed: bool) -> None:
+        self.config.allow_live_input = allowed
+        self.save()
+
+    def set_deployment_direction(self, direction: Direction) -> None:
+        self.config.main_village.deployment_direction = direction
         self.save()
 
     def update_main_resources(

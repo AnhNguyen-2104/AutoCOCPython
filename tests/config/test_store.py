@@ -16,7 +16,9 @@ def test_defaults_match_approved_design() -> None:
     assert config.main_village.min_elixir == 500_000
     assert config.main_village.min_dark_elixir == 100
     assert config.main_village.min_gold_elixir_sum == 1_000_000
+    assert config.main_village.deployment_direction == "top_left"
     assert config.main_village.wall.resource_mode is WallResourceMode.BOTH
+    assert config.allow_live_input is False
     assert config.main_village.wall.should_trigger(attacks=10, resource_full=False)
     assert config.main_village.wall.should_trigger(attacks=0, resource_full=True)
 

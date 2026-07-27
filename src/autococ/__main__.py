@@ -7,14 +7,23 @@ from typing import Protocol
 import psutil  # type: ignore[import-untyped]
 
 from autococ.adb.runner import AdbRunner
+from autococ.adb.session import DeviceSession
+from autococ.config.models import AppConfig, MainVillageSettings
 from autococ.config.store import ConfigStore
 from autococ.controller import BotController
+from autococ.deployment.catalog import DeploymentCatalog
+from autococ.deployment.executor import DeploymentExecutor
 from autococ.emulators.mumu import (
     DeviceCandidate,
     MuMuAdapter,
     select_mumu_candidate,
 )
 from autococ.events import EventBus
+from autococ.main_village.assets import MainVillageAssetRegistry
+from autococ.main_village.engine import MainVillageEngine
+from autococ.main_village.port import MainVillageDevicePort
+from autococ.main_village.vision import MainVillageVision, ResourceDigitReader
+from autococ.runtime import AutomationRuntime, MainVillageFactory
 from autococ.ui.app import AutoCOCApp
 from autococ.ui.view_model import DashboardViewModel
 
@@ -72,6 +81,50 @@ def build_view_model(base_dir: Path) -> DashboardViewModel:
     return DashboardViewModel(store, MuMuAdapter(runner))
 
 
+def build_main_village_factory(base_dir: Path) -> MainVillageFactory:
+    """Compose Main Village only from the connected session and project assets."""
+    template_root = base_dir / "assets" / "templates"
+    defaults_root = base_dir / "assets" / "defaults"
+
+    def factory(
+        session: DeviceSession,
+        settings: MainVillageSettings,
+        events: EventBus,
+    ) -> MainVillageEngine:
+        assets = MainVillageAssetRegistry(template_root)
+        vision = MainVillageVision(
+            assets,
+            resource_reader=ResourceDigitReader(template_root / "scid_chars"),
+        )
+        catalog = DeploymentCatalog(defaults_root, template_root)
+        executor = DeploymentExecutor(session, assets)
+        port = MainVillageDevicePort(
+            session,
+            vision,
+            catalog,
+            executor,
+            settings,
+            settings.deployment_direction,
+        )
+        return MainVillageEngine(port, settings, events)
+
+    return factory
+
+
+def build_runtime(
+    base_dir: Path,
+    session: DeviceSession,
+    config: AppConfig,
+    events: EventBus,
+) -> AutomationRuntime:
+    return AutomationRuntime(
+        session,
+        config,
+        events,
+        main_village_factory=build_main_village_factory(base_dir),
+    )
+
+
 def run_diagnostics(view_model: DiagnosticViewModel, output: Path) -> Path:
     candidates = view_model.refresh_devices()
     if not candidates:
@@ -99,13 +152,19 @@ def main() -> None:
         default=Path("diagnostics") / "mumu.png",
     )
     arguments = parser.parse_args()
-    view_model = build_view_model(Path.cwd())
+    base_dir = Path.cwd()
+    view_model = build_view_model(base_dir)
     if arguments.diagnose:
         path = run_diagnostics(view_model, arguments.diagnostic_output)
         print(path.resolve())
         return
     events = EventBus()
-    AutoCOCApp(view_model, BotController(events), events).mainloop()
+    AutoCOCApp(
+        view_model,
+        BotController(events),
+        events,
+        lambda session, config, bus: build_runtime(base_dir, session, config, bus),
+    ).mainloop()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,134 @@
+from types import SimpleNamespace
+from typing import cast
+
+from autococ.domain import BotMode
+from autococ.events import BotState, EventBus
+from autococ.ui.app import AutoCOCApp
+
+
+class RecordingButton:
+    def __init__(self) -> None:
+        self.values: list[dict[str, object]] = []
+
+    def configure(self, **values: object) -> None:
+        self.values.append(values)
+
+
+class RecordingController:
+    def __init__(self, state: BotState = BotState.IDLE) -> None:
+        self.state = state
+        self.calls: list[object] = []
+
+    def start(self, mode: BotMode, worker: object) -> None:
+        self.calls.append(("start", mode, worker))
+        self.state = BotState.RUNNING
+
+    def pause(self) -> None:
+        self.calls.append("pause")
+        self.state = BotState.PAUSED
+
+    def resume(self) -> None:
+        self.calls.append("resume")
+        self.state = BotState.RUNNING
+
+    def stop(self) -> None:
+        self.calls.append("stop")
+
+    def join(self, timeout: float) -> None:
+        self.calls.append(("join", timeout))
+
+
+def app_for(
+    *,
+    mode: BotMode = BotMode.MAIN_VILLAGE,
+    verified_session: object | None = None,
+    allow_live_input: bool = False,
+    state: BotState = BotState.IDLE,
+) -> tuple[AutoCOCApp, RecordingController]:
+    controller = RecordingController(state)
+    view_model = SimpleNamespace(
+        config=SimpleNamespace(selected_mode=mode, allow_live_input=allow_live_input),
+        has_verified_session=verified_session is not None,
+        connected_session=verified_session,
+        snapshot_config=lambda: SimpleNamespace(),
+    )
+    runtime = SimpleNamespace(worker=object())
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            view_model=view_model,
+            controller=controller,
+            event_bus=EventBus(),
+            runtime_factory=lambda _session, _config, _events: runtime,
+            start_button=RecordingButton(),
+            pause_button=RecordingButton(),
+            stop_button=RecordingButton(),
+            _closed=False,
+            _device_scan=SimpleNamespace(close=lambda: None),
+            _cancel_refresh=lambda: None,
+        ),
+    )
+    return app, controller
+
+
+def test_start_is_gated_by_verified_connection_and_explicit_live_input() -> None:
+    app, _controller = app_for()
+
+    AutoCOCApp._sync_runtime_controls(app)
+
+    assert app.start_button.values[-1] == {"state": "disabled"}
+
+    app, _controller = app_for(verified_session=object())
+    AutoCOCApp._sync_runtime_controls(app)
+    assert app.start_button.values[-1] == {"state": "disabled"}
+
+    app, _controller = app_for(verified_session=object(), allow_live_input=True)
+    AutoCOCApp._sync_runtime_controls(app)
+    assert app.start_button.values[-1] == {"state": "normal"}
+
+
+def test_start_uses_the_connected_session_snapshot_and_runtime_worker() -> None:
+    session = object()
+    app, controller = app_for(verified_session=session, allow_live_input=True)
+
+    AutoCOCApp._start(app)
+
+    expected_worker = app.runtime_factory(
+        session,
+        app.view_model.snapshot_config(),
+        app.event_bus,
+    ).worker
+    assert controller.calls == [("start", BotMode.MAIN_VILLAGE, expected_worker)]
+
+
+def test_pause_control_resumes_when_controller_is_paused() -> None:
+    app, controller = app_for(
+        verified_session=object(),
+        allow_live_input=True,
+        state=BotState.PAUSED,
+    )
+
+    AutoCOCApp._toggle_pause(app)
+    AutoCOCApp._sync_runtime_controls(app)
+
+    assert controller.calls == ["resume"]
+    assert app.pause_button.values[-1] == {"text": "Tạm dừng", "state": "normal"}
+
+
+def test_builder_and_clan_games_cannot_start_and_show_unimplemented_message() -> None:
+    for mode in (BotMode.BUILDER_BASE, BotMode.CLAN_GAMES):
+        app, _controller = app_for(mode=mode, verified_session=object(), allow_live_input=True)
+        AutoCOCApp._sync_runtime_controls(app)
+
+        assert app.start_button.values[-1] == {"state": "disabled"}
+        assert AutoCOCApp._mode_message(mode) == "Chưa triển khai"
+
+
+def test_stop_is_non_blocking_and_close_waits_at_most_two_seconds() -> None:
+    app, controller = app_for(verified_session=object(), allow_live_input=True)
+
+    AutoCOCApp._stop(app)
+    assert controller.calls == ["stop"]
+
+    assert AutoCOCApp._begin_destroy(app) is True
+    assert controller.calls == ["stop", "stop", ("join", 2.0)]

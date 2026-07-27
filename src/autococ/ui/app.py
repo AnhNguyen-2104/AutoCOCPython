@@ -1,14 +1,20 @@
+from collections.abc import Callable
 from contextlib import suppress
 from io import BytesIO
 from tkinter import TclError, messagebox
+from typing import cast
 
 import customtkinter as ctk  # type: ignore[import-untyped]
 from PIL import Image
 from pydantic import ValidationError
 
+from autococ.adb.session import DeviceSession
+from autococ.config.models import AppConfig
 from autococ.controller import BotController
+from autococ.deployment.models import Direction
 from autococ.domain import BotMode, WallResourceMode
 from autococ.events import BotState, EventBus
+from autococ.runtime import AutomationRuntime
 from autococ.ui.device_scan import DeviceScanCoordinator, DeviceScanResult
 from autococ.ui.view_model import DashboardViewModel
 
@@ -24,6 +30,8 @@ RESOURCE_LABELS = {
     "Cả hai": WallResourceMode.BOTH,
 }
 MAX_EVENTS_PER_TICK = 25
+DEPLOYMENT_DIRECTIONS = tuple(direction.value for direction in Direction)
+RuntimeFactory = Callable[[DeviceSession, AppConfig, EventBus], AutomationRuntime]
 SCANNING_LABEL = "Đang quét…"
 NO_DEVICES_LABEL = "Không tìm thấy MuMu online"
 
@@ -34,11 +42,13 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         view_model: DashboardViewModel,
         controller: BotController,
         event_bus: EventBus,
+        runtime_factory: RuntimeFactory,
     ) -> None:
         super().__init__()
         self.view_model = view_model
         self.controller = controller
         self.event_bus = event_bus
+        self.runtime_factory = runtime_factory
         self._closed = False
         self._after_id: str | None = None
         self._device_endpoints: tuple[str, ...] = ()
@@ -85,11 +95,28 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             state="disabled",
         )
         self.connect_button.pack(side="right", padx=18)
-        ctk.CTkButton(header, text="Dừng", fg_color="#b83232", state="disabled").pack(
-            side="right", padx=6
+        self.stop_button = ctk.CTkButton(
+            header,
+            text="Dừng",
+            fg_color="#b83232",
+            command=lambda: AutoCOCApp._stop(self),
+            state="disabled",
         )
-        ctk.CTkButton(header, text="Tạm dừng", state="disabled").pack(side="right", padx=6)
-        ctk.CTkButton(header, text="Bắt đầu", state="disabled").pack(side="right", padx=6)
+        self.stop_button.pack(side="right", padx=6)
+        self.pause_button = ctk.CTkButton(
+            header,
+            text="Tạm dừng",
+            command=lambda: AutoCOCApp._toggle_pause(self),
+            state="disabled",
+        )
+        self.pause_button.pack(side="right", padx=6)
+        self.start_button = ctk.CTkButton(
+            header,
+            text="Bắt đầu",
+            command=lambda: AutoCOCApp._start(self),
+            state="disabled",
+        )
+        self.start_button.pack(side="right", padx=6)
 
     def _build_navigation(self) -> None:
         navigation = ctk.CTkFrame(self, width=210, corner_radius=0)
@@ -129,12 +156,9 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self._build_connection_settings(settings)
         if mode is BotMode.MAIN_VILLAGE:
             self._build_resource_settings(settings)
-        if mode is not BotMode.CLAN_GAMES:
             self._build_wall_settings(settings, mode)
         else:
-            ctk.CTkLabel(settings, text="Cài đặt Trò chơi Hội đang dùng cấu hình mặc định.").pack(
-                padx=12, pady=12
-            )
+            ctk.CTkLabel(settings, text=self._mode_message(mode)).pack(padx=12, pady=12)
         self._build_monitor()
 
     def _build_connection_settings(self, parent: ctk.CTkScrollableFrame) -> None:
@@ -168,6 +192,15 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             command=self._start_device_scan,
         )
         self.scan_button.pack(side="left", padx=(10, 0))
+        self.live_input = ctk.BooleanVar(
+            value=getattr(self.view_model.config, "allow_live_input", False)
+        )
+        ctk.CTkCheckBox(
+            section,
+            text="Cho phép thao tác trực tiếp (cho phép chạm/vuốt)",
+            variable=self.live_input,
+            command=lambda: AutoCOCApp._save_live_input(self),
+        ).pack(anchor="w", padx=12, pady=(0, 10))
         self._render_device_controls()
 
     def _build_monitor(self) -> None:
@@ -215,6 +248,22 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             entry = ctk.CTkEntry(row, textvariable=variable)
             entry.pack(side="left", fill="x", expand=True)
             entry.bind("<FocusOut>", self._save_main_settings)
+        direction_row = ctk.CTkFrame(section, fg_color="transparent")
+        direction_row.pack(fill="x", padx=12, pady=4)
+        ctk.CTkLabel(direction_row, text="Hướng thả quân", width=180, anchor="w").pack(
+            side="left"
+        )
+        self.deployment_direction = ctk.StringVar(
+            value=str(
+                getattr(self.view_model.config.main_village, "deployment_direction", "top_left")
+            )
+        )
+        ctk.CTkOptionMenu(
+            direction_row,
+            values=list(DEPLOYMENT_DIRECTIONS),
+            variable=self.deployment_direction,
+            command=lambda value: AutoCOCApp._save_deployment_direction(self, value),
+        ).pack(side="left", fill="x", expand=True)
 
     def _build_wall_settings(self, parent: ctk.CTkScrollableFrame, mode: BotMode) -> None:
         section = ctk.CTkFrame(parent)
@@ -288,9 +337,80 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
                 "Số trận phải là số nguyên lớn hơn 0.",
             )
 
+    def _save_live_input(self) -> None:
+        self.view_model.set_allow_live_input(self.live_input.get())
+        AutoCOCApp._sync_runtime_controls(self)
+
+    def _save_deployment_direction(self, value: str) -> None:
+        try:
+            self.view_model.set_deployment_direction(Direction(value))
+        except ValueError:
+            messagebox.showerror("Cấu hình không hợp lệ", "Hướng thả quân không hợp lệ.")
+
+    @staticmethod
+    def _mode_message(mode: BotMode) -> str:
+        return "" if mode is BotMode.MAIN_VILLAGE else "Chưa triển khai"
+
+    def _can_start(self) -> bool:
+        return (
+            self.view_model.config.selected_mode is BotMode.MAIN_VILLAGE
+            and self.view_model.config.allow_live_input
+            and self.view_model.has_verified_session
+        )
+
+    def _sync_runtime_controls(self) -> None:
+        controller = getattr(self, "controller", None)
+        if controller is None:
+            return
+        state = controller.state
+        running = state in {BotState.RUNNING, BotState.PAUSED}
+        busy = running or state is BotState.STOPPING
+        start = getattr(self, "start_button", None)
+        pause = getattr(self, "pause_button", None)
+        stop = getattr(self, "stop_button", None)
+        if start is not None:
+            start.configure(
+                state="disabled" if busy or not AutoCOCApp._can_start(self) else "normal"
+            )
+        if pause is not None:
+            pause.configure(
+                text="Tiếp tục" if state is BotState.PAUSED else "Tạm dừng",
+                state="normal" if running else "disabled",
+            )
+        if stop is not None:
+            stop.configure(state="normal" if running else "disabled")
+
+    def _start(self) -> None:
+        if not AutoCOCApp._can_start(self):
+            AutoCOCApp._sync_runtime_controls(self)
+            return
+        session = self.view_model.connected_session
+        if session is None:
+            AutoCOCApp._sync_runtime_controls(self)
+            return
+        runtime = self.runtime_factory(
+            cast(DeviceSession, session),
+            self.view_model.snapshot_config(),
+            self.event_bus,
+        )
+        self.controller.start(BotMode.MAIN_VILLAGE, runtime.worker)
+        AutoCOCApp._sync_runtime_controls(self)
+
+    def _toggle_pause(self) -> None:
+        if self.controller.state is BotState.PAUSED:
+            self.controller.resume()
+        elif self.controller.state is BotState.RUNNING:
+            self.controller.pause()
+        AutoCOCApp._sync_runtime_controls(self)
+
+    def _stop(self) -> None:
+        self.controller.stop()
+        AutoCOCApp._sync_runtime_controls(self)
+
     def _mode_changed(self, label: str) -> None:
         self.view_model.set_mode(MODE_LABELS[label])
         self._render_mode_page()
+        AutoCOCApp._sync_runtime_controls(self)
 
     def _start_device_scan(self) -> None:
         if self._closed or not self._device_scan.start():
@@ -360,6 +480,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             endpoint = self.device_endpoint.get()
             candidate = self.view_model.candidate_for_endpoint(endpoint)
             self.view_model.connect_selected(candidate)
+            AutoCOCApp._sync_runtime_controls(self)
         except Exception as error:
             messagebox.showerror("Kết nối thất bại", str(error))
 
@@ -381,6 +502,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self.status_label.configure(text=f"MuMu: {self.view_model.status}")
         self.endpoint_label.configure(text=self.view_model.endpoint)
         self.resolution_label.configure(text=self.view_model.resolution)
+        AutoCOCApp._sync_runtime_controls(self)
         events = self.event_bus.drain(limit=MAX_EVENTS_PER_TICK)
         if events:
             event = next(
@@ -414,6 +536,10 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         if self._closed:
             return False
         self._closed = True
+        controller = getattr(self, "controller", None)
+        if controller is not None:
+            controller.stop()
+            controller.join(2.0)
         self._device_scan.close()
         self._cancel_refresh()
         return True
