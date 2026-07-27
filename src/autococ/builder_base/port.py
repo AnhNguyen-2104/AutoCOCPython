@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 import numpy as np
@@ -16,7 +17,7 @@ from autococ.builder_base.deployment import (
 from autococ.builder_base.models import BuilderObservation, BuilderScene
 from autococ.builder_base.vision import BuilderBaseVision
 from autococ.config.models import BuilderBaseSettings
-from autococ.controller import CancellationToken
+from autococ.controller import CancellationToken, CancelledError
 from autococ.vision.geometry import Point
 
 if TYPE_CHECKING:
@@ -69,8 +70,15 @@ class BuilderBaseDevicePort:
         *,
         min_scene_confidence: float = MIN_SCENE_CONFIDENCE,
     ) -> None:
-        if not 0.0 <= min_scene_confidence <= 1.0:
-            raise ValueError("min_scene_confidence must be between 0.0 and 1.0")
+        if (
+            isinstance(min_scene_confidence, bool)
+            or not isinstance(min_scene_confidence, (int, float))
+            or not math.isfinite(min_scene_confidence)
+            or not MIN_SCENE_CONFIDENCE <= min_scene_confidence <= 1.0
+        ):
+            raise ValueError(
+                f"min_scene_confidence must be between {MIN_SCENE_CONFIDENCE} and 1.0"
+            )
         self._session = cast(DeviceInput, session)
         self._vision = cast(VisionInput, vision)
         self._executor = cast(DeploymentInput, executor)
@@ -123,6 +131,8 @@ class BuilderBaseDevicePort:
         )
 
     def deploy(self, token: CancellationToken, *, stage: Literal[1, 2]) -> None:
+        if stage not in (1, 2):
+            raise SafetyStop("Builder Base deployment stage must be 1 or 2")
         token.checkpoint()
         observation, frame = self._observe_frame()
         expected = BuilderScene.STAGE1_PREP if stage == 1 else BuilderScene.STAGE2_BATTLE
@@ -136,7 +146,7 @@ class BuilderBaseDevicePort:
                 token=token,
                 allow_empty=stage == 2,
             )
-        except SafetyStop:
+        except (CancelledError, SafetyStop):
             raise
         except Exception as error:
             raise SafetyStop("Validated Builder Base deployment could not be executed") from error
@@ -186,11 +196,16 @@ class BuilderBaseDevicePort:
             if until_ability_s > 0.0:
                 continue
             ability_attempts += 1
-            if self._can_attempt_ability(observation):
-                if observation.ability_center is None:
+            current = self.observe(token)
+            if current.scene is BuilderScene.RESULT and self.scene_is_confirmed(current):
+                return BattleOutcome.RESULT
+            if stage == 1 and self._two_stage_enabled and self._is_second_stage_ready(current):
+                return BattleOutcome.SECOND_STAGE
+            if self._can_attempt_ability(current, stage=stage):
+                if current.ability_center is None:
                     self._skipped_ability_attempts += 1
                 else:
-                    self.use_ability(observation, token)
+                    self.use_ability(current, token)
             if ability_attempts >= self._ability_max_uses:
                 until_ability_s = float("inf")
             else:
@@ -252,11 +267,11 @@ class BuilderBaseDevicePort:
             and observation.damage_confidence >= MIN_DAMAGE_CONFIDENCE
         )
 
-    def _can_attempt_ability(self, observation: BuilderObservation) -> bool:
-        return self.scene_is_confirmed(observation) and observation.scene in (
-            BuilderScene.BATTLE,
-            BuilderScene.STAGE2_BATTLE,
-        )
+    def _can_attempt_ability(
+        self, observation: BuilderObservation, *, stage: Literal[1, 2]
+    ) -> bool:
+        expected = BuilderScene.BATTLE if stage == 1 else BuilderScene.STAGE2_BATTLE
+        return self.scene_is_confirmed(observation) and observation.scene is expected
 
 
 def _setting_float(settings: BuilderBaseSettings, name: str, default: float) -> float:

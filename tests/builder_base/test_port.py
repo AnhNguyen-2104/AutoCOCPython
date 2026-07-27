@@ -11,6 +11,7 @@ import pytest
 from autococ.builder_base.engine import BattleOutcome
 from autococ.builder_base.models import BuilderObservation, BuilderScene, Viewport
 from autococ.builder_base.port import BuilderBaseDevicePort, SafetyStop
+from autococ.controller import CancelledError
 from autococ.vision.geometry import Point
 
 
@@ -28,6 +29,20 @@ class FakeToken:
         self.checkpoint()
         self.waits.append(seconds)
         self.cancelled = self.cancel_after_wait
+
+
+@dataclass
+class CancelOnCheckpointToken:
+    stop_at_checkpoint: int
+    checkpoints: int = 0
+
+    def checkpoint(self) -> None:
+        self.checkpoints += 1
+        if self.checkpoints == self.stop_at_checkpoint:
+            raise CancelledError
+
+    def wait(self, seconds: float) -> None:
+        self.checkpoint()
 
 
 @dataclass
@@ -172,6 +187,27 @@ def test_port_checks_cancellation_and_revoked_session_before_input() -> None:
     assert session.actions == []
 
 
+@pytest.mark.parametrize("stage", [1, 2])
+def test_deployment_propagates_cancellation_from_the_executor(stage: int) -> None:
+    scene = BuilderScene.STAGE1_PREP if stage == 1 else BuilderScene.STAGE2_BATTLE
+    port, session, executor = port_for(
+        {
+            1: observation(
+                scene,
+                damage=100 if stage == 2 else None,
+                damage_confidence=0.95 if stage == 2 else 0.0,
+            )
+        },
+        frames=[1],
+    )
+
+    with pytest.raises(CancelledError):
+        port.deploy(CancelOnCheckpointToken(stop_at_checkpoint=2), stage=stage)
+
+    assert executor.calls == []
+    assert session.actions == []
+
+
 def test_polling_uses_fresh_frames_and_stops_after_bounded_waits() -> None:
     port, session, _ = port_for(
         {
@@ -245,9 +281,10 @@ def test_missing_ability_center_is_recorded_without_input() -> None:
     port, session, _ = port_for(
         {
             1: observation(BuilderScene.BATTLE, ability=None),
-            2: observation(BuilderScene.RESULT, returned=Point(1, 1)),
+            2: observation(BuilderScene.BATTLE, ability=None),
+            3: observation(BuilderScene.RESULT, returned=Point(1, 1)),
         },
-        frames=[1, 2],
+        frames=[1, 2, 3],
     )
 
     outcome = port.monitor_battle(FakeToken(), stage=1)
@@ -255,6 +292,100 @@ def test_missing_ability_center_is_recorded_without_input() -> None:
     assert outcome is BattleOutcome.RESULT
     assert port.skipped_ability_attempts == 1
     assert session.actions == []
+
+
+def test_ability_is_not_tapped_from_a_frame_that_became_result_during_wait() -> None:
+    port, session, _ = port_for(
+        {
+            1: observation(BuilderScene.BATTLE, ability=Point(31, 41)),
+            2: observation(BuilderScene.RESULT, returned=Point(1, 1)),
+        },
+        frames=[1, 2],
+    )
+
+    assert port.monitor_battle(FakeToken(), stage=1) is BattleOutcome.RESULT
+
+    assert session.actions == []
+
+
+def test_ability_is_not_tapped_when_the_current_frame_changed_battle_stage() -> None:
+    port, session, _ = port_for(
+        {
+            1: observation(BuilderScene.BATTLE, ability=Point(31, 41)),
+            2: observation(
+                BuilderScene.STAGE2_BATTLE,
+                ability=Point(32, 42),
+                damage=100,
+                damage_confidence=0.95,
+            ),
+            3: observation(BuilderScene.RESULT, returned=Point(1, 1)),
+        },
+        frames=[1, 2, 3],
+        two_stage_enabled=False,
+    )
+
+    assert port.monitor_battle(FakeToken(), stage=1) is BattleOutcome.RESULT
+
+    assert session.actions == []
+
+
+def test_cancellation_during_ability_wait_prevents_the_next_capture_and_input() -> None:
+    port, session, _ = port_for(
+        {
+            1: observation(BuilderScene.BATTLE, ability=Point(31, 41)),
+            2: observation(BuilderScene.RESULT, returned=Point(1, 1)),
+        },
+        frames=[1, 2],
+    )
+
+    with pytest.raises(RuntimeError, match="cancelled"):
+        port.monitor_battle(FakeToken(cancel_after_wait=True), stage=1)
+
+    assert session.actions == []
+    assert len(session.frames) == 1
+
+
+@pytest.mark.parametrize("minimum", [0.899, float("inf"), float("nan"), True])
+def test_port_rejects_scene_thresholds_below_the_safety_floor_or_invalid(minimum: object) -> None:
+    with pytest.raises(ValueError):
+        BuilderBaseDevicePort(
+            FakeSession(),
+            FakeVision({}),
+            FakeExecutor(),
+            SimpleNamespace(two_stage_enabled=True),
+            min_scene_confidence=minimum,  # type: ignore[arg-type]
+        )
+
+
+def test_port_accepts_exact_scene_threshold_safety_floor() -> None:
+    port = BuilderBaseDevicePort(
+        FakeSession(),
+        FakeVision({}),
+        FakeExecutor(),
+        SimpleNamespace(two_stage_enabled=True),
+        min_scene_confidence=0.90,
+    )
+
+    assert not port.scene_is_confirmed(observation(BuilderScene.HOME, confidence=0.899))
+
+
+def test_invalid_runtime_stage_fails_before_capture_or_input() -> None:
+    port, session, executor = port_for(
+        {
+            1: observation(
+                BuilderScene.STAGE2_BATTLE,
+                damage=100,
+                damage_confidence=0.95,
+            )
+        },
+        frames=[1],
+    )
+
+    with pytest.raises(SafetyStop, match="stage must be 1 or 2"):
+        port.deploy(FakeToken(), stage=3)  # type: ignore[arg-type]
+
+    assert executor.calls == []
+    assert len(session.frames) == 1
 
 
 def test_one_stage_monitor_waits_for_result_instead_of_second_stage() -> None:

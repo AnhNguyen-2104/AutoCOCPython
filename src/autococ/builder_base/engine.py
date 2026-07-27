@@ -93,6 +93,7 @@ class BuilderBaseEngine:
                 result = self._wait_for(token, BuilderScene.RESULT, RESULT_TIMEOUT_S)
                 self._transition(token, self._port.return_home, result)
                 returned_home = self._wait_for(token, BuilderScene.HOME, HOME_TIMEOUT_S)
+                token.checkpoint()
                 completed += 1
                 self._publish("returned_home", completed=completed)
         except SafetyStop as error:

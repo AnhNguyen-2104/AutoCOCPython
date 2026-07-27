@@ -15,10 +15,11 @@ from autococ.events import EventBus
 class FakeToken:
     stop_at_checkpoint: int | None = None
     checkpoints: int = 0
+    cancelled: bool = False
 
     def checkpoint(self) -> None:
         self.checkpoints += 1
-        if self.stop_at_checkpoint == self.checkpoints:
+        if self.cancelled or self.stop_at_checkpoint == self.checkpoints:
             raise RuntimeError("stopped")
 
     def wait(self, seconds: float) -> None:
@@ -31,34 +32,40 @@ class FakePort:
     outcomes: deque[BattleOutcome]
     calls: list[str] = field(default_factory=list)
     confirmed: bool = True
+    cancel_after_call: str | None = None
+
+    def _record(self, token: FakeToken, call: str) -> None:
+        self.calls.append(call)
+        if call == self.cancel_after_call:
+            token.cancelled = True
 
     def observe(self, token: FakeToken) -> BuilderObservation:
-        self.calls.append("observe:home")
+        self._record(token, "observe:home")
         return self.observations.popleft()
 
     def scene_is_confirmed(self, candidate: BuilderObservation) -> bool:
         return self.confirmed and candidate.confidence >= 0.90
 
     def open_attack(self, candidate: BuilderObservation, token: FakeToken) -> None:
-        self.calls.append("open_attack")
+        self._record(token, "open_attack")
 
     def find_match(self, candidate: BuilderObservation, token: FakeToken) -> None:
-        self.calls.append("find_match")
+        self._record(token, "find_match")
 
     def deploy(self, token: FakeToken, *, stage: int) -> None:
-        self.calls.append(f"deploy:stage{stage}")
+        self._record(token, f"deploy:stage{stage}")
 
     def monitor_battle(self, token: FakeToken, *, stage: int) -> BattleOutcome:
-        self.calls.append(f"monitor:stage{stage}")
+        self._record(token, f"monitor:stage{stage}")
         return self.outcomes.popleft()
 
     def return_home(self, candidate: BuilderObservation, token: FakeToken) -> None:
-        self.calls.append("return_home")
+        self._record(token, "return_home")
 
     def wait_for_scene(
         self, token: FakeToken, expected: BuilderScene, *, timeout_s: float
     ) -> BuilderObservation:
-        self.calls.append(f"wait:{expected.value}")
+        self._record(token, f"wait:{expected.value}")
         return self.observations.popleft()
 
 
@@ -70,6 +77,38 @@ def engine(
     port: FakePort, settings: BuilderBaseSettings | None = None, **kwargs: object
 ) -> BuilderBaseEngine:
     return BuilderBaseEngine(port, settings or BuilderBaseSettings(), EventBus(), **kwargs)
+
+
+def one_stage_port(*, cancel_after_call: str | None = None) -> FakePort:
+    return FakePort(
+        deque(
+            [
+                observation(BuilderScene.HOME),
+                observation(BuilderScene.MATCH_MENU),
+                observation(BuilderScene.STAGE1_PREP),
+                observation(BuilderScene.RESULT),
+                observation(BuilderScene.HOME),
+            ]
+        ),
+        deque([BattleOutcome.RESULT]),
+        cancel_after_call=cancel_after_call,
+    )
+
+
+def two_stage_port(*, cancel_after_call: str | None = None) -> FakePort:
+    return FakePort(
+        deque(
+            [
+                observation(BuilderScene.HOME),
+                observation(BuilderScene.MATCH_MENU),
+                observation(BuilderScene.STAGE1_PREP),
+                observation(BuilderScene.RESULT),
+                observation(BuilderScene.HOME),
+            ]
+        ),
+        deque([BattleOutcome.SECOND_STAGE, BattleOutcome.RESULT]),
+        cancel_after_call=cancel_after_call,
+    )
 
 
 def test_two_stage_flow_has_the_exact_confirmed_order() -> None:
@@ -230,3 +269,126 @@ def test_checkpoint_prevents_return_home_after_cancellation() -> None:
         )
 
     assert "return_home" not in port.calls
+
+
+@pytest.mark.parametrize(
+    ("stop_at", "expected_calls"),
+    [
+        (1, []),
+        (2, ["observe:home"]),
+        (3, ["observe:home", "open_attack"]),
+        (4, ["observe:home", "open_attack", "wait:match_menu"]),
+        (5, ["observe:home", "open_attack", "wait:match_menu", "find_match"]),
+        (
+            6,
+            ["observe:home", "open_attack", "wait:match_menu", "find_match", "wait:stage1_prep"],
+        ),
+        (
+            7,
+            [
+                "observe:home",
+                "open_attack",
+                "wait:match_menu",
+                "find_match",
+                "wait:stage1_prep",
+                "deploy:stage1",
+            ],
+        ),
+        (
+            8,
+            [
+                "observe:home",
+                "open_attack",
+                "wait:match_menu",
+                "find_match",
+                "wait:stage1_prep",
+                "deploy:stage1",
+                "monitor:stage1",
+            ],
+        ),
+        (
+            9,
+            [
+                "observe:home",
+                "open_attack",
+                "wait:match_menu",
+                "find_match",
+                "wait:stage1_prep",
+                "deploy:stage1",
+                "monitor:stage1",
+                "wait:result",
+            ],
+        ),
+        (
+            10,
+            [
+                "observe:home",
+                "open_attack",
+                "wait:match_menu",
+                "find_match",
+                "wait:stage1_prep",
+                "deploy:stage1",
+                "monitor:stage1",
+                "wait:result",
+                "return_home",
+            ],
+        ),
+    ],
+)
+def test_cancellation_before_each_engine_port_call_stops_at_that_checkpoint(
+    stop_at: int, expected_calls: list[str]
+) -> None:
+    port = one_stage_port()
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        engine(port, settings=BuilderBaseSettings(two_stage_enabled=False)).run(
+            FakeToken(stop_at_checkpoint=stop_at)
+        )
+
+    assert port.calls == expected_calls
+
+
+@pytest.mark.parametrize(
+    "cancel_after_call",
+    [
+        "observe:home",
+        "open_attack",
+        "wait:match_menu",
+        "find_match",
+        "wait:stage1_prep",
+        "deploy:stage1",
+        "monitor:stage1",
+        "wait:result",
+        "return_home",
+        "wait:home",
+    ],
+)
+def test_cancellation_after_each_engine_port_call_prevents_later_calls(
+    cancel_after_call: str,
+) -> None:
+    port = one_stage_port(cancel_after_call=cancel_after_call)
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        engine(port, settings=BuilderBaseSettings(two_stage_enabled=False)).run(FakeToken())
+
+    assert port.calls[-1] == cancel_after_call
+
+
+@pytest.mark.parametrize(
+    ("stop_at", "cancel_after_call", "expected_last_call"),
+    [
+        (8, None, "monitor:stage1"),
+        (9, None, "deploy:stage2"),
+        (None, "deploy:stage2", "deploy:stage2"),
+        (None, "monitor:stage2", "monitor:stage2"),
+    ],
+)
+def test_two_stage_cancellation_stops_before_or_after_each_second_stage_port_call(
+    stop_at: int | None, cancel_after_call: str | None, expected_last_call: str
+) -> None:
+    port = two_stage_port(cancel_after_call=cancel_after_call)
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        engine(port).run(FakeToken(stop_at_checkpoint=stop_at))
+
+    assert port.calls[-1] == expected_last_call
