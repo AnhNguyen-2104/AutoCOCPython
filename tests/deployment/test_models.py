@@ -80,3 +80,29 @@ def test_program_schema_and_builtin_catalog_are_immutable() -> None:
         BUILTIN_ICONS["dragon"]["troops"] = "anything.png"  # type: ignore[index]
     with pytest.raises(TypeError):
         program.coordinate_sets["@troops"] = ()  # type: ignore[index]
+
+
+def test_nested_action_and_program_collections_cannot_be_mutated() -> None:
+    program = DeploymentProgram.model_validate(
+        {
+            "coordinate_sets": {"@troops": [[800, 450]]},
+            "actions": [
+                troop_action(coords="@custom", custom_points=[[800, 450]]),
+                {"type": "use_ability", "hero_name": "gq.png", "hero_names": ["gq.png"]},
+            ],
+        }
+    )
+    troop, ability = program.actions
+    assert troop.custom_points == ((800, 450),)
+    assert ability.hero_names == ("gq.png",)
+
+    with pytest.raises(AttributeError):
+        program.actions.append(troop)  # type: ignore[attr-defined]
+    with pytest.raises(AttributeError):
+        troop.custom_points.append((1, 1))  # type: ignore[union-attr]
+    with pytest.raises(TypeError):
+        troop.custom_points[0][0] = 1  # type: ignore[index]
+    with pytest.raises(AttributeError):
+        ability.hero_names.append("king.png")  # type: ignore[union-attr]
+    assert troop.custom_points == ((800, 450),)
+    assert ability.hero_names == ("gq.png",)

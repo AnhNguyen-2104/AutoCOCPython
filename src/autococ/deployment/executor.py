@@ -24,7 +24,6 @@ from autococ.deployment.models import (
     UseAbilityAction,
 )
 from autococ.vision.geometry import Point, Rect, ScreenGeometry
-from autococ.vision.templates import TemplateMatcher
 
 _ICON_THRESHOLD = 0.85
 _BOTTOM_BAR_FRACTION = 0.28
@@ -77,12 +76,10 @@ class DeploymentExecutor:
         assets: DeploymentAssets,
         *,
         gem_exclusions: Sequence[Rect] = (),
-        matcher: TemplateMatcher | None = None,
     ) -> None:
         self._session = session
         self._assets = assets
         self._gem_exclusions = tuple(gem_exclusions)
-        self._matcher = matcher or TemplateMatcher()
         self._discovery_swipes = 0
         self._latest_discovery_frame: NDArray[np.uint8] | None = None
 

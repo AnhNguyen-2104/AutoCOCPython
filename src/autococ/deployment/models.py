@@ -39,13 +39,13 @@ def _validate_template_name(value: str) -> str:
 
 class _PointAction(_StrictModel):
     coords: CoordinateReference
-    custom_points: list[list[StrictInt]] | None = None
+    custom_points: tuple[tuple[StrictInt, StrictInt], ...] | None = None
 
     @field_validator("custom_points")
     @classmethod
     def validate_custom_points(
-        cls, value: list[list[StrictInt]] | None
-    ) -> list[list[StrictInt]] | None:
+        cls, value: tuple[tuple[StrictInt, StrictInt], ...] | None
+    ) -> tuple[tuple[StrictInt, StrictInt], ...] | None:
         if value is None:
             return None
         if not value:
@@ -113,7 +113,7 @@ class DelayAction(_StrictModel):
 class UseAbilityAction(_StrictModel):
     type: Literal["use_ability"]
     hero_name: str
-    hero_names: list[str] | None = None
+    hero_names: tuple[str, ...] | None = None
 
     @field_validator("hero_name")
     @classmethod
@@ -122,12 +122,14 @@ class UseAbilityAction(_StrictModel):
 
     @field_validator("hero_names")
     @classmethod
-    def validate_ability_hero_names(cls, value: list[str] | None) -> list[str] | None:
+    def validate_ability_hero_names(
+        cls, value: tuple[str, ...] | None
+    ) -> tuple[str, ...] | None:
         if value is None:
             return None
         if not value:
             raise ValueError("hero_names must not be empty")
-        return [name if name == "all" else _validate_template_name(name) for name in value]
+        return tuple(name if name == "all" else _validate_template_name(name) for name in value)
 
 
 type DeploymentAction = Annotated[
@@ -141,7 +143,7 @@ class DeploymentProgram(_StrictModel):
     coordinate_sets: Mapping[CoordinateReference, tuple[tuple[StrictInt, StrictInt], ...]] = (
         Field(default_factory=dict)
     )
-    actions: Annotated[list[DeploymentAction], Field(max_length=200)]
+    actions: Annotated[tuple[DeploymentAction, ...], Field(max_length=200)]
 
     @field_validator("name")
     @classmethod
@@ -159,6 +161,6 @@ class DeploymentProgram(_StrictModel):
         for reference, points in value.items():
             if reference == "@custom":
                 raise ValueError("@custom points belong on individual actions")
-            _PointAction(coords="@custom", custom_points=[list(point) for point in points])
+            _PointAction(coords="@custom", custom_points=points)
             frozen[reference] = points
         return MappingProxyType(frozen)
