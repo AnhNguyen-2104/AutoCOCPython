@@ -1,5 +1,6 @@
 import argparse
 import shutil
+import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Protocol
@@ -38,6 +39,19 @@ class DiagnosticViewModel(Protocol):
 
 AdbLocator = Callable[[str], str | None]
 ExecutableDiscovery = Callable[[], Iterable[Path]]
+
+
+def application_base_dir(
+    *,
+    frozen: bool | None = None,
+    executable: Path | None = None,
+    source_file: Path | None = None,
+) -> Path:
+    """Return the packaged executable directory or the source project root."""
+    is_frozen = bool(getattr(sys, "frozen", False)) if frozen is None else frozen
+    if is_frozen:
+        return (executable or Path(sys.executable)).resolve().parent
+    return (source_file or Path(__file__)).resolve().parents[2]
 
 
 def running_mumu_executables() -> list[Path]:
@@ -152,7 +166,7 @@ def main() -> None:
         default=Path("diagnostics") / "mumu.png",
     )
     arguments = parser.parse_args()
-    base_dir = Path.cwd()
+    base_dir = application_base_dir()
     view_model = build_view_model(base_dir)
     if arguments.diagnose:
         path = run_diagnostics(view_model, arguments.diagnostic_output)

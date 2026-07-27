@@ -4,6 +4,8 @@ from threading import Event, Lock, Thread, settrace
 from types import FrameType
 from unittest.mock import patch
 
+import pytest
+
 from autococ.controller import BotController, CancellationToken, CancelledError
 from autococ.domain import BotMode
 from autococ.events import BotEvent, BotState, EventBus
@@ -43,6 +45,34 @@ def test_worker_exception_leaves_controller_in_terminal_error_state() -> None:
     assert [(event.state, event.message) for event in events.drain()] == [
         (BotState.RUNNING, "Started main_village"),
         (BotState.ERROR, "capture failed"),
+    ]
+
+
+def test_start_publishes_running_before_the_worker_thread_can_run() -> None:
+    class DeferredThread:
+        def __init__(self, *, target: object, name: str, daemon: bool) -> None:
+            self.target = target
+            self.name = name
+            self.daemon = daemon
+
+        def start(self) -> None:
+            return
+
+        def join(self, timeout: float | None = None) -> None:
+            del timeout
+
+    events = EventBus()
+    controller = BotController(events)
+
+    with patch("autococ.controller.Thread", DeferredThread):
+        controller.start(BotMode.MAIN_VILLAGE, lambda _mode, _token: None)
+
+        assert controller.state is BotState.RUNNING
+        with pytest.raises(RuntimeError, match="already running"):
+            controller.start(BotMode.MAIN_VILLAGE, lambda _mode, _token: None)
+
+    assert [(event.state, event.message) for event in events.drain()] == [
+        (BotState.RUNNING, "Started main_village"),
     ]
 
 

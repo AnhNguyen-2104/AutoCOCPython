@@ -60,8 +60,18 @@ class DashboardViewModel:
         self._online_candidates = {
             candidate.endpoint: candidate
             for candidate in candidates
-            if candidate.connected
+            if candidate.connected and candidate.source == "process"
         }
+        connected = self._connected_candidate
+        if connected is not None and connected.endpoint not in self._online_candidates:
+            self._session = None
+            self._connected_candidate = None
+            self.status = "Chưa kết nối"
+            self.endpoint = "—"
+            self.resolution = "—"
+            if self.config.allow_live_input:
+                self.config.allow_live_input = False
+                self.save()
         if not self._online_candidates:
             return None
 
@@ -108,11 +118,15 @@ class DashboardViewModel:
     @property
     def has_verified_session(self) -> bool:
         candidate = self._connected_candidate
+        current = (
+            self._online_candidates.get(candidate.endpoint) if candidate is not None else None
+        )
         return (
             self._session is not None
             and candidate is not None
-            and candidate.connected
-            and candidate.source == "process"
+            and current is not None
+            and current.connected
+            and current.source == "process"
         )
 
     def snapshot_config(self) -> AppConfig:

@@ -219,6 +219,22 @@ def test_build_view_model_resolves_bundled_adb_from_base_dir_when_cwd_differs(
     assert view_model.adapter.runner.adb_path == bundled_adb
 
 
+def test_application_base_dir_is_independent_of_the_current_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project_root = tmp_path / "project"
+    source_file = project_root / "src" / "autococ" / "__main__.py"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    assert entry_point.application_base_dir(source_file=source_file) == project_root
+    assert entry_point.application_base_dir(
+        frozen=True,
+        executable=tmp_path / "packaged" / "autococ.exe",
+    ) == tmp_path / "packaged"
+
+
 def test_main_diagnose_prints_the_created_screenshot_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

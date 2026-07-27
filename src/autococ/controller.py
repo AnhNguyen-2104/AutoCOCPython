@@ -66,10 +66,6 @@ class BotController:
         must reach its next token checkpoint before it observes a later stop.
         """
         def run() -> None:
-            with self._lock:
-                if not self._stopped.is_set():
-                    state = BotState.RUNNING if self._resumed.is_set() else BotState.PAUSED
-                    self._set_state_locked(state, f"Started {mode.value}")
             try:
                 token.checkpoint()
                 worker(mode, token)
@@ -91,6 +87,8 @@ class BotController:
                 raise RuntimeError("Bot worker is already running")
             self._stopped.clear()
             token = CancellationToken(self._stopped, self._resumed)
+            state = BotState.RUNNING if self._resumed.is_set() else BotState.PAUSED
+            self._set_state_locked(state, f"Started {mode.value}")
             self._thread = Thread(target=run, name="autococ-bot", daemon=True)
             self._thread.start()
 

@@ -67,6 +67,28 @@ def test_view_model_connects_and_exposes_device_state(tmp_path: Path) -> None:
     assert store.load() == AppConfig()
 
 
+def test_lost_verified_endpoint_clears_session_disarms_live_input_and_blocks_start(
+    tmp_path: Path,
+) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    candidate = view_model.refresh_online_devices()[0]
+    view_model.apply_online_devices([candidate], current_endpoint=candidate.endpoint)
+    view_model.connect_selected(candidate)
+    view_model.set_allow_live_input(True)
+
+    assert view_model.has_verified_session is True
+    assert view_model.connected_session is not None
+
+    view_model.apply_online_devices([], current_endpoint=None)
+    app = cast(AutoCOCApp, SimpleNamespace(view_model=view_model))
+
+    assert view_model.connected_session is None
+    assert view_model.has_verified_session is False
+    assert view_model.config.allow_live_input is False
+    assert view_model.store.load().allow_live_input is False
+    assert AutoCOCApp._can_start(app) is False
+
+
 def test_view_model_passes_manual_endpoint_to_discovery(tmp_path: Path) -> None:
     observed: list[str | None] = []
 

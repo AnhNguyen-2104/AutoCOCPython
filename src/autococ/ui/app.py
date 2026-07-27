@@ -49,6 +49,9 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self.controller = controller
         self.event_bus = event_bus
         self.runtime_factory = runtime_factory
+        self._bot_state = BotState.IDLE
+        self._start_requested = False
+        self._stop_requested = False
         self._closed = False
         self._after_id: str | None = None
         self._device_endpoints: tuple[str, ...] = ()
@@ -359,12 +362,11 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         )
 
     def _sync_runtime_controls(self) -> None:
-        controller = getattr(self, "controller", None)
-        if controller is None:
-            return
-        state = controller.state
+        state = getattr(self, "_bot_state", BotState.IDLE)
         running = state in {BotState.RUNNING, BotState.PAUSED}
-        busy = running or state is BotState.STOPPING
+        start_requested = getattr(self, "_start_requested", False)
+        stop_requested = getattr(self, "_stop_requested", False)
+        busy = running or state is BotState.STOPPING or start_requested or stop_requested
         start = getattr(self, "start_button", None)
         pause = getattr(self, "pause_button", None)
         stop = getattr(self, "stop_button", None)
@@ -375,13 +377,13 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         if pause is not None:
             pause.configure(
                 text="Tiếp tục" if state is BotState.PAUSED else "Tạm dừng",
-                state="normal" if running else "disabled",
+                state="normal" if running and not stop_requested else "disabled",
             )
         if stop is not None:
-            stop.configure(state="normal" if running else "disabled")
+            stop.configure(state="normal" if running and not stop_requested else "disabled")
 
     def _start(self) -> None:
-        if not AutoCOCApp._can_start(self):
+        if getattr(self, "_start_requested", False) or not AutoCOCApp._can_start(self):
             AutoCOCApp._sync_runtime_controls(self)
             return
         session = self.view_model.connected_session
@@ -394,17 +396,19 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             self.event_bus,
         )
         self.controller.start(BotMode.MAIN_VILLAGE, runtime.worker)
+        self._start_requested = True
         AutoCOCApp._sync_runtime_controls(self)
 
     def _toggle_pause(self) -> None:
-        if self.controller.state is BotState.PAUSED:
+        if self._bot_state is BotState.PAUSED:
             self.controller.resume()
-        elif self.controller.state is BotState.RUNNING:
+        elif self._bot_state is BotState.RUNNING:
             self.controller.pause()
         AutoCOCApp._sync_runtime_controls(self)
 
     def _stop(self) -> None:
         self.controller.stop()
+        self._stop_requested = True
         AutoCOCApp._sync_runtime_controls(self)
 
     def _mode_changed(self, label: str) -> None:
@@ -502,7 +506,6 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self.status_label.configure(text=f"MuMu: {self.view_model.status}")
         self.endpoint_label.configure(text=self.view_model.endpoint)
         self.resolution_label.configure(text=self.view_model.resolution)
-        AutoCOCApp._sync_runtime_controls(self)
         events = self.event_bus.drain(limit=MAX_EVENTS_PER_TICK)
         if events:
             event = next(
@@ -513,7 +516,14 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
                 ),
                 events[-1],
             )
+            self._bot_state = event.state
+            if event.state in {BotState.IDLE, BotState.ERROR}:
+                self._start_requested = False
+                self._stop_requested = False
+            elif event.state is BotState.RUNNING:
+                self._start_requested = False
             self.event_label.configure(text=f"Bot: {event.message}")
+        AutoCOCApp._sync_runtime_controls(self)
         self._schedule_refresh()
 
     def _schedule_refresh(self) -> None:

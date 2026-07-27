@@ -108,15 +108,22 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
     monkeypatch.setattr(
         entry_point,
         "MainVillageDevicePort",
-        lambda received_session, *_args: calls.update(port_session=received_session) or object(),
+        lambda received_session, *_args: calls.update(
+            port_session=received_session,
+            direction=_args[-1],
+        )
+        or object(),
     )
     monkeypatch.setattr(entry_point, "MainVillageEngine", lambda *_args: object())
 
     factory = entry_point.build_main_village_factory(base_dir)
 
-    factory(cast(object, session), AppConfig().main_village, EventBus())
+    settings = AppConfig().main_village
+    settings.deployment_direction = "bottom_right"
+    factory(cast(object, session), settings, EventBus())
 
     assert calls["templates"] == base_dir / "assets" / "templates"
     assert calls["digits"] == base_dir / "assets" / "templates" / "scid_chars"
     assert calls["executor_session"] is session
     assert calls["port_session"] is session
+    assert calls["direction"] == "bottom_right"

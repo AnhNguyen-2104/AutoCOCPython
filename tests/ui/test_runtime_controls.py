@@ -2,7 +2,7 @@ from types import SimpleNamespace
 from typing import cast
 
 from autococ.domain import BotMode
-from autococ.events import BotState, EventBus
+from autococ.events import BotEvent, BotState, EventBus
 from autococ.ui.app import AutoCOCApp
 
 
@@ -63,6 +63,9 @@ def app_for(
             start_button=RecordingButton(),
             pause_button=RecordingButton(),
             stop_button=RecordingButton(),
+            _bot_state=state,
+            _start_requested=False,
+            _stop_requested=False,
             _closed=False,
             _device_scan=SimpleNamespace(close=lambda: None),
             _cancel_refresh=lambda: None,
@@ -112,7 +115,7 @@ def test_pause_control_resumes_when_controller_is_paused() -> None:
     AutoCOCApp._sync_runtime_controls(app)
 
     assert controller.calls == ["resume"]
-    assert app.pause_button.values[-1] == {"text": "Tạm dừng", "state": "normal"}
+    assert app.pause_button.values[-1] == {"text": "Tiếp tục", "state": "normal"}
 
 
 def test_builder_and_clan_games_cannot_start_and_show_unimplemented_message() -> None:
@@ -132,3 +135,36 @@ def test_stop_is_non_blocking_and_close_waits_at_most_two_seconds() -> None:
 
     assert AutoCOCApp._begin_destroy(app) is True
     assert controller.calls == ["stop", "stop", ("join", 2.0)]
+
+
+def test_event_drain_drives_pause_resume_completion_and_error_controls() -> None:
+    app, controller = app_for(verified_session=object(), allow_live_input=True)
+    controller.state = BotState.IDLE
+    app.view_model.status = "connected"
+    app.view_model.endpoint = "127.0.0.1:7555"
+    app.view_model.resolution = "1600 × 900"
+    app.status_label = RecordingButton()
+    app.endpoint_label = RecordingButton()
+    app.resolution_label = RecordingButton()
+    app.event_label = RecordingButton()
+    app._poll_device_scan = lambda: None
+    app._schedule_refresh = lambda: None
+    app._bot_state = BotState.IDLE
+
+    app.event_bus.publish(BotEvent(state=BotState.PAUSED, message="Paused"))
+    AutoCOCApp._refresh_status(app)
+    assert app.pause_button.values[-1] == {"text": "Tiếp tục", "state": "normal"}
+
+    app.event_bus.publish(BotEvent(state=BotState.RUNNING, message="Resumed"))
+    AutoCOCApp._refresh_status(app)
+    assert app.pause_button.values[-1] == {"text": "Tạm dừng", "state": "normal"}
+
+    app.event_bus.publish(BotEvent(state=BotState.IDLE, message="Stopped"))
+    AutoCOCApp._refresh_status(app)
+    assert app.pause_button.values[-1] == {"text": "Tạm dừng", "state": "disabled"}
+
+    app.event_bus.publish(BotEvent(state=BotState.ERROR, message="unsafe"))
+    app.event_bus.publish(BotEvent(state=BotState.IDLE, message="Stopped"))
+    AutoCOCApp._refresh_status(app)
+    assert app._bot_state is BotState.ERROR
+    assert app.event_label.values[-1] == {"text": "Bot: unsafe"}
