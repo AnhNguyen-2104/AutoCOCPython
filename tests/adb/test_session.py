@@ -1,13 +1,18 @@
 from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 from io import BytesIO
-from threading import Event, Thread
+from threading import Event, Lock, Thread
+from types import TracebackType
 
 import pytest
 from PIL import Image
 
 from autococ.adb.runner import CommandResult
 from autococ.adb.session import DeviceSession, ScreenSize
-from autococ.controller import CancelledError
+from autococ.controller import BotController, CancellationToken, CancelledError
+from autococ.domain import BotMode
+from autococ.events import BotState, EventBus
 
 
 def png(width: int, height: int) -> bytes:
@@ -26,6 +31,15 @@ class RecordingToken:
         if self.cancelled:
             raise CancelledError
 
+    @contextmanager
+    def input_dispatch_lease(
+        self,
+        *,
+        observation_generation: int | None = None,
+    ) -> Iterator[bool]:
+        self.checkpoint()
+        yield observation_generation is None
+
 
 class BlockingCheckpoint:
     def __init__(self) -> None:
@@ -36,6 +50,15 @@ class BlockingCheckpoint:
         self.reached.set()
         assert self.release.wait(timeout=1)
 
+    @contextmanager
+    def input_dispatch_lease(
+        self,
+        *,
+        observation_generation: int | None = None,
+    ) -> Iterator[bool]:
+        self.checkpoint()
+        yield observation_generation is None
+
 
 class GenerationToken(RecordingToken):
     def __init__(self, generations: list[int]) -> None:
@@ -45,6 +68,86 @@ class GenerationToken(RecordingToken):
     def checkpoint_generation(self) -> int:
         self.checkpoint()
         return self._generations.popleft()
+
+    @contextmanager
+    def input_dispatch_lease(
+        self,
+        *,
+        observation_generation: int | None = None,
+    ) -> Iterator[bool]:
+        generation = self.checkpoint_generation()
+        yield observation_generation is None or generation == observation_generation
+
+
+class LeaseBoundaryToken:
+    """Expose a deterministic barrier after real token authorization."""
+
+    def __init__(
+        self,
+        token: CancellationToken,
+        authorized: Event,
+        release: Event,
+    ) -> None:
+        self._token = token
+        self._authorized = authorized
+        self._release = release
+
+    def checkpoint(self) -> None:
+        self._token.checkpoint()
+
+    def checkpoint_generation(self) -> int:
+        generation = self._token.checkpoint_generation()
+        self._authorized.set()
+        assert self._release.wait(timeout=1)
+        return generation
+
+    @contextmanager
+    def input_dispatch_lease(
+        self,
+        *,
+        observation_generation: int | None = None,
+    ) -> Iterator[bool]:
+        with self._token.input_dispatch_lease(
+            observation_generation=observation_generation
+        ) as authorized:
+            self._authorized.set()
+            assert self._release.wait(timeout=1)
+            yield authorized
+
+
+class SecondAcquireProbe:
+    """A lock that reports whether a chosen acquire found its lock held."""
+
+    def __init__(self, *, probe_attempt: int = 2) -> None:
+        self._lock = Lock()
+        self._attempt_guard = Lock()
+        self._attempts = 0
+        self._probe_attempt = probe_attempt
+        self.probed = Event()
+        self.found_locked: bool | None = None
+
+    def __enter__(self) -> "SecondAcquireProbe":
+        with self._attempt_guard:
+            self._attempts += 1
+            attempt = self._attempts
+        if attempt == self._probe_attempt:
+            acquired = self._lock.acquire(blocking=False)
+            self.found_locked = not acquired
+            self.probed.set()
+            if not acquired:
+                self._lock.acquire()
+        else:
+            self._lock.acquire()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        del exc_type, exc_value, traceback
+        self._lock.release()
 
 
 class FakeRunner:
@@ -178,6 +281,146 @@ def test_tap_rejects_coordinates_observed_before_a_pause_generation_change() -> 
     assert runner.input_calls == []
 
 
+def test_pause_cannot_take_effect_inside_an_authorized_dispatch_lease() -> None:
+    runner = FakeRunner(png=png(1600, 900))
+    session = DeviceSession(runner, "127.0.0.1:7555")
+    session.frame_size()
+    controller = BotController(EventBus())
+    authorization_reached = Event()
+    release_authorization = Event()
+    worker_release = Event()
+    pause_done = Event()
+    order: list[str] = []
+    order_lock = Lock()
+    probes: list[SecondAcquireProbe] = []
+    dispatched: list[bool] = []
+    original_tap = runner.tap
+
+    def ordered_tap(serial: str, x: int, y: int) -> None:
+        with order_lock:
+            order.append("tap")
+        original_tap(serial, x, y)
+
+    def worker(_mode: BotMode, token: CancellationToken) -> None:
+        observation_generation = token.checkpoint_generation()
+        probe = SecondAcquireProbe()
+        token._generation_lock = probe
+        probes.append(probe)
+        boundary_token = LeaseBoundaryToken(
+            token,
+            authorization_reached,
+            release_authorization,
+        )
+        dispatched.append(
+            session.tap_observed(
+                boundary_token,
+                1,
+                1,
+                observation_generation=observation_generation,
+            )
+        )
+        assert worker_release.wait(timeout=1)
+
+    def pause() -> None:
+        controller.pause()
+        with order_lock:
+            order.append("paused")
+        pause_done.set()
+
+    runner.tap = ordered_tap  # type: ignore[method-assign]
+    pause_thread = Thread(target=pause)
+    controller.start(BotMode.BUILDER_BASE, worker)
+    try:
+        assert authorization_reached.wait(timeout=1)
+        pause_thread.start()
+        assert probes[0].probed.wait(timeout=1)
+        if probes[0].found_locked is False:
+            assert pause_done.wait(timeout=1)
+        release_authorization.set()
+        assert pause_done.wait(timeout=1)
+    finally:
+        release_authorization.set()
+        pause_thread.join(timeout=1)
+        controller.resume()
+        worker_release.set()
+        controller.join(timeout=1)
+
+    assert pause_thread.is_alive() is False
+    assert probes[0].found_locked is True
+    assert dispatched == [True]
+    assert order == ["tap", "paused"]
+
+
+def test_stop_does_not_wait_behind_pause_blocked_on_a_dispatch_lease() -> None:
+    runner = FakeRunner(png=png(1600, 900))
+    session = DeviceSession(runner, "127.0.0.1:7555")
+    session.frame_size()
+    events = EventBus()
+    controller = BotController(events)
+    authorization_reached = Event()
+    release_authorization = Event()
+    pause_done = Event()
+    stop_done = Event()
+    generation_probe: list[SecondAcquireProbe] = []
+    controller_probe = SecondAcquireProbe()
+
+    def worker(_mode: BotMode, token: CancellationToken) -> None:
+        observation_generation = token.checkpoint_generation()
+        probe = SecondAcquireProbe()
+        token._generation_lock = probe
+        generation_probe.append(probe)
+        boundary_token = LeaseBoundaryToken(
+            token,
+            authorization_reached,
+            release_authorization,
+        )
+        assert session.tap_observed(
+            boundary_token,
+            1,
+            1,
+            observation_generation=observation_generation,
+        )
+        token.checkpoint()
+
+    def pause() -> None:
+        controller.pause()
+        pause_done.set()
+
+    def stop() -> None:
+        assert controller.stop() is True
+        stop_done.set()
+
+    controller.start(BotMode.BUILDER_BASE, worker)
+    assert authorization_reached.wait(timeout=1)
+    controller._lock = controller_probe
+    pause_thread = Thread(target=pause)
+    stop_thread = Thread(target=stop)
+    pause_thread.start()
+    assert generation_probe[0].probed.wait(timeout=1)
+    stop_thread.start()
+    try:
+        assert controller_probe.probed.wait(timeout=1)
+        if controller_probe.found_locked is True:
+            release_authorization.set()
+        assert stop_done.wait(timeout=1)
+    finally:
+        release_authorization.set()
+        pause_thread.join(timeout=1)
+        stop_thread.join(timeout=1)
+        controller.join(timeout=1)
+
+    assert pause_thread.is_alive() is False
+    assert stop_thread.is_alive() is False
+    assert controller_probe.found_locked is False
+    assert pause_done.is_set()
+    assert runner.input_calls == ["tap"]
+    assert [event.state for event in events.drain()] == [
+        BotState.RUNNING,
+        BotState.STOPPING,
+        BotState.IDLE,
+    ]
+
+
 @pytest.mark.parametrize("x, y", [(-1, 0), (0, -1), (1600, 0), (0, 900)])
 def test_tap_rejects_out_of_bounds_points_without_input(x: int, y: int) -> None:
     runner = FakeRunner(png=png(1600, 900))
@@ -275,11 +518,58 @@ def test_revocation_wins_after_checkpoint_before_input_dispatch(
     assert runner.input_calls == []
 
 
-def test_revocation_seals_without_waiting_for_linearized_input() -> None:
+def test_revocation_wins_between_generation_authorization_and_session_lease() -> None:
+    runner = FakeRunner(png=png(1600, 900))
+    session = DeviceSession(runner, "127.0.0.1:7555")
+    session.frame_size()
+    stopped = Event()
+    resumed = Event()
+    resumed.set()
+    token = CancellationToken(stopped, resumed)
+    observation_generation = token.checkpoint_generation()
+    authorization_reached = Event()
+    release_authorization = Event()
+    boundary_token = LeaseBoundaryToken(
+        token,
+        authorization_reached,
+        release_authorization,
+    )
+    errors: list[BaseException] = []
+
+    def dispatch() -> None:
+        try:
+            session.tap_observed(
+                boundary_token,
+                1,
+                1,
+                observation_generation=observation_generation,
+            )
+        except BaseException as exc:
+            errors.append(exc)
+
+    input_thread = Thread(target=dispatch)
+    input_thread.start()
+    assert authorization_reached.wait(timeout=1)
+    try:
+        session.revoke_input()
+    finally:
+        release_authorization.set()
+        input_thread.join(timeout=1)
+
+    assert input_thread.is_alive() is False
+    assert len(errors) == 1
+    assert isinstance(errors[0], RuntimeError)
+    assert "revoked" in str(errors[0]).lower()
+    assert runner.input_calls == []
+
+
+def test_revocation_waits_for_an_inflight_authorized_input_lease() -> None:
     runner = FakeRunner(png=png(1600, 900))
     input_started = Event()
     release_input = Event()
+    revoke_done = Event()
     errors: list[BaseException] = []
+    probe = SecondAcquireProbe()
 
     def blocking_tap(serial: str, x: int, y: int) -> None:
         input_started.set()
@@ -295,22 +585,31 @@ def test_revocation_seals_without_waiting_for_linearized_input() -> None:
     runner.tap = blocking_tap  # type: ignore[method-assign]
     session = DeviceSession(runner, "127.0.0.1:7555")
     session.frame_size()
+    session._input_authority = probe
     input_thread = Thread(target=dispatch)
     input_thread.start()
     assert input_started.wait(timeout=1)
 
-    try:
+    def revoke() -> None:
         session.revoke_input()
-        assert input_thread.is_alive() is True
-        with pytest.raises(RuntimeError, match="revoked"):
-            session.press_back(RecordingToken([]))
-        assert runner.input_calls == []
+        revoke_done.set()
+
+    revoke_thread = Thread(target=revoke)
+    revoke_thread.start()
+    try:
+        assert probe.probed.wait(timeout=1)
+        if probe.found_locked is False:
+            assert revoke_done.wait(timeout=1)
     finally:
         release_input.set()
         input_thread.join(timeout=1)
+        revoke_thread.join(timeout=1)
 
     assert errors == []
     assert input_thread.is_alive() is False
+    assert revoke_thread.is_alive() is False
+    assert probe.found_locked is True
+    assert revoke_done.is_set()
     assert runner.input_calls == ["tap"]
     with pytest.raises(RuntimeError, match="revoked"):
         session.press_back(RecordingToken([]))

@@ -1,9 +1,10 @@
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from io import BytesIO
 from threading import Lock
-from typing import Protocol, cast
+from typing import Protocol
 
 from PIL import Image, UnidentifiedImageError
 
@@ -34,6 +35,12 @@ class SessionRunner(Protocol):
 
 class CancellationCheckpoint(Protocol):
     def checkpoint(self) -> None: ...
+
+    def input_dispatch_lease(
+        self,
+        *,
+        observation_generation: int | None = None,
+    ) -> AbstractContextManager[bool]: ...
 
 
 class GenerationCheckpoint(CancellationCheckpoint, Protocol):
@@ -144,18 +151,38 @@ class DeviceSession:
         *,
         observation_generation: int | None = None,
     ) -> bool:
-        if observation_generation is None:
-            token.checkpoint()
-        elif (
-            cast(GenerationCheckpoint, token).checkpoint_generation()
-            != observation_generation
-        ):
-            return False
-        with self._input_authority:
-            if self._input_revoked:
-                raise RuntimeError("Device input authority has been revoked")
-        dispatch()
-        return True
+        with self._input_dispatch_lease(
+            token,
+            observation_generation=observation_generation,
+        ) as authorized:
+            if not authorized:
+                return False
+            dispatch()
+            return True
+
+    @contextmanager
+    def _input_dispatch_lease(
+        self,
+        token: CancellationCheckpoint | GenerationCheckpoint,
+        *,
+        observation_generation: int | None = None,
+    ) -> Iterator[bool]:
+        """Hold pause and session authority through the runner input call.
+
+        The fixed lock order is token generation lease, then session input
+        authority. Pause takes the token lease, revoke takes only the session
+        authority, and neither path acquires the two in reverse.
+        """
+        with token.input_dispatch_lease(
+            observation_generation=observation_generation
+        ) as authorized:
+            if not authorized:
+                yield False
+                return
+            with self._input_authority:
+                if self._input_revoked:
+                    raise RuntimeError("Device input authority has been revoked")
+                yield True
 
     def _validate_point(
         self,

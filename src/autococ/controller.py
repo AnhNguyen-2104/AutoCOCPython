@@ -1,4 +1,5 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from threading import Event, Lock, Thread, current_thread
 from time import monotonic
 
@@ -39,11 +40,41 @@ class CancellationToken:
                 if self._resumed.is_set():
                     return self._observation_generation
 
-    def _pause_observations(self) -> None:
+    @contextmanager
+    def input_dispatch_lease(
+        self,
+        *,
+        observation_generation: int | None = None,
+    ) -> Iterator[bool]:
+        """Hold final pause authorization through one external input dispatch.
+
+        Controller state is released before waiting for this generation lease.
+        Input dispatch then acquires the device-session lease and never reverses
+        that token-to-session order. Stop remains cooperative and may be
+        observed at the next checkpoint.
+        """
+        while True:
+            self.checkpoint()
+            with self._generation_lock:
+                if self._stopped.is_set():
+                    raise CancelledError
+                if not self._resumed.is_set():
+                    continue
+                if (
+                    observation_generation is not None
+                    and self._observation_generation != observation_generation
+                ):
+                    yield False
+                    return
+                yield True
+                return
+
+    def _pause_observations(self) -> bool:
         with self._generation_lock:
-            if self._resumed.is_set():
-                self._observation_generation += 1
-            self._resumed.clear()
+            if self._stopped.is_set() or self._resumed.is_set():
+                return False
+            self._observation_generation += 1
+            return True
 
     def wait(self, seconds: float) -> None:
         deadline = monotonic() + seconds
@@ -114,16 +145,28 @@ class BotController:
             self._thread.start()
 
     def pause(self) -> None:
+        token: CancellationToken | None = None
         with self._lock:
             if (
                 self._thread is not None
                 and not self._stopped.is_set()
                 and self._token is not None
             ):
-                self._token._pause_observations()
+                if not self._resumed.is_set():
+                    return
+                token = self._token
+                self._resumed.clear()
             else:
                 self._resumed.clear()
-            if self._thread is not None and not self._stopped.is_set():
+        if token is None or not token._pause_observations():
+            return
+        with self._lock:
+            if (
+                self._token is token
+                and self._thread is not None
+                and not self._stopped.is_set()
+                and not self._resumed.is_set()
+            ):
                 self._set_state_locked(BotState.PAUSED, "Paused")
 
     def resume(self) -> None:

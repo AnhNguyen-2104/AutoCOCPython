@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -82,6 +84,18 @@ class FakeToken:
     def checkpoint_generation(self) -> int:
         self.checkpoint()
         return self.generation
+
+    @contextmanager
+    def input_dispatch_lease(
+        self,
+        *,
+        observation_generation: int | None = None,
+    ) -> Iterator[bool]:
+        self.checkpoint()
+        yield (
+            observation_generation is None
+            or observation_generation == self.generation
+        )
 
 
 class PauseOnceGenerationToken(FakeToken):
@@ -179,12 +193,13 @@ class RevokingRunner:
         self.session: DeviceSession | None = None
 
     def screencap(self, serial: str) -> bytes:
+        if self.input_calls:
+            assert self.session is not None
+            self.session.revoke_input()
         return self.png
 
     def tap(self, serial: str, x: int, y: int) -> None:
         self.input_calls.append((x, y))
-        assert self.session is not None
-        self.session.revoke_input()
 
 
 def model_outputs(*, confidence: float, box: tuple[float, float, float, float]) -> list[np.ndarray]:

@@ -381,7 +381,7 @@ def test_heartbeat_reverifies_process_and_revokes_lost_active_session(
     assert actions == []
 
 
-def test_heartbeat_loss_seals_session_without_waiting_for_inflight_input(
+def test_heartbeat_loss_handles_inflight_input_and_clears_session(
     tmp_path: Path,
 ) -> None:
     runner = BlockingInputRunner()
@@ -401,7 +401,10 @@ def test_heartbeat_loss_seals_session_without_waiting_for_inflight_input(
     view_model.connect_selected(candidate)
     view_model.set_allow_live_input(True)
     input_errors: list[BaseException] = []
-    token = SimpleNamespace(checkpoint=lambda: None)
+    stopped = Event()
+    resumed = Event()
+    resumed.set()
+    token = CancellationToken(stopped, resumed)
 
     def dispatch() -> None:
         try:
@@ -443,23 +446,35 @@ def test_heartbeat_loss_seals_session_without_waiting_for_inflight_input(
         ),
     )
 
-    try:
-        AutoCOCApp._apply_device_scan_result(app, DeviceScanResult(generation=2))
+    scan_errors: list[BaseException] = []
 
-        assert input_thread.is_alive() is True
-        assert view_model.connected_session is None
-        assert view_model.config.allow_live_input is False
-        assert controller.stops == 1
-        with pytest.raises(RuntimeError, match="revoked"):
-            session.launch_clash_of_clans(token)
-        assert runner.input_calls == []
+    def apply_lost_scan() -> None:
+        try:
+            AutoCOCApp._apply_device_scan_result(
+                app,
+                DeviceScanResult(generation=2),
+            )
+        except BaseException as exc:
+            scan_errors.append(exc)
+
+    scan_thread = Thread(target=apply_lost_scan)
+    try:
+        scan_thread.start()
     finally:
         runner.release_input.set()
         input_thread.join(timeout=1)
+        scan_thread.join(timeout=1)
 
     assert input_thread.is_alive() is False
+    assert scan_thread.is_alive() is False
     assert input_errors == []
+    assert scan_errors == []
     assert runner.input_calls == ["press_back"]
+    assert view_model.connected_session is None
+    assert view_model.config.allow_live_input is False
+    assert controller.stops == 1
+    with pytest.raises(RuntimeError, match="revoked"):
+        session.launch_clash_of_clans(token)
 
 
 def test_non_revoking_scan_does_not_stop_an_active_controller(tmp_path: Path) -> None:

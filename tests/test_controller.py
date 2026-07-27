@@ -164,6 +164,43 @@ def test_pause_advances_the_observation_generation_before_resume() -> None:
     assert generations == [0, 1]
 
 
+def test_stop_remains_cooperative_during_an_input_dispatch_lease() -> None:
+    events = EventBus()
+    controller = BotController(events)
+    lease_acquired = Event()
+    release_lease = Event()
+    cancellation_observed = Event()
+    authorizations: list[bool] = []
+
+    def worker(_mode: BotMode, token: CancellationToken) -> None:
+        with token.input_dispatch_lease() as authorized:
+            authorizations.append(authorized)
+            lease_acquired.set()
+            assert release_lease.wait(timeout=1)
+        try:
+            token.checkpoint()
+        except CancelledError:
+            cancellation_observed.set()
+            raise
+
+    controller.start(BotMode.BUILDER_BASE, worker)
+    try:
+        assert lease_acquired.wait(timeout=1)
+        assert controller.stop() is True
+    finally:
+        release_lease.set()
+        controller.join(timeout=1)
+
+    assert authorizations == [True]
+    assert cancellation_observed.is_set()
+    assert controller.state is BotState.IDLE
+    assert [event.state for event in events.drain()] == [
+        BotState.RUNNING,
+        BotState.STOPPING,
+        BotState.IDLE,
+    ]
+
+
 def test_stop_when_idle_leaves_controller_idle() -> None:
     events = EventBus()
     controller = BotController(events)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from io import BytesIO
 from typing import Protocol
@@ -38,6 +39,12 @@ class CancellationToken(Protocol):
     def checkpoint(self) -> None: ...
 
     def wait(self, seconds: float) -> None: ...
+
+    def input_dispatch_lease(
+        self,
+        *,
+        observation_generation: int | None = None,
+    ) -> AbstractContextManager[bool]: ...
 
 
 class DeviceInput(Protocol):

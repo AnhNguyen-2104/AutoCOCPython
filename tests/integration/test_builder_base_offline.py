@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -98,6 +99,15 @@ class ReplayToken:
     def checkpoint_generation(self) -> int:
         self.checkpoint()
         return 0
+
+    @contextmanager
+    def input_dispatch_lease(
+        self,
+        *,
+        observation_generation: int | None = None,
+    ) -> Iterator[bool]:
+        self.checkpoint()
+        yield observation_generation is None or observation_generation == 0
 
     def wait(self, seconds: float) -> None:
         self.checkpoint()
