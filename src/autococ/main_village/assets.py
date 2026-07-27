@@ -15,6 +15,8 @@ REQUIRED_TEMPLATES: Mapping[str, str] = MappingProxyType(
         "opponent_next": "next_button.png",
         "battle_end": "end_battle.png",
         "result_return": "return_home.png",
+        "army_title": "main_army_title.png",
+        "army_attack": "main_army_attack.png",
     }
 )
 _HERO_TEMPLATE_FILENAMES = ("gq.png", "gqg.png", "send_bk.png")

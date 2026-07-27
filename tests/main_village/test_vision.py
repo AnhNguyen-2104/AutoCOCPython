@@ -26,6 +26,7 @@ PROJECT_ROOT = Path(__file__).parents[2]
 TEMPLATE_ROOT = PROJECT_ROOT / "assets" / "templates"
 FIXTURE_ROOT = PROJECT_ROOT / "tests" / "fixtures" / "main_village"
 FIXTURE_HASHES = {
+    "army_review_1600x900.png": "5d2728447cc75cef42fb6727d6fe1a3fe56200cd3b368ab623920613ac377856",
     "home_1600x900.png": "6909542793ef36132887c6b18d4b9fdddaaeaeaa06fcd137dabf98d76a4d50a9",
     "opponent_1600x900.png": "a063662a9fa2cf59b1ffc8484d3c52cd58eca885c4a154cbc56f5a8619e43d19",
 }
@@ -93,6 +94,45 @@ def test_observes_home_fixture(vision: MainVillageVision) -> None:
 
     assert observation.scene is MainScene.HOME
     assert observation.action_centers["home_attack"].y >= round(900 * 0.65)
+
+
+def test_observes_current_my_army_review_fixture(vision: MainVillageVision) -> None:
+    observation = vision.observe(
+        (FIXTURE_ROOT / "army_review_1600x900.png").read_bytes()
+    )
+
+    assert observation.scene is MainScene.ARMY_REVIEW
+    assert observation.scene_confidence >= 0.85
+    assert observation.action_centers["army_attack"].x >= round(1600 * 0.65)
+    assert observation.action_centers["army_attack"].y >= round(900 * 0.65)
+    assert observation.resources == OpponentResources.unreadable()
+
+
+@pytest.mark.parametrize(
+    ("top", "bottom", "left", "right"),
+    [
+        (68, 115, 245, 405),
+        (766, 838, 1258, 1569),
+    ],
+)
+def test_my_army_review_requires_each_anchor(
+    vision: MainVillageVision,
+    top: int,
+    bottom: int,
+    left: int,
+    right: int,
+) -> None:
+    frame = cv2.imread(
+        str(FIXTURE_ROOT / "army_review_1600x900.png"),
+        cv2.IMREAD_COLOR,
+    )
+    assert frame is not None
+    frame[top:bottom, left:right] = 0
+
+    observation = vision.observe(_png(frame))
+
+    assert observation.scene is MainScene.UNKNOWN
+    assert observation.action_centers == {}
 
 
 @pytest.mark.parametrize("template_name", ["find_match.png", "find_match_n.png"])

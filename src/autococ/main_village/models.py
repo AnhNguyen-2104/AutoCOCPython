@@ -9,6 +9,7 @@ from autococ.vision.geometry import Point
 class MainScene(StrEnum):
     HOME = "home"
     MATCH_MENU = "match_menu"
+    ARMY_REVIEW = "army_review"
     OPPONENT = "opponent"
     BATTLE = "battle"
     RESULT = "result"

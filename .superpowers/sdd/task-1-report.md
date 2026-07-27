@@ -1,151 +1,82 @@
-# Task 1 Report: Typed ADB Input and Landscape Frame Geometry
+# Task 1 Report: Main Village Army Review Recognition
 
 ## Scope
 
-Implemented Task 1 only in the requested worktree. No tap, swipe, Back, or
-package-launch command was sent to a real MuMu endpoint: all runner tests use
-an injected recording executor and all session tests use `FakeRunner`.
+Implemented `MainScene.ARMY_REVIEW`, project-owned Army Review templates, and fail-closed two-anchor recognition. No MuMu interaction or ADB input was performed.
 
-## RED/GREEN evidence
+## TDD Evidence
 
-### Runner vectors
+### RED
 
-RED command:
+Before creating any fixture or template asset, ran:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests\adb\test_runner.py -v
+.\.venv\Scripts\python.exe -m pytest tests\main_village\test_assets.py tests\main_village\test_vision.py -q
 ```
 
-Observed result: `1 failed, 7 passed`; the new test failed with
-`AttributeError: 'AdbRunner' object has no attribute 'tap'`.
+Result: exit `1`; `6 failed, 20 passed in 7.60s`.
 
-GREEN command:
+The failures demonstrated the absent Army Review roles, templates, approved fixture, and its scene behavior:
+
+- `test_registry_requires_exact_project_owned_roles`
+- `test_project_army_review_templates_are_decoded_and_immutable`
+- `test_approved_fixture_hashes_are_explicit`
+- `test_observes_current_my_army_review_fixture`
+- two parameterizations of `test_my_army_review_requires_each_anchor`
+
+### GREEN
+
+After the minimal implementation, ran the same focused suite:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests\adb\test_runner.py -v
+.\.venv\Scripts\python.exe -m pytest tests\main_village\test_assets.py tests\main_village\test_vision.py -q
 ```
 
-Observed result: `8 passed`.
+Result: exit `0`; `26 passed in 8.59s`.
 
-### Session safety and cancellation
+## Approved Assets
 
-RED command:
+The fixture was copied byte-for-byte from the approved native capture. The templates were cropped without rescaling, recoloring, enhancement, or synthetic pixels.
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest tests\adb\test_session.py tests\test_controller.py -v
+| Asset | SHA-256 | Dimensions | Source crop |
+| --- | --- | --- | --- |
+| `tests/fixtures/main_village/army_review_1600x900.png` | `5d2728447cc75cef42fb6727d6fe1a3fe56200cd3b368ab623920613ac377856` | 1600x900 | complete approved capture |
+| `assets/templates/main_army_title.png` | `42e2a8cd8d2166a4eb4882fadb1f6b5f7752ed8a7f2dbbb43a70a8238b3a5a53` | 160x47 | `(245, 68, 405, 115)` |
+| `assets/templates/main_army_attack.png` | `bb77aedc19e1ce045319fcac0c27df5366e46bf578ce94924ee2ca64895659a7` | 311x72 | `(1258, 766, 1569, 838)` |
+
+## Changed Files
+
+- `src/autococ/main_village/models.py`
+- `src/autococ/main_village/assets.py`
+- `src/autococ/main_village/vision.py`
+- `tests/main_village/test_assets.py`
+- `tests/main_village/test_vision.py`
+- `tests/fixtures/main_village/army_review_1600x900.png`
+- `assets/templates/main_army_title.png`
+- `assets/templates/main_army_attack.png`
+- `docs/superpowers/plans/2026-07-28-main-village-army-confirm.md`
+
+## Verification
+
+```text
+pytest tests/main_village/test_assets.py tests/main_village/test_vision.py -q: 26 passed
+ruff check src tests: All checks passed!
+mypy --strict src: Success: no issues found in 41 source files
+git diff --check: exit 0
 ```
-
-Observed result: `10 failed, 14 passed`; failures were the missing
-`DeviceSession.frame_size`, typed session input methods, and
-`CancellationToken.wait` interfaces.
-
-GREEN command:
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest tests\adb\test_session.py tests\test_controller.py -v
-```
-
-Observed result: `24 passed`.
-
-Additional focused RED/GREEN cycles covered the previously untested safety
-requirements:
-
-- Swipe endpoint bounds: RED was `Failed: DID NOT RAISE ValueError`; GREEN was
-  `1 passed` after validating the end point.
-- Cached frame geometry: RED raised `RuntimeError: ADB screencap did not
-  return PNG data` after a successful frame was cached; GREEN was `1 passed`
-  after input validation used the latest successful decoded frame size.
-
-## Implementation
-
-- Added fixed-vector `AdbRunner` methods for tap, swipe, Android Back, and
-  Clash of Clans launch.
-- Added Pillow-decoded, cached `DeviceSession.frame_size()` geometry and typed
-  cancellation-aware session input methods.
-- Session input validates all coordinates and swipe duration (`50..2000` ms)
-  before its checkpoint and runner call.
-- Added interruptible `CancellationToken.wait()` using a monotonic deadline,
-  checkpoints, and waits no longer than 0.1 seconds.
-
-## Final verification
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest tests\adb\test_runner.py tests\adb\test_session.py tests\test_controller.py -v
-.\.venv\Scripts\python.exe -m ruff check src tests
-.\.venv\Scripts\python.exe -m mypy src
-git diff --check
-```
-
-Observed result: `34 passed in 0.43s`; Ruff reported `All checks passed!`;
-mypy reported `Success: no issues found in 22 source files`; `git diff --check`
-exited 0 (only non-fatal CRLF conversion warnings were emitted by Git).
-
-## Changed files
-
-- `src/autococ/adb/runner.py`
-- `src/autococ/adb/session.py`
-- `src/autococ/controller.py`
-- `tests/adb/test_runner.py`
-- `tests/adb/test_session.py`
-- `tests/test_controller.py`
-- `.superpowers/sdd/task-1-report.md`
-
-`src/autococ/adb/__init__.py` required no change because all its existing
-exports remain correct; no newly public package symbol was introduced.
 
 ## Self-review
 
-Confirmed the literal runner command vectors match the task exactly; no
-generic `shell`/`exec_out` method was added. Every session input delegates to
-the typed runner only after validation and a final cancellation checkpoint.
-PNG dimensions, rather than `wm size`, provide input bounds. Tests cover
-pre-cancellation, bounds, duration, checkpoint ordering, caching, and
-interruptible waits.
+- Recognition runs after Result/Opponent/Battle checks and before Match Menu/Home checks.
+- `army_title` is searched only in `frame[:round(height * 0.25), :round(width * 0.45)]`.
+- `army_attack` is searched only in `frame[round(height * 0.65):, round(width * 0.60):]`.
+- The scene is returned only when both anchors meet the existing threshold; blanking either exact anchor returns `UNKNOWN` with no action centers.
+- Confidence is the lower of the two anchor scores, and only the Army Attack center is returned with its lower-right ROI offset restored.
 
-## Commit and concerns
+## Commit
 
-Implementation commit: `d7b9a6900b3502077021d205b10f4fb2cb167430`
-(`feat: add cancellation-safe typed adb input`).
-There are no concerns or out-of-scope changes.
+`8258402` — `feat: recognize main village army review`
 
-## Critical safety regression fix
+## Concerns
 
-Review identified that `Image.open(...).size` accepts a PNG containing a valid
-signature, IHDR, and IDAT header without the image data. The session then
-cached unverified dimensions and could allow a tap from that cache.
-
-RED command:
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest tests\adb\test_session.py::test_truncated_png_with_valid_signature_and_ihdr_cannot_enable_input -v
-```
-
-Observed result: `1 failed`; the expected `RuntimeError` was not raised for a
-41-byte signature-valid, IHDR-valid PNG prefix. This reproduced the reported
-cache-and-input safety defect.
-
-GREEN command:
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest tests\adb\test_session.py::test_truncated_png_with_valid_signature_and_ihdr_cannot_enable_input -v
-```
-
-Observed result: `1 passed`. `frame_size()` now verifies the PNG, reopens it,
-and fully loads it before caching dimensions. The regression test also proves
-that a subsequent `tap` raises and produces zero fake-runner input calls.
-
-Verification command:
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest tests\adb\test_runner.py tests\adb\test_session.py tests\test_controller.py -v
-.\.venv\Scripts\python.exe -m ruff check src tests
-.\.venv\Scripts\python.exe -m mypy src
-git diff --check
-```
-
-Observed result: `35 passed in 0.64s`; Ruff and mypy both exited 0; `git diff
---check` exited 0 (with only Git CRLF conversion warnings).
-
-Safety-fix implementation commit:
-`c059aff5ac917757b6df89226b6e4df800f9177e`
-(`fix: reject truncated screenshot frames`). No live device input was sent.
+None for Task 1. Task 2 still owns confirmation tapping and engine branching.

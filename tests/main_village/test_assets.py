@@ -19,6 +19,8 @@ EXPECTED_TEMPLATES = {
     "opponent_next": "next_button.png",
     "battle_end": "end_battle.png",
     "result_return": "return_home.png",
+    "army_title": "main_army_title.png",
+    "army_attack": "main_army_attack.png",
 }
 
 
@@ -88,6 +90,16 @@ def test_registry_exposes_read_only_decoded_templates(template_root: Path) -> No
         templates["home_attack"][0, 0, 0] = 1
     with pytest.raises(ValueError, match="WRITEABLE"):
         templates["home_attack"].setflags(write=True)
+
+
+def test_project_army_review_templates_are_decoded_and_immutable() -> None:
+    project_root = Path(__file__).parents[2]
+    templates = MainVillageAssetRegistry(project_root / "assets" / "templates").validate()
+
+    assert templates["army_title"].size > 0
+    assert templates["army_attack"].size > 0
+    assert not templates["army_title"].flags.writeable
+    assert not templates["army_attack"].flags.writeable
 
 
 def test_package_exports_task_interfaces() -> None:

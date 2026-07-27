@@ -294,6 +294,39 @@ class MainVillageVision:
         if end_battle is not None:
             return SceneObservation(MainScene.BATTLE, end_battle.score), {}, False, False
 
+        army_title_region = frame[: round(height * 0.25), : round(width * 0.45)]
+        army_attack_top = round(height * 0.65)
+        army_attack_left = round(width * 0.60)
+        army_attack_region = frame[army_attack_top:, army_attack_left:]
+        army_title = self._find(
+            army_title_region,
+            "army_title",
+            width=width,
+            height=height,
+        )
+        army_attack = self._find(
+            army_attack_region,
+            "army_attack",
+            width=width,
+            height=height,
+        )
+        if army_title is not None and army_attack is not None:
+            return (
+                SceneObservation(
+                    MainScene.ARMY_REVIEW,
+                    min(army_title.score, army_attack.score),
+                ),
+                {
+                    "army_attack": self._offset_center(
+                        army_attack.center,
+                        left=army_attack_left,
+                        top=army_attack_top,
+                    )
+                },
+                False,
+                False,
+            )
+
         find_match = self._find(frame, "match_find", width=width, height=height)
         find_disabled = self._find(
             frame,
