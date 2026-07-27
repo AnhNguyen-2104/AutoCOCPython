@@ -87,6 +87,37 @@ def test_damage_reader_ignores_a_distant_digit_before_the_adjacent_percent_run(
     assert reading[1] >= 0.90
 
 
+def test_damage_reader_rejects_a_horizontally_adjacent_digit_on_another_row(
+    assets: BuilderBaseAssetRegistry,
+) -> None:
+    frame = np.zeros((900, 1600, 3), dtype=np.uint8)
+    digit_one = cv2.imread(
+        str(TEMPLATE_ROOT / "digits" / "attack" / "1.png"),
+        cv2.IMREAD_COLOR,
+    )
+    digit_two = cv2.imread(
+        str(TEMPLATE_ROOT / "digits" / "attack" / "2.png"),
+        cv2.IMREAD_COLOR,
+    )
+    percent = cv2.imread(
+        str(TEMPLATE_ROOT / "digits" / "attack" / "pt.png"),
+        cv2.IMREAD_COLOR,
+    )
+    assert digit_one is not None
+    assert digit_two is not None
+    assert percent is not None
+    frame[610:641, 1456:1470] = digit_one
+    frame[660:691, 1470:1484] = digit_one
+    frame[660:692, 1484:1505] = digit_two
+    frame[660:693, 1505:1533] = percent
+
+    reading = BuilderDamageReader(assets).read(frame)
+
+    assert reading is not None
+    assert reading[0] == 12
+    assert reading[1] >= 0.90
+
+
 def test_constant_blank_and_low_confidence_frames_fail_closed(
     vision: BuilderBaseVision,
 ) -> None:

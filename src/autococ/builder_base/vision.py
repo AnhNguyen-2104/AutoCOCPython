@@ -15,6 +15,8 @@ DAMAGE_THRESHOLD = 0.90
 ATTACK_DAMAGE_RECT = Rect(1320, 600, 1600, 720)
 MAX_DAMAGE_DIGIT_GAP = 6
 MAX_DAMAGE_DIGITS = 3
+MAX_DAMAGE_BASELINE_DELTA = 4
+MIN_DAMAGE_VERTICAL_OVERLAP = 0.80
 _NMS_IOU_THRESHOLD = 0.30
 
 
@@ -112,6 +114,12 @@ class BuilderDamageReader:
                 break
             if gap < -MAX_DAMAGE_DIGIT_GAP:
                 return ()
+            if not _shares_damage_baseline(digit.bounds, percent.bounds):
+                if not run:
+                    return ()
+                break
+            if run and not _shares_damage_baseline(digit.bounds, run[-1].bounds):
+                break
             run.append(digit)
             right_edge = digit.bounds.left
         if not run or len(run) > MAX_DAMAGE_DIGITS:
@@ -126,6 +134,16 @@ def _intersection_over_union(first: Rect, second: Rect) -> float:
     first_area = (first.right - first.left) * (first.bottom - first.top)
     second_area = (second.right - second.left) * (second.bottom - second.top)
     return intersection / (first_area + second_area - intersection)
+
+
+def _shares_damage_baseline(first: Rect, second: Rect) -> bool:
+    overlap = max(0, min(first.bottom, second.bottom) - max(first.top, second.top))
+    shortest_height = min(first.bottom - first.top, second.bottom - second.top)
+    return (
+        shortest_height > 0
+        and overlap / shortest_height >= MIN_DAMAGE_VERTICAL_OVERLAP
+        and abs(first.bottom - second.bottom) <= MAX_DAMAGE_BASELINE_DELTA
+    )
 
 
 class BuilderBaseVision:
