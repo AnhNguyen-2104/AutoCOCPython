@@ -1,4 +1,5 @@
 from io import BytesIO
+from threading import Event, Thread
 
 import pytest
 from PIL import Image
@@ -23,6 +24,16 @@ class RecordingToken:
         self.events.append("checkpoint")
         if self.cancelled:
             raise CancelledError
+
+
+class BlockingCheckpoint:
+    def __init__(self) -> None:
+        self.reached = Event()
+        self.release = Event()
+
+    def checkpoint(self) -> None:
+        self.reached.set()
+        assert self.release.wait(timeout=1)
 
 
 class FakeRunner:
@@ -192,3 +203,89 @@ def test_valid_input_checkpoints_immediately_before_each_runner_call() -> None:
         "checkpoint",
         "launch_clash_of_clans",
     ]
+
+
+@pytest.mark.parametrize(
+    "input_name",
+    ["tap", "swipe", "press_back", "launch_clash_of_clans"],
+)
+def test_revocation_wins_after_checkpoint_before_input_dispatch(
+    input_name: str,
+) -> None:
+    runner = FakeRunner(png=png(1600, 900))
+    session = DeviceSession(runner, "127.0.0.1:7555")
+    session.frame_size()
+    token = BlockingCheckpoint()
+    errors: list[BaseException] = []
+
+    def dispatch() -> None:
+        try:
+            if input_name == "tap":
+                session.tap(token, 1, 1)
+            elif input_name == "swipe":
+                session.swipe(token, 1, 1, 2, 2, 50)
+            elif input_name == "press_back":
+                session.press_back(token)
+            else:
+                session.launch_clash_of_clans(token)
+        except BaseException as exc:
+            errors.append(exc)
+
+    thread = Thread(target=dispatch)
+    thread.start()
+    assert token.reached.wait(timeout=1)
+    try:
+        session.revoke_input()
+        session.revoke_input()
+    finally:
+        token.release.set()
+        thread.join(timeout=1)
+
+    assert thread.is_alive() is False
+    assert len(errors) == 1
+    assert isinstance(errors[0], RuntimeError)
+    assert "revoked" in str(errors[0]).lower()
+    assert runner.input_calls == []
+
+
+def test_revocation_waits_for_linearized_input_then_blocks_later_input() -> None:
+    runner = FakeRunner(png=png(1600, 900))
+    input_started = Event()
+    release_input = Event()
+
+    def blocking_tap(serial: str, x: int, y: int) -> None:
+        input_started.set()
+        assert release_input.wait(timeout=1)
+        FakeRunner.tap(runner, serial, x, y)
+
+    runner.tap = blocking_tap  # type: ignore[method-assign]
+    session = DeviceSession(runner, "127.0.0.1:7555")
+    session.frame_size()
+    input_thread = Thread(target=lambda: session.tap(RecordingToken([]), 1, 1))
+    input_thread.start()
+    assert input_started.wait(timeout=1)
+
+    revoke_started = Event()
+    revoke_done = Event()
+
+    def revoke() -> None:
+        revoke_started.set()
+        session.revoke_input()
+        revoke_done.set()
+
+    revoke_thread = Thread(target=revoke)
+    revoke_thread.start()
+    assert revoke_started.wait(timeout=1)
+    assert revoke_done.is_set() is False
+
+    release_input.set()
+    input_thread.join(timeout=1)
+    revoke_thread.join(timeout=1)
+
+    assert input_thread.is_alive() is False
+    assert revoke_thread.is_alive() is False
+    assert revoke_done.is_set() is True
+    assert runner.input_calls == ["tap"]
+    with pytest.raises(RuntimeError, match="revoked"):
+        session.press_back(RecordingToken([]))
+    assert runner.input_calls == ["tap"]

@@ -30,6 +30,7 @@ RESOURCE_LABELS = {
     "Cả hai": WallResourceMode.BOTH,
 }
 MAX_EVENTS_PER_TICK = 25
+DEVICE_SCAN_HEARTBEAT_MS = 5000
 DEPLOYMENT_DIRECTIONS = tuple(direction.value for direction in Direction)
 RuntimeFactory = Callable[[DeviceSession, AppConfig, EventBus], AutomationRuntime]
 SCANNING_LABEL = "Đang quét…"
@@ -54,6 +55,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self._stop_requested = False
         self._closed = False
         self._after_id: str | None = None
+        self._scan_after_id: str | None = None
         self._device_endpoints: tuple[str, ...] = ()
         self._device_scan = DeviceScanCoordinator(self.view_model.refresh_online_devices)
         self.resource_variables: dict[str, ctk.StringVar] = {}
@@ -69,6 +71,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         self._schedule_refresh()
         self._start_device_scan()
+        self._schedule_device_scan_heartbeat()
 
     def _build_header(self) -> None:
         header = ctk.CTkFrame(self, corner_radius=0)
@@ -453,6 +456,27 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         if result is not None:
             self._apply_device_scan_result(result)
 
+    def _device_scan_heartbeat(self) -> None:
+        self._scan_after_id = None
+        if self._closed:
+            return
+        self._start_device_scan()
+        self._schedule_device_scan_heartbeat()
+
+    def _schedule_device_scan_heartbeat(self) -> None:
+        if not self._closed and self._scan_after_id is None:
+            self._scan_after_id = self.after(
+                DEVICE_SCAN_HEARTBEAT_MS,
+                self._device_scan_heartbeat,
+            )
+
+    def _cancel_device_scan_heartbeat(self) -> None:
+        callback_id = self._scan_after_id
+        self._scan_after_id = None
+        if callback_id is not None:
+            with suppress(TclError):
+                self.after_cancel(callback_id)
+
     def _apply_device_scan_result(self, result: DeviceScanResult) -> None:
         if self._closed:
             return
@@ -579,6 +603,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         if self._closed:
             return False
         self._closed = True
+        self._cancel_device_scan_heartbeat()
         controller = getattr(self, "controller", None)
         if controller is not None:
             controller.stop()

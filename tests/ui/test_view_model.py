@@ -1,5 +1,6 @@
+from collections.abc import Callable
 from pathlib import Path
-from threading import Event
+from threading import Event, get_ident
 from types import SimpleNamespace
 from typing import cast
 
@@ -12,18 +13,24 @@ from autococ.domain import BotMode, WallResourceMode
 from autococ.emulators.mumu import DeviceCandidate
 from autococ.events import BotEvent, BotState, EventBus
 from autococ.ui.app import AutoCOCApp
-from autococ.ui.device_scan import DeviceScanResult
+from autococ.ui.device_scan import DeviceScanCoordinator, DeviceScanResult
 from autococ.ui.view_model import DashboardViewModel
 
 
 class FakeSession:
     serial = "127.0.0.1:7555"
 
+    def __init__(self) -> None:
+        self.revoked = False
+
     def screen_size(self) -> object:
         return SimpleNamespace(width=1600, height=900)
 
     def capture_png(self) -> bytes:
         return b"\x89PNG\r\n\x1a\nfixture"
+
+    def revoke_input(self) -> None:
+        self.revoked = True
 
 
 class FakeAdapter:
@@ -55,6 +62,22 @@ class RecordingWidget:
         self.configurations.append(values)
 
 
+class SignalingDeviceScanCoordinator(DeviceScanCoordinator):
+    def __init__(
+        self,
+        scan: Callable[[], list[DeviceCandidate]],
+        done: Event,
+    ) -> None:
+        super().__init__(scan)
+        self.done = done
+
+    def _run(self, generation: int) -> None:
+        try:
+            super()._run(generation)
+        finally:
+            self.done.set()
+
+
 def test_view_model_connects_and_exposes_device_state(tmp_path: Path) -> None:
     store = ConfigStore(tmp_path / "app.json")
     view_model = DashboardViewModel(store, FakeAdapter())
@@ -79,7 +102,8 @@ def test_lost_verified_endpoint_clears_session_disarms_live_input_and_blocks_sta
     view_model.set_allow_live_input(True)
 
     assert view_model.has_verified_session is True
-    assert view_model.connected_session is not None
+    session = view_model.connected_session
+    assert isinstance(session, FakeSession)
 
     view_model.apply_online_devices([], current_endpoint=None)
     app = cast(AutoCOCApp, SimpleNamespace(view_model=view_model))
@@ -89,6 +113,7 @@ def test_lost_verified_endpoint_clears_session_disarms_live_input_and_blocks_sta
     assert view_model.config.allow_live_input is False
     assert view_model.store.load().allow_live_input is False
     assert view_model.session_revoked is True
+    assert session.revoked is True
     assert AutoCOCApp._can_start(app) is False
 
 
@@ -146,6 +171,102 @@ def test_scan_revocation_stops_active_worker_before_its_next_checkpoint(
     assert actions == []
 
 
+def test_heartbeat_reverifies_process_and_revokes_lost_active_session(
+    tmp_path: Path,
+) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    candidate = view_model.refresh_online_devices()[0]
+    view_model.apply_online_devices([candidate], current_endpoint=candidate.endpoint)
+    view_model.connect_selected(candidate)
+    view_model.set_allow_live_input(True)
+    session = view_model.connected_session
+    assert isinstance(session, FakeSession)
+
+    events = EventBus()
+    controller = BotController(events)
+    worker_waiting = Event()
+    worker_checkpoint = Event()
+    actions: list[str] = []
+
+    def worker(_mode: BotMode, token: CancellationToken) -> None:
+        worker_waiting.set()
+        assert worker_checkpoint.wait(timeout=1)
+        token.checkpoint()
+        actions.append("input")
+
+    controller.start(BotMode.MAIN_VILLAGE, worker)
+    assert worker_waiting.wait(timeout=1)
+
+    scan_started = Event()
+    release_scan = Event()
+    scan_done = Event()
+    scan_calls: list[int] = []
+
+    def scan() -> list[DeviceCandidate]:
+        scan_calls.append(get_ident())
+        scan_started.set()
+        assert release_scan.wait(timeout=1)
+        return []
+
+    coordinator = SignalingDeviceScanCoordinator(scan, scan_done)
+    scheduled: list[tuple[int, object]] = []
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _device_endpoints=(candidate.endpoint,),
+            _device_scan=coordinator,
+            _scan_after_id=None,
+            view_model=view_model,
+            controller=controller,
+            device_menu=RecordingWidget(),
+            connect_button=RecordingWidget(),
+            scan_button=RecordingWidget(),
+            device_endpoint=SimpleNamespace(
+                get=lambda: candidate.endpoint,
+                set=lambda _value: None,
+            ),
+            after=lambda delay, callback: scheduled.append((delay, callback))
+            or "scan-heartbeat-1",
+            _start_device_scan=lambda: AutoCOCApp._start_device_scan(app),
+            _poll_device_scan=lambda: AutoCOCApp._poll_device_scan(app),
+            _apply_device_scan_result=lambda result: AutoCOCApp._apply_device_scan_result(
+                app, result
+            ),
+            _render_device_controls=lambda selected=None: AutoCOCApp._render_device_controls(
+                app, selected
+            ),
+            _schedule_device_scan_heartbeat=lambda: (
+                AutoCOCApp._schedule_device_scan_heartbeat(app)
+            ),
+            _device_scan_heartbeat=lambda: AutoCOCApp._device_scan_heartbeat(app),
+            _stop_requested=False,
+        ),
+    )
+
+    AutoCOCApp._device_scan_heartbeat(app)
+    assert scan_started.wait(timeout=1)
+    assert scan_calls == [scan_calls[0]]
+    assert scan_calls[0] != get_ident()
+    assert scheduled == [(5000, app._device_scan_heartbeat)]
+
+    AutoCOCApp._start_device_scan(app)
+    assert len(scan_calls) == 1
+
+    release_scan.set()
+    assert scan_done.wait(timeout=1)
+    AutoCOCApp._poll_device_scan(app)
+    worker_checkpoint.set()
+    controller.join(timeout=1)
+
+    assert session.revoked is True
+    assert view_model.connected_session is None
+    assert view_model.config.allow_live_input is False
+    assert view_model.session_revoked is True
+    assert controller.state is BotState.IDLE
+    assert actions == []
+
+
 def test_non_revoking_scan_does_not_stop_an_active_controller(tmp_path: Path) -> None:
     view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
     candidate = view_model.refresh_online_devices()[0]
@@ -189,6 +310,8 @@ def test_idle_revocation_does_not_latch_stop_and_allows_rearm(tmp_path: Path) ->
     candidate = view_model.refresh_online_devices()[0]
     view_model.apply_online_devices([candidate], current_endpoint=candidate.endpoint)
     view_model.connect_selected(candidate)
+    old_session = view_model.connected_session
+    assert isinstance(old_session, FakeSession)
     view_model.set_allow_live_input(True)
     controller = BotController(EventBus())
     app = cast(
@@ -220,12 +343,17 @@ def test_idle_revocation_does_not_latch_stop_and_allows_rearm(tmp_path: Path) ->
 
     AutoCOCApp._apply_device_scan_result(app, DeviceScanResult(generation=1))
     assert app._stop_requested is False
+    assert old_session.revoked is True
 
     AutoCOCApp._apply_device_scan_result(
         app,
         DeviceScanResult(generation=2, candidates=(candidate,)),
     )
     view_model.connect_selected(candidate)
+    new_session = view_model.connected_session
+    assert isinstance(new_session, FakeSession)
+    assert new_session is not old_session
+    assert new_session.revoked is False
     view_model.set_allow_live_input(True)
     AutoCOCApp._sync_runtime_controls(app)
 
@@ -504,6 +632,7 @@ def test_app_cancels_poll_once_and_does_not_reschedule_after_destroy() -> None:
         SimpleNamespace(
             _closed=False,
             _after_id=None,
+            _scan_after_id=None,
             event_bus=EventBus(),
             view_model=SimpleNamespace(status="Đã kết nối", endpoint="—", resolution="—"),
             status_label=SimpleNamespace(configure=lambda **_kwargs: None),
@@ -517,6 +646,9 @@ def test_app_cancels_poll_once_and_does_not_reschedule_after_destroy() -> None:
             _refresh_status=AutoCOCApp._refresh_status,
             _schedule_refresh=lambda: AutoCOCApp._schedule_refresh(app),
             _cancel_refresh=lambda: AutoCOCApp._cancel_refresh(app),
+            _cancel_device_scan_heartbeat=lambda: (
+                AutoCOCApp._cancel_device_scan_heartbeat(app)
+            ),
         ),
     )
 

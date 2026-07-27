@@ -45,6 +45,25 @@ def test_scan_runs_in_background_and_rejects_overlap() -> None:
     assert coordinator.active is False
 
 
+def test_completed_scan_can_be_started_again_for_periodic_verification() -> None:
+    calls = 0
+
+    def scan() -> list[DeviceCandidate]:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return [DeviceCandidate("127.0.0.1:7555", True, "process")]
+        return []
+
+    coordinator = DeviceScanCoordinator(scan)
+
+    assert coordinator.start() is True
+    assert wait_for_result(coordinator).candidates
+    assert coordinator.start() is True
+    assert wait_for_result(coordinator).candidates == ()
+    assert calls == 2
+
+
 def test_scan_captures_errors_without_raising_on_ui_thread() -> None:
     finished = Event()
 

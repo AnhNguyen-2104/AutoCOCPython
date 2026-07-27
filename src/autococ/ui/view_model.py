@@ -22,6 +22,8 @@ class ConnectedSession(Protocol):
 
     def capture_png(self) -> bytes: ...
 
+    def revoke_input(self) -> None: ...
+
 
 class EmulatorAdapter(Protocol):
     def discover(self, manual_endpoint: str | None = None) -> list[DeviceCandidate]: ...
@@ -66,6 +68,9 @@ class DashboardViewModel:
         }
         connected = self._connected_candidate
         if connected is not None and connected.endpoint not in self._online_candidates:
+            session = self._session
+            if session is not None:
+                session.revoke_input()
             self._session = None
             self._connected_candidate = None
             self._session_revoked = True
@@ -110,6 +115,7 @@ class DashboardViewModel:
         size = session.screen_size()
         self._session = session
         self._connected_candidate = candidate
+        self._session_revoked = False
         self.status = "Đã kết nối"
         self.endpoint = candidate.endpoint
         self.resolution = f"{size.width} × {size.height}"

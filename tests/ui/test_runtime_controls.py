@@ -69,6 +69,8 @@ def app_for(
             _closed=False,
             _device_scan=SimpleNamespace(close=lambda: None),
             _cancel_refresh=lambda: None,
+            _heartbeat_cancels=[],
+            _cancel_device_scan_heartbeat=lambda: app._heartbeat_cancels.append(True),
         ),
     )
     return app, controller
@@ -150,6 +152,27 @@ def test_stop_is_non_blocking_and_close_waits_at_most_two_seconds() -> None:
 
     assert AutoCOCApp._begin_destroy(app) is True
     assert controller.calls == ["stop", "stop", ("join", 2.0)]
+    assert app._heartbeat_cancels == [True]
+
+
+def test_closed_device_scan_heartbeat_does_not_start_or_reschedule() -> None:
+    starts: list[bool] = []
+    schedules: list[bool] = []
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=True,
+            _scan_after_id="stale-heartbeat",
+            _start_device_scan=lambda: starts.append(True),
+            _schedule_device_scan_heartbeat=lambda: schedules.append(True),
+        ),
+    )
+
+    AutoCOCApp._device_scan_heartbeat(app)
+
+    assert app._scan_after_id is None
+    assert starts == []
+    assert schedules == []
 
 
 def test_event_drain_drives_pause_resume_completion_and_error_controls() -> None:

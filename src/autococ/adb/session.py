@@ -1,6 +1,8 @@
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from io import BytesIO
+from threading import Lock
 from typing import Protocol
 
 from PIL import Image, UnidentifiedImageError
@@ -45,6 +47,8 @@ class DeviceSession:
         self.runner = runner
         self.serial = serial
         self._latest_frame_size: ScreenSize | None = None
+        self._input_authority = Lock()
+        self._input_revoked = False
 
     def screen_size(self) -> ScreenSize:
         result = self.runner.wm_size(self.serial)
@@ -74,8 +78,7 @@ class DeviceSession:
 
     def tap(self, token: CancellationCheckpoint, x: int, y: int) -> None:
         self._validate_point(x, y)
-        token.checkpoint()
-        self.runner.tap(self.serial, x, y)
+        self._dispatch_input(token, lambda: self.runner.tap(self.serial, x, y))
 
     def swipe(
         self,
@@ -90,16 +93,41 @@ class DeviceSession:
         self._validate_point(end_x, end_y)
         if not 50 <= duration_ms <= 2000:
             raise ValueError("Swipe duration must be between 50 and 2000 ms")
-        token.checkpoint()
-        self.runner.swipe(self.serial, start_x, start_y, end_x, end_y, duration_ms)
+        self._dispatch_input(
+            token,
+            lambda: self.runner.swipe(
+                self.serial,
+                start_x,
+                start_y,
+                end_x,
+                end_y,
+                duration_ms,
+            ),
+        )
 
     def press_back(self, token: CancellationCheckpoint) -> None:
-        token.checkpoint()
-        self.runner.press_back(self.serial)
+        self._dispatch_input(token, lambda: self.runner.press_back(self.serial))
 
     def launch_clash_of_clans(self, token: CancellationCheckpoint) -> None:
+        self._dispatch_input(
+            token,
+            lambda: self.runner.launch_clash_of_clans(self.serial),
+        )
+
+    def revoke_input(self) -> None:
+        with self._input_authority:
+            self._input_revoked = True
+
+    def _dispatch_input(
+        self,
+        token: CancellationCheckpoint,
+        dispatch: Callable[[], None],
+    ) -> None:
         token.checkpoint()
-        self.runner.launch_clash_of_clans(self.serial)
+        with self._input_authority:
+            if self._input_revoked:
+                raise RuntimeError("Device input authority has been revoked")
+            dispatch()
 
     def _validate_point(self, x: int, y: int) -> None:
         frame_size = self._latest_frame_size or self.frame_size()
