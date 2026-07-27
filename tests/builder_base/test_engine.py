@@ -212,27 +212,30 @@ def test_positive_run_limit_completes_exactly_n_battles(
 
 
 def test_continuous_mode_obeys_its_test_only_bound() -> None:
-    port = FakePort(
-        deque(
+    observations = [observation(BuilderScene.HOME)]
+    for _ in range(3):
+        observations.extend(
             [
-                observation(BuilderScene.HOME),
                 observation(BuilderScene.MATCH_MENU),
                 observation(BuilderScene.STAGE1_PREP),
                 observation(BuilderScene.RESULT),
                 observation(BuilderScene.HOME),
             ]
-        ),
-        deque([BattleOutcome.RESULT]),
+        )
+    port = FakePort(
+        deque(observations),
+        deque([BattleOutcome.RESULT] * 3),
     )
 
     engine(
         port,
         settings=BuilderBaseSettings(two_stage_enabled=False),
         max_battles=0,
-        continuous_test_limit=1,
+        continuous_test_limit=3,
     ).run(FakeToken())
 
-    assert port.calls.count("open_attack") == 1
+    assert port.calls.count("return_home") == 3
+    assert port.calls.count("open_attack") == 3
 
 
 def test_safety_stop_publishes_diagnostic_event() -> None:
