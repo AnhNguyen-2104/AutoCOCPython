@@ -40,6 +40,25 @@ def png(frame: np.ndarray) -> bytes:
     return encoded.tobytes()
 
 
+def live_red_hull(frame: np.ndarray) -> np.ndarray:
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    red = cv2.inRange(
+        hsv,
+        np.array((0, 90, 50), dtype=np.uint8),
+        np.array((10, 255, 255), dtype=np.uint8),
+    ) | cv2.inRange(
+        hsv,
+        np.array((170, 90, 50), dtype=np.uint8),
+        np.array((180, 255, 255), dtype=np.uint8),
+    )
+    red[: BATTLEFIELD.top] = 0
+    red[BATTLEFIELD.bottom :] = 0
+    red[:, : BATTLEFIELD.left] = 0
+    red[:, BATTLEFIELD.right :] = 0
+    ys, xs = np.where(red > 0)
+    return cv2.convexHull(np.column_stack((xs, ys)).astype(np.int32))
+
+
 class FakeToken:
     def __init__(self, *, cancel_on: int | None = None) -> None:
         self.cancel_on = cancel_on
@@ -141,10 +160,13 @@ def detector() -> BuilderDeployZoneDetector:
 def test_stage_one_points_are_outside_live_red_boundary_and_ui_exclusions(
     detector: BuilderDeployZoneDetector,
 ) -> None:
-    points = detector.points_for_stage(read_fixture("stage1_prep_1600x900.png"), stage=1)
+    frame = read_fixture("stage1_prep_1600x900.png")
+    points = detector.points_for_stage(frame, stage=1)
+    red_hull = live_red_hull(frame)
 
     assert len(points) >= 2
     assert all(point_in_rect(BATTLEFIELD, point) for point in points)
+    assert all(cv2.pointPolygonTest(red_hull, (point.x, point.y), False) < 0 for point in points)
     assert all(
         not point_in_rect(exclusion, point) for exclusion in BUILDER_EXCLUSIONS for point in points
     )
@@ -307,6 +329,18 @@ def test_stage_one_rejects_scattered_red_noise_as_a_boundary(
 
     with pytest.raises(BuilderDeploymentSafetyError, match="red deployment boundary"):
         detector.points_for_stage(frame, stage=1)
+
+
+def test_stage_one_uses_only_the_exterior_of_a_closed_red_boundary(
+    detector: BuilderDeployZoneDetector,
+) -> None:
+    frame = np.zeros((900, 1600, 3), dtype=np.uint8)
+    cv2.rectangle(frame, (220, 120), (1380, 680), (0, 0, 255), thickness=6)
+
+    points = detector.points_for_stage(frame, stage=1)
+
+    assert len(points) >= 2
+    assert all(not (220 < point.x < 1380 and 120 < point.y < 680) for point in points)
 
 
 def test_stage_two_rejects_object_tensors_with_valid_shapes() -> None:

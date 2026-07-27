@@ -110,11 +110,12 @@ class BuilderDeployZoneDetector:
         red_pixels = int(np.count_nonzero(red))
         if red_pixels < _STAGE_ONE_MIN_PIXELS or not _has_three_separated_sides(red):
             raise BuilderDeploymentSafetyError("Stage-one red deployment boundary is not verified")
+        exterior, sealed_boundary = _stage_one_exterior(red, battlefield)
         clearance = cast(
             NDArray[np.float32],
-            cv2.distanceTransform((red == 0).astype(np.uint8), cv2.DIST_L2, 5),
+            cv2.distanceTransform((sealed_boundary == 0).astype(np.uint8), cv2.DIST_L2, 5),
         )
-        valid = _safe_mask(frame.shape[:2], battlefield, exclusions)
+        valid = exterior & _safe_mask(frame.shape[:2], battlefield, exclusions)
         valid &= clearance >= _scaled(_STAGE_ONE_MARGIN, frame.shape[1], _REFERENCE_WIDTH)
         return _farthest_points(valid, clearance, minimum=2)
 
@@ -291,6 +292,25 @@ def _has_three_separated_sides(red: NDArray[np.uint8]) -> bool:
         int(np.count_nonzero(red[bottom - separation : bottom, left:right])),
     )
     return sum(count >= _STAGE_ONE_MIN_PIXELS // 6 for count in side_counts) >= 3
+
+
+def _stage_one_exterior(
+    red: NDArray[np.uint8], battlefield: Rect
+) -> tuple[NDArray[np.bool_], NDArray[np.uint8]]:
+    ys, xs = np.where(red > 0)
+    if len(xs) < 3:
+        raise BuilderDeploymentSafetyError("Stage-one red deployment boundary is not verified")
+    hull = cv2.convexHull(np.column_stack((xs, ys)).astype(np.int32))
+    if len(hull) < 3:
+        raise BuilderDeploymentSafetyError("Stage-one red deployment boundary is not verified")
+    enclosed = np.zeros(red.shape, dtype=np.uint8)
+    cv2.fillConvexPoly(enclosed, hull, 255)
+    sealed_boundary = red.copy()
+    cv2.polylines(sealed_boundary, [hull], isClosed=True, color=255, thickness=1)
+    exterior = _safe_mask(red.shape, battlefield, ()) & (enclosed == 0)
+    if not np.any(exterior):
+        raise BuilderDeploymentSafetyError("Stage-one exterior deployment area is not verified")
+    return exterior, sealed_boundary
 
 
 def _safe_mask(
