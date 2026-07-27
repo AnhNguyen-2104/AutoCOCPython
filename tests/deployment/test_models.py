@@ -96,6 +96,15 @@ def test_nested_action_and_program_collections_cannot_be_mutated() -> None:
     assert troop.custom_points == ((800, 450),)
     assert ability.hero_names == ("gq.png",)
 
+
+def test_default_coordinate_sets_is_immutable() -> None:
+    program = DeploymentProgram.model_validate(
+        {"actions": [{"type": "delay", "time_ms": 0}]}
+    )
+
+    with pytest.raises(TypeError):
+        program.coordinate_sets["@troops"] = ((800, 450),)  # type: ignore[index]
+
     with pytest.raises(AttributeError):
         program.actions.append(troop)  # type: ignore[attr-defined]
     with pytest.raises(AttributeError):

@@ -141,7 +141,7 @@ type DeploymentAction = Annotated[
 class DeploymentProgram(_StrictModel):
     name: str = "unnamed"
     coordinate_sets: Mapping[CoordinateReference, tuple[tuple[StrictInt, StrictInt], ...]] = (
-        Field(default_factory=dict)
+        Field(default_factory=lambda: MappingProxyType({}), validate_default=True)
     )
     actions: Annotated[tuple[DeploymentAction, ...], Field(max_length=200)]
 
