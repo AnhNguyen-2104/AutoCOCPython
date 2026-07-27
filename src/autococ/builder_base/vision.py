@@ -13,6 +13,9 @@ SCENE_THRESHOLD = 0.90
 CARD_THRESHOLD = 0.85
 DAMAGE_THRESHOLD = 0.90
 ATTACK_DAMAGE_RECT = Rect(1320, 600, 1600, 720)
+MAX_DAMAGE_DIGIT_GAP = 6
+MAX_DAMAGE_DIGITS = 3
+_NMS_IOU_THRESHOLD = 0.30
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,20 +92,40 @@ class BuilderDamageReader:
         selected: list[_DamageDigit] = []
         for candidate in sorted(candidates, key=lambda digit: digit.score, reverse=True):
             if all(
-                self._intersection_over_union(candidate.bounds, other.bounds) <= 0.30
+                _intersection_over_union(candidate.bounds, other.bounds)
+                <= _NMS_IOU_THRESHOLD
                 for other in selected
             ):
                 selected.append(candidate)
-        return tuple(sorted(selected, key=lambda digit: digit.bounds.left))
+        return self._adjacent_digit_run(selected, percent)
 
     @staticmethod
-    def _intersection_over_union(first: Rect, second: Rect) -> float:
-        overlap_width = max(0, min(first.right, second.right) - max(first.left, second.left))
-        overlap_height = max(0, min(first.bottom, second.bottom) - max(first.top, second.top))
-        intersection = overlap_width * overlap_height
-        first_area = (first.right - first.left) * (first.bottom - first.top)
-        second_area = (second.right - second.left) * (second.bottom - second.top)
-        return intersection / (first_area + second_area - intersection)
+    def _adjacent_digit_run(
+        digits: list[_DamageDigit],
+        percent: Detection,
+    ) -> tuple[_DamageDigit, ...]:
+        run: list[_DamageDigit] = []
+        right_edge = percent.bounds.left
+        for digit in sorted(digits, key=lambda item: item.bounds.left, reverse=True):
+            gap = right_edge - digit.bounds.right
+            if gap > MAX_DAMAGE_DIGIT_GAP:
+                break
+            if gap < -MAX_DAMAGE_DIGIT_GAP:
+                return ()
+            run.append(digit)
+            right_edge = digit.bounds.left
+        if not run or len(run) > MAX_DAMAGE_DIGITS:
+            return ()
+        return tuple(reversed(run))
+
+
+def _intersection_over_union(first: Rect, second: Rect) -> float:
+    overlap_width = max(0, min(first.right, second.right) - max(first.left, second.left))
+    overlap_height = max(0, min(first.bottom, second.bottom) - max(first.top, second.top))
+    intersection = overlap_width * overlap_height
+    first_area = (first.right - first.left) * (first.bottom - first.top)
+    second_area = (second.right - second.left) * (second.bottom - second.top)
+    return intersection / (first_area + second_area - intersection)
 
 
 class BuilderBaseVision:
@@ -220,11 +243,11 @@ class BuilderBaseVision:
 
     def _active_machine_center(self, frame: NDArray[np.uint8]) -> Point | None:
         matches = (
-            self._find(frame, "battle_copter_active"),
-            self._find(frame, "battle_machine_active"),
+            *self._find_all(frame, "battle_copter_active"),
+            *self._find_all(frame, "battle_machine_active"),
         )
         active = sorted(
-            (match for match in matches if match is not None),
+            matches,
             key=lambda match: match.score,
             reverse=True,
         )
@@ -233,3 +256,32 @@ class BuilderBaseVision:
         if len(active) > 1 and active[0].score - active[1].score <= 0.05:
             return None
         return active[0].center
+
+    def _find_all(self, frame: NDArray[np.uint8], role: str) -> tuple[Detection, ...]:
+        template = self._assets.template(role)
+        if template.shape[0] > frame.shape[0] or template.shape[1] > frame.shape[1]:
+            return ()
+        scores = cv2.matchTemplate(frame, template, cv2.TM_CCOEFF_NORMED)
+        ys, xs = np.where(scores >= SCENE_THRESHOLD)
+        candidates = [
+            Detection(
+                score=float(scores[y, x]),
+                center=Point(int(x) + template.shape[1] // 2, int(y) + template.shape[0] // 2),
+                bounds=Rect(
+                    int(x),
+                    int(y),
+                    int(x) + template.shape[1],
+                    int(y) + template.shape[0],
+                ),
+            )
+            for x, y in zip(xs, ys, strict=True)
+        ]
+        selected: list[Detection] = []
+        for candidate in sorted(candidates, key=lambda detection: detection.score, reverse=True):
+            if all(
+                _intersection_over_union(candidate.bounds, other.bounds)
+                <= _NMS_IOU_THRESHOLD
+                for other in selected
+            ):
+                selected.append(candidate)
+        return tuple(selected)
