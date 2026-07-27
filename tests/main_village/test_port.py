@@ -24,6 +24,7 @@ from autococ.vision.geometry import Point
 @dataclass
 class FakeToken:
     cancelled: bool = False
+    cancel_after_wait: bool = False
     waits: list[float] = field(default_factory=list)
 
     def checkpoint(self) -> None:
@@ -33,6 +34,7 @@ class FakeToken:
     def wait(self, seconds: float) -> None:
         self.checkpoint()
         self.waits.append(seconds)
+        self.cancelled = self.cancel_after_wait
 
 
 @dataclass
@@ -257,6 +259,29 @@ def test_unknown_or_low_confidence_scene_causes_zero_input(method: str) -> None:
     assert executor.calls == []
 
 
+def test_recognized_low_confidence_home_with_center_causes_zero_input() -> None:
+    png = frame(32)
+    port, session, _, executor = port_for(
+        [
+            (
+                png,
+                observation(
+                    MainScene.HOME,
+                    confidence=0.84,
+                    centers={"home_attack": Point(36, 46)},
+                ),
+            )
+        ]
+    )
+
+    with pytest.raises(SafetyStop):
+        port.open_attack(FakeToken())
+
+    assert session.taps == []
+    assert session.backs == 0
+    assert executor.calls == []
+
+
 def test_polling_wait_is_cancellation_aware_and_bounded() -> None:
     first = frame(8)
     second = frame(9)
@@ -272,6 +297,18 @@ def test_polling_wait_is_cancellation_aware_and_bounded() -> None:
 
     assert matched.scene is MainScene.HOME
     assert token.waits == [2.0]
+
+
+def test_polling_cancellation_stops_before_the_next_capture() -> None:
+    first = frame(33)
+    port, session, _, _ = port_for([(first, observation(MainScene.MATCH_MENU))])
+    token = FakeToken(cancel_after_wait=True)
+
+    with pytest.raises(RuntimeError, match="cancelled"):
+        port.wait_for_scene(token, MainScene.HOME, timeout_s=2.5)
+
+    assert token.waits == [2.0]
+    assert list(session.frames) == []
 
 
 def test_polling_timeout_is_a_safety_stop_with_bounded_waits() -> None:

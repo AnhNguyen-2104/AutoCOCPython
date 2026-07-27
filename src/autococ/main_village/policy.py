@@ -1,5 +1,7 @@
 """Pure resource-acceptance policy for Main Village opponents."""
 
+import math
+
 from autococ.config.models import MainVillageSettings
 from autococ.main_village.models import OpponentResources
 
@@ -11,8 +13,10 @@ def meets_resource_thresholds(
     settings: MainVillageSettings,
 ) -> bool:
     """Accept only readable opponents meeting every configured threshold."""
-    if resources.confidence < MIN_RESOURCE_CONFIDENCE or (
-        resources.gold is None
+    if (
+        not math.isfinite(resources.confidence)
+        or resources.confidence < MIN_RESOURCE_CONFIDENCE
+        or resources.gold is None
         or resources.elixir is None
         or resources.dark_elixir is None
     ):

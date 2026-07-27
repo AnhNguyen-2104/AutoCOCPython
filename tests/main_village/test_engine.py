@@ -274,6 +274,96 @@ def test_cancellation_checkpoint_prevents_later_transition_actions() -> None:
     assert port.calls == ["wait:home:30.0", "open_attack", "wait:match_menu:30.0"]
 
 
+def port_before_late_transition(transition: str) -> FakePort:
+    if transition == "skip_opponent":
+        return FakePort(
+            deque(
+                [
+                    observation(MainScene.HOME),
+                    observation(MainScene.MATCH_MENU),
+                    rejected_opponent(),
+                ]
+            ),
+            deque([True]),
+        )
+    if transition == "deploy":
+        return FakePort(
+            deque(
+                [
+                    observation(MainScene.HOME),
+                    observation(MainScene.MATCH_MENU),
+                    accepted_opponent(),
+                ]
+            ),
+            deque([True]),
+        )
+    return FakePort(
+        deque(
+            [
+                observation(MainScene.HOME),
+                observation(MainScene.MATCH_MENU),
+                accepted_opponent(),
+                observation(MainScene.RESULT),
+            ]
+        ),
+        deque([True]),
+    )
+
+
+@pytest.mark.parametrize(
+    ("transition", "stop_at", "expected_calls"),
+    [
+        (
+            "skip_opponent",
+            6,
+            [
+                "wait:home:30.0",
+                "open_attack",
+                "wait:match_menu:30.0",
+                "find_match",
+                "wait:opponent:45.0",
+            ],
+        ),
+        (
+            "deploy",
+            6,
+            [
+                "wait:home:30.0",
+                "open_attack",
+                "wait:match_menu:30.0",
+                "find_match",
+                "wait:opponent:45.0",
+            ],
+        ),
+        (
+            "return_home",
+            8,
+            [
+                "wait:home:30.0",
+                "open_attack",
+                "wait:match_menu:30.0",
+                "find_match",
+                "wait:opponent:45.0",
+                "deploy",
+                "wait:result:240.0",
+            ],
+        ),
+    ],
+)
+def test_cancellation_stops_before_each_late_transition(
+    transition: str,
+    stop_at: int,
+    expected_calls: list[str],
+) -> None:
+    port = port_before_late_transition(transition)
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        engine(port, EventBus()).run(FakeToken(stop_at_checkpoint=stop_at))
+
+    assert port.calls == expected_calls
+    assert transition not in port.calls
+
+
 def test_continuous_mode_does_not_start_a_second_battle_after_test_only_maximum() -> None:
     port = FakePort(
         deque(
