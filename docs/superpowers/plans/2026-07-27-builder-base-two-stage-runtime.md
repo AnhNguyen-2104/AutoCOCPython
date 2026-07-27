@@ -94,11 +94,11 @@ Copy, without recompression:
 
 ```powershell
 New-Item -ItemType Directory -Force tests\fixtures\builder_base
-Copy-Item diagnostics\builder-base-home-live.png tests\fixtures\builder_base\home_1600x900.png
-Copy-Item diagnostics\builder-base-attack-menu-live.png tests\fixtures\builder_base\attack_menu_1600x900.png
-Copy-Item diagnostics\builder-base-opponent-stage1-live.png tests\fixtures\builder_base\stage1_prep_1600x900.png
-Copy-Item diagnostics\builder-base-stage2-live.png tests\fixtures\builder_base\stage2_battle_1600x900.png
-Copy-Item diagnostics\builder-base-result-live.png tests\fixtures\builder_base\result_1600x900.png
+Copy-Item D:\COC\AutoCOCPython\diagnostics\builder-base-home-live.png tests\fixtures\builder_base\home_1600x900.png
+Copy-Item D:\COC\AutoCOCPython\diagnostics\builder-base-attack-menu-live.png tests\fixtures\builder_base\attack_menu_1600x900.png
+Copy-Item D:\COC\AutoCOCPython\diagnostics\builder-base-opponent-stage1-live.png tests\fixtures\builder_base\stage1_prep_1600x900.png
+Copy-Item D:\COC\AutoCOCPython\diagnostics\builder-base-stage2-live.png tests\fixtures\builder_base\stage2_battle_1600x900.png
+Copy-Item D:\COC\AutoCOCPython\diagnostics\builder-base-result-live.png tests\fixtures\builder_base\result_1600x900.png
 ```
 
 Create fixture-driven tests with these exact expectations:
