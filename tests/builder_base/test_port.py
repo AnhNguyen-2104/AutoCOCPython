@@ -32,6 +32,22 @@ class FakeToken:
 
 
 @dataclass
+class SchedulerToken:
+    cancel_after_waits: int
+    waits: list[float] = field(default_factory=list)
+    cancelled: bool = False
+
+    def checkpoint(self) -> None:
+        if self.cancelled:
+            raise RuntimeError("cancelled")
+
+    def wait(self, seconds: float) -> None:
+        self.checkpoint()
+        self.waits.append(seconds)
+        self.cancelled = len(self.waits) >= self.cancel_after_waits
+
+
+@dataclass
 class CancelOnCheckpointToken:
     stop_at_checkpoint: int
     checkpoints: int = 0
@@ -50,8 +66,10 @@ class FakeSession:
     frames: deque[bytes] = field(default_factory=deque)
     actions: list[tuple[str, int, int]] = field(default_factory=list)
     revoked: bool = False
+    captures: int = 0
 
     def capture_png(self) -> bytes:
+        self.captures += 1
         return self.frames.popleft()
 
     def tap(self, token: FakeToken, x: int, y: int) -> None:
@@ -116,13 +134,16 @@ def port_for(
     *,
     frames: list[int] | None = None,
     two_stage_enabled: bool = True,
+    ability_first_delay_s: float = 1.0,
+    ability_interval_s: float = 5.0,
+    ability_max_uses: int = 2,
 ) -> tuple[BuilderBaseDevicePort, FakeSession, FakeExecutor]:
     session = FakeSession(deque(png(seed) for seed in frames or []))
     executor = FakeExecutor()
     settings = SimpleNamespace(
-        ability_first_delay_s=1.0,
-        ability_interval_s=5.0,
-        ability_max_uses=2,
+        ability_first_delay_s=ability_first_delay_s,
+        ability_interval_s=ability_interval_s,
+        ability_max_uses=ability_max_uses,
         two_stage_enabled=two_stage_enabled,
     )
     port = BuilderBaseDevicePort(session, FakeVision(observations), executor, settings)
@@ -386,6 +407,55 @@ def test_invalid_runtime_stage_fails_before_capture_or_input() -> None:
 
     assert executor.calls == []
     assert len(session.frames) == 1
+
+
+def test_invalid_runtime_monitor_stage_fails_before_capture_wait_or_input() -> None:
+    port, session, _ = port_for(
+        {1: observation(BuilderScene.STAGE2_BATTLE, ability=Point(31, 41))},
+        frames=[1],
+    )
+    token = FakeToken()
+
+    with pytest.raises(SafetyStop, match="stage must be 1 or 2"):
+        port.monitor_battle(token, stage=3)  # type: ignore[arg-type]
+
+    assert session.captures == 0
+    assert token.waits == []
+    assert session.actions == []
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_port_rejects_nonfinite_present_ability_delay(value: float) -> None:
+    settings = SimpleNamespace(
+        two_stage_enabled=True,
+        ability_first_delay_s=value,
+        ability_interval_s=15.0,
+        ability_max_uses=8,
+    )
+
+    with pytest.raises(ValueError, match="ability_first_delay_s"):
+        BuilderBaseDevicePort(FakeSession(), FakeVision({}), FakeExecutor(), settings)
+
+
+def test_scheduler_uses_default_timing_and_maximum_with_fresh_captures() -> None:
+    port, session, _ = port_for(
+        {1: observation(BuilderScene.BATTLE, ability=None)},
+        frames=[1] * 70,
+        ability_first_delay_s=10.0,
+        ability_interval_s=15.0,
+        ability_max_uses=8,
+    )
+    token = SchedulerToken(cancel_after_waits=62)
+
+    with pytest.raises(RuntimeError, match="cancelled"):
+        port.monitor_battle(token, stage=1)
+
+    assert token.waits[:5] == [2.0] * 5
+    assert token.waits[5:61] == ([2.0] * 7 + [1.0]) * 7
+    assert token.waits[61:] == [2.0]
+    assert port.skipped_ability_attempts == 8
+    assert session.captures == 70
+    assert session.actions == []
 
 
 def test_one_stage_monitor_waits_for_result_instead_of_second_stage() -> None:

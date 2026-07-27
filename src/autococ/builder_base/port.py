@@ -177,6 +177,8 @@ class BuilderBaseDevicePort:
     ) -> BattleOutcome:
         from autococ.builder_base.engine import BattleOutcome
 
+        if stage not in (1, 2):
+            raise SafetyStop("Builder Base battle stage must be 1 or 2")
         remaining = BATTLE_TIMEOUT_S
         until_ability_s = self._ability_first_delay_s
         ability_attempts = 0
@@ -276,7 +278,12 @@ class BuilderBaseDevicePort:
 
 def _setting_float(settings: BuilderBaseSettings, name: str, default: float) -> float:
     value = getattr(settings, name, default)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0.0:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value <= 0.0
+    ):
         raise ValueError(f"{name} must be positive")
     return float(value)
 
