@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from io import BytesIO
 from typing import Protocol
 
+import cv2
 import numpy as np
 from numpy.typing import NDArray
+from PIL import Image, UnidentifiedImageError
 
 from autococ.deployment.models import (
     REFERENCE_HEIGHT,
@@ -25,6 +28,7 @@ from autococ.vision.templates import TemplateMatcher
 
 _ICON_THRESHOLD = 0.85
 _BOTTOM_BAR_FRACTION = 0.28
+_ICON_AMBIGUITY_MARGIN = 0.03
 
 
 class DeploymentSafetyError(RuntimeError):
@@ -39,6 +43,16 @@ class CancellationToken(Protocol):
 
 class DeviceInput(Protocol):
     def tap(self, token: CancellationToken, x: int, y: int) -> None: ...
+
+    def swipe(
+        self,
+        token: CancellationToken,
+        start_x: int,
+        start_y: int,
+        end_x: int,
+        end_y: int,
+        duration_ms: int,
+    ) -> None: ...
 
 
 class DeploymentAssets(Protocol):
@@ -69,6 +83,8 @@ class DeploymentExecutor:
         self._assets = assets
         self._gem_exclusions = tuple(gem_exclusions)
         self._matcher = matcher or TemplateMatcher()
+        self._discovery_swipes = 0
+        self._latest_discovery_frame: NDArray[np.uint8] | None = None
 
     def execute(
         self,
@@ -78,16 +94,24 @@ class DeploymentExecutor:
     ) -> None:
         self._validate_frame(frame)
         token.checkpoint()
+        self._discovery_swipes = 0
+        self._latest_discovery_frame = frame
         prepared = self._prepare(program, frame, token)
         for item in prepared:
             token.checkpoint()
             if isinstance(item.action, DelayAction):
                 token.wait(item.action.time_ms / 1000)
                 continue
-            for icon_center in item.icon_centers:
-                self._session.tap(token, icon_center.x, icon_center.y)
-            for point in item.points:
-                self._session.tap(token, point.x, point.y)
+            if isinstance(item.action, DropHeroAction) and item.action.hero_name == "all":
+                for icon_center in item.icon_centers:
+                    self._session.tap(token, icon_center.x, icon_center.y)
+                    for point in item.points:
+                        self._session.tap(token, point.x, point.y)
+            else:
+                for icon_center in item.icon_centers:
+                    self._session.tap(token, icon_center.x, icon_center.y)
+                for point in item.points:
+                    self._session.tap(token, point.x, point.y)
 
     def _prepare(
         self,
@@ -118,6 +142,10 @@ class DeploymentExecutor:
             for point in points:
                 self._validate_deployment_point(point, width, height, exclusions)
             centers = self._icon_centers(action, frame, token)
+            if self._latest_discovery_frame is not frame:
+                latest = self._latest_discovery_frame
+                assert latest is not None
+                return self._prepare(program, latest, token)
             for center in centers:
                 self._validate_deployment_point(center, width, height, exclusions)
             prepared.append(_PreparedAction(action, centers, points))
@@ -127,8 +155,8 @@ class DeploymentExecutor:
     def _reference_points(
         action: DropTroopAction | DropHeroAction | DropSpellAction,
         program: DeploymentProgram,
-    ) -> list[list[int]]:
-        points: list[list[int]]
+    ) -> Sequence[Sequence[int]]:
+        points: Sequence[Sequence[int]]
         if action.coords == "@custom":
             custom_points = action.custom_points
             if custom_points is None:
@@ -170,6 +198,18 @@ class DeploymentExecutor:
             if not centers:
                 raise DeploymentSafetyError("Hero action requires a detected hero slot")
             return centers
+        if isinstance(action, DropHeroAction | UseAbilityAction):
+            names = self._icon_names(action)
+            try:
+                hero_templates = self._assets.deployment_hero_templates()
+            except (KeyError, OSError, ValueError) as error:
+                raise DeploymentSafetyError("Named hero is not a detected hero slot") from error
+            if any(name not in hero_templates for name in names):
+                raise DeploymentSafetyError("Named hero is not a detected hero slot")
+            return tuple(
+                self._find_template_center(name, hero_templates[name], frame, token)
+                for name in names
+            )
         return tuple(
             self._find_icon_center(name, frame, token) for name in self._icon_names(action)
         )
@@ -201,10 +241,58 @@ class DeploymentExecutor:
             template = self._assets.deployment_template(filename)
         except (KeyError, OSError, ValueError) as error:
             raise DeploymentSafetyError(f"Missing deployment icon: {filename}") from error
-        detection = self._find_in_bottom_bar(frame, template)
-        if detection is not None:
-            return detection
-        raise DeploymentSafetyError(f"Missing or low-confidence deployment icon: {filename}")
+        return self._find_template_center(filename, template, frame, token)
+
+    def _find_template_center(
+        self,
+        filename: str,
+        template: NDArray[np.uint8],
+        frame: NDArray[np.uint8],
+        token: CancellationToken,
+    ) -> Point:
+        current = frame
+        while True:
+            detection = self._find_in_bottom_bar(current, template)
+            if detection is not None:
+                return detection
+            if self._discovery_swipes >= 2:
+                raise DeploymentSafetyError(
+                    f"Missing or low-confidence deployment icon: {filename}"
+                )
+            if not callable(getattr(self._session, "capture_png", None)):
+                raise DeploymentSafetyError(
+                    f"Missing or low-confidence deployment icon: {filename}"
+                )
+            current = self._swipe_and_recapture(current, token)
+            self._discovery_swipes += 1
+
+    def _swipe_and_recapture(
+        self, frame: NDArray[np.uint8], token: CancellationToken
+    ) -> NDArray[np.uint8]:
+        capture = getattr(self._session, "capture_png", None)
+        if not callable(capture):
+            raise DeploymentSafetyError("Troop bar cannot be recaptured safely")
+        height, width = frame.shape[:2]
+        try:
+            self._session.swipe(
+                token,
+                round(width * 0.8),
+                round(height * 0.86),
+                round(width * 0.2),
+                round(height * 0.86),
+                250,
+            )
+            png = capture()
+            with Image.open(BytesIO(png)) as image:
+                image.verify()
+            decoded = cv2.imdecode(np.frombuffer(png, dtype=np.uint8), cv2.IMREAD_COLOR)
+        except (OSError, UnidentifiedImageError, ValueError) as error:
+            raise DeploymentSafetyError("Troop bar cannot be recaptured safely") from error
+        if decoded is None or decoded.size == 0:
+            raise DeploymentSafetyError("Troop bar cannot be recaptured safely")
+        refreshed = np.asarray(decoded, dtype=np.uint8)
+        self._latest_discovery_frame = refreshed
+        return refreshed
 
     def _find_in_bottom_bar(
         self, frame: NDArray[np.uint8], template: NDArray[np.uint8]
@@ -214,17 +302,21 @@ class DeploymentExecutor:
         bottom_bar = frame[top:, :]
         if template.shape[0] > bottom_bar.shape[0] or template.shape[1] > bottom_bar.shape[1]:
             return None
-        try:
-            detection = self._matcher.find_best(
-                bottom_bar,
-                template,
-                threshold=_ICON_THRESHOLD,
-            )
-        except ValueError:
+        if np.ptp(template) == 0:
             return None
-        if detection is None:
+        result = cv2.matchTemplate(bottom_bar, template, cv2.TM_CCOEFF_NORMED)
+        candidates = np.argwhere(result >= _ICON_THRESHOLD)
+        if candidates.size == 0:
             return None
-        return Point(detection.center.x, detection.center.y + top)
+        scored = sorted(
+            ((float(result[y, x]), int(x), int(y)) for y, x in candidates), reverse=True
+        )
+        best_score, best_x, best_y = scored[0]
+        for score, x, y in scored[1:]:
+            distinct = abs(x - best_x) >= template.shape[1] or abs(y - best_y) >= template.shape[0]
+            if distinct and best_score - score <= _ICON_AMBIGUITY_MARGIN:
+                raise DeploymentSafetyError("Deployment icon match is ambiguous")
+        return Point(best_x + template.shape[1] // 2, best_y + top + template.shape[0] // 2)
 
     @staticmethod
     def _validate_deployment_point(

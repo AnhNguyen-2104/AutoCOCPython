@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -22,20 +23,24 @@ from autococ.deployment.models import (
     UseAbilityAction,
 )
 
-BUILTIN_ICONS: Mapping[str, Mapping[str, str]] = {
-    "dragon": {"troops": "dragon.png", "rage": "no.png", "freeze": "bang.png"},
-    "super_dragon": {
-        "troops": "sieurong.png",
-        "rage": "no.png",
-        "freeze": "bang.png",
-    },
-    "electro_dragon": {
-        "balloons": "ballon.png",
-        "troops": "rongdien.png",
-        "rage": "no.png",
-        "freeze": "bang.png",
-    },
-}
+BUILTIN_ICONS: Mapping[str, Mapping[str, str]] = MappingProxyType(
+    {
+        "dragon": MappingProxyType(
+            {"troops": "dragon.png", "rage": "no.png", "freeze": "bang.png"}
+        ),
+        "super_dragon": MappingProxyType(
+            {"troops": "sieurong.png", "rage": "no.png", "freeze": "bang.png"}
+        ),
+        "electro_dragon": MappingProxyType(
+            {
+                "balloons": "ballon.png",
+                "troops": "rongdien.png",
+                "rage": "no.png",
+                "freeze": "bang.png",
+            }
+        ),
+    }
+)
 
 
 class _StrictModel(BaseModel):
@@ -101,15 +106,25 @@ class DeploymentCatalog:
         coordinate_sets: dict[CoordinateReference, list[list[int]]] = {
             references[role]: points for role, points in coordinates.items() if points
         }
-        program = DeploymentProgram(
-            name=name,
-            coordinate_sets=coordinate_sets,
-            actions=actions,
+        program = DeploymentProgram.model_validate(
+            {
+                "name": name,
+                "coordinate_sets": coordinate_sets,
+                "actions": actions,
+            }
         )
         self._validate_program_templates(program)
         return program
 
-    def load_custom(self, path: Path, combo_id: str) -> DeploymentProgram:
+    def load_custom(
+        self,
+        path: Path,
+        combo_id: str,
+        *,
+        direction: Direction | None = None,
+        coordinate_profile: str | None = None,
+        coordinate_sets: Mapping[CoordinateReference, list[list[int]]] | None = None,
+    ) -> DeploymentProgram:
         payload = self._load_json(path, "custom combo file")
         try:
             combos = _CustomComboFile.model_validate(payload).combos
@@ -124,6 +139,37 @@ class DeploymentCatalog:
             )
         except ValidationError as error:
             raise ValueError(f"Invalid custom combo: {combo_id}") from error
+        requires_context = any(
+            isinstance(action, DropTroopAction | DropHeroAction | DropSpellAction)
+            and action.coords != "@custom"
+            for action in program.actions
+        )
+        supplied_sets = coordinate_sets
+        if requires_context and supplied_sets is None:
+            if direction is None or coordinate_profile is None:
+                raise ValueError("Custom combo requires explicit coordinate context")
+            coordinates = self._load_builtin_coordinates(coordinate_profile, direction)
+            references: Mapping[str, CoordinateReference] = {
+                "troops": "@troops",
+                "balloons": "@balloons",
+                "heroes": "@heroes",
+                "rage": "@rage",
+                "freeze": "@freeze",
+            }
+            supplied_sets = {
+                references[role]: points for role, points in coordinates.items() if points
+            }
+        if supplied_sets is not None:
+            try:
+                program = DeploymentProgram.model_validate(
+                    {
+                        "name": combo.name,
+                        "actions": combo.actions,
+                        "coordinate_sets": supplied_sets,
+                    }
+                )
+            except ValidationError as error:
+                raise ValueError(f"Invalid custom coordinate context: {combo_id}") from error
         self._validate_program_templates(program)
         return program
 

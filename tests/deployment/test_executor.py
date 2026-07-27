@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import cv2
 import numpy as np
 import pytest
 from numpy.typing import NDArray
@@ -55,6 +56,9 @@ class FakeAssets:
 
     def deployment_template(self, filename: str) -> NDArray[np.uint8]:
         return self._templates[filename]
+
+    def deployment_hero_templates(self) -> dict[str, NDArray[np.uint8]]:
+        return {}
 
 
 def icon_frame() -> tuple[NDArray[np.uint8], NDArray[np.uint8]]:
@@ -181,3 +185,82 @@ def test_rejects_an_icon_selection_inside_a_configured_gem_exclusion() -> None:
         executor.execute(troop_program(), frame, FakeToken())
 
     assert session.taps == []
+
+
+def test_ambiguous_duplicate_icon_fails_closed_before_any_tap() -> None:
+    frame, icon = icon_frame()
+    frame[400:403, 200:203] = icon
+    session = FakeSession()
+
+    with pytest.raises(DeploymentSafetyError, match="ambiguous"):
+        DeploymentExecutor(session, FakeAssets({"dragon.png": icon})).execute(
+            troop_program(), frame, FakeToken()
+        )
+
+    assert session.taps == []
+
+
+def test_named_hero_must_be_an_allowlisted_detected_hero_slot() -> None:
+    frame, icon = icon_frame()
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "bad-hero",
+            "coordinate_sets": {"@heroes": [[800, 450]]},
+            "actions": [{"type": "drop_hero", "hero_name": "dragon.png", "coords": "@heroes"}],
+        }
+    )
+    session = FakeSession()
+
+    with pytest.raises(DeploymentSafetyError, match="hero"):
+        DeploymentExecutor(session, FakeAssets({"dragon.png": icon})).execute(
+            program, frame, FakeToken()
+        )
+
+    assert session.taps == []
+
+
+class SwipeSession(FakeSession):
+    def __init__(self, recaptured: NDArray[np.uint8]) -> None:
+        super().__init__()
+        self._recaptured = recaptured
+
+    def capture_png(self) -> bytes:
+        encoded, payload = cv2.imencode(".png", self._recaptured)
+        assert encoded
+        return payload.tobytes()
+
+
+def test_discovers_icon_after_one_bounded_swipe_and_recapture() -> None:
+    recaptured, icon = icon_frame()
+    session = SwipeSession(recaptured)
+
+    DeploymentExecutor(session, FakeAssets({"dragon.png": icon})).execute(
+        troop_program(points=[[800, 450]]), np.zeros_like(recaptured), FakeToken()
+    )
+
+    assert len(session.swipes) == 1
+    assert session.taps == [(101, 401), (400, 225)]
+
+
+def test_all_heroes_selects_and_deploys_each_detected_slot_in_order() -> None:
+    frame, queen = icon_frame()
+    king = queen.copy()
+    king[1, 1] = [0, 255, 0]
+    frame[400:403, 200:203] = king
+
+    class HeroAssets(FakeAssets):
+        def deployment_hero_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {"queen.png": queen, "king.png": king}
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "heroes",
+            "coordinate_sets": {"@heroes": [[800, 450]]},
+            "actions": [{"type": "drop_hero", "hero_name": "all", "coords": "@heroes"}],
+        }
+    )
+    session = FakeSession()
+
+    DeploymentExecutor(session, HeroAssets({})).execute(program, frame, FakeToken())
+
+    assert session.taps == [(101, 401), (400, 225), (201, 401), (400, 225)]

@@ -3,6 +3,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from autococ.deployment.catalog import BUILTIN_ICONS
 from autococ.deployment.models import DeploymentProgram
 
 
@@ -64,3 +65,18 @@ def test_rejects_unknown_fields_and_blank_template_names() -> None:
         DeploymentProgram.model_validate({"actions": [troop_action(unexpected=True)]})
     with pytest.raises(ValidationError):
         DeploymentProgram.model_validate({"actions": [troop_action(troop_name="")]})
+
+
+def test_program_schema_and_builtin_catalog_are_immutable() -> None:
+    program = DeploymentProgram.model_validate(
+        {"coordinate_sets": {"@troops": [[800, 450]]}, "actions": [troop_action()]}
+    )
+
+    with pytest.raises(ValidationError):
+        program.name = "changed"
+    with pytest.raises(TypeError):
+        BUILTIN_ICONS["dragon"] = {}  # type: ignore[index]
+    with pytest.raises(TypeError):
+        BUILTIN_ICONS["dragon"]["troops"] = "anything.png"  # type: ignore[index]
+    with pytest.raises(TypeError):
+        program.coordinate_sets["@troops"] = ()  # type: ignore[index]

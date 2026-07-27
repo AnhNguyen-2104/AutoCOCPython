@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import PurePath
+from types import MappingProxyType
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
@@ -23,7 +25,7 @@ type CoordinateReference = Literal["@troops", "@balloons", "@heroes", "@rage", "
 
 
 class _StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 def _validate_template_name(value: str) -> str:
@@ -136,7 +138,9 @@ type DeploymentAction = Annotated[
 
 class DeploymentProgram(_StrictModel):
     name: str = "unnamed"
-    coordinate_sets: dict[CoordinateReference, list[list[StrictInt]]] = Field(default_factory=dict)
+    coordinate_sets: Mapping[CoordinateReference, tuple[tuple[StrictInt, StrictInt], ...]] = (
+        Field(default_factory=dict)
+    )
     actions: Annotated[list[DeploymentAction], Field(max_length=200)]
 
     @field_validator("name")
@@ -149,10 +153,12 @@ class DeploymentProgram(_StrictModel):
     @field_validator("coordinate_sets")
     @classmethod
     def validate_coordinate_sets(
-        cls, value: dict[CoordinateReference, list[list[StrictInt]]]
-    ) -> dict[CoordinateReference, list[list[StrictInt]]]:
+        cls, value: Mapping[CoordinateReference, tuple[tuple[StrictInt, StrictInt], ...]]
+    ) -> Mapping[CoordinateReference, tuple[tuple[StrictInt, StrictInt], ...]]:
+        frozen: dict[CoordinateReference, tuple[tuple[StrictInt, StrictInt], ...]] = {}
         for reference, points in value.items():
             if reference == "@custom":
                 raise ValueError("@custom points belong on individual actions")
-            _PointAction(coords="@custom", custom_points=points)
-        return value
+            _PointAction(coords="@custom", custom_points=[list(point) for point in points])
+            frozen[reference] = points
+        return MappingProxyType(frozen)

@@ -75,3 +75,21 @@ def test_loads_a_custom_program_and_rejects_missing_template(tmp_path: Path) -> 
     assert program.name == "Safe"
     with pytest.raises(ValueError, match="Missing project-owned template"):
         catalog.load_custom(custom_path, "missing")
+
+
+def test_shipped_custom_combo_requires_explicit_coordinate_context() -> None:
+    catalog = DeploymentCatalog(ASSET_ROOT / "defaults", ASSET_ROOT / "templates")
+    path = ASSET_ROOT / "defaults" / "custom_combos.json"
+
+    with pytest.raises(ValueError, match="explicit coordinate context"):
+        catalog.load_custom(path, "combo_edrag_3_star")
+
+    program = catalog.load_custom(
+        path,
+        "combo_edrag_3_star",
+        direction=Direction.TOP_RIGHT,
+        coordinate_profile="electro_dragon",
+    )
+
+    assert program.coordinate_sets["@troops"]
+    assert program.coordinate_sets["@heroes"]
