@@ -816,6 +816,42 @@ def test_app_polls_events_without_creating_a_tk_window() -> None:
     assert scheduled == [(250, AutoCOCApp._refresh_status)]
 
 
+def test_app_refresh_bounds_displayed_event_message_without_mutating_event() -> None:
+    message = "x" * 41
+    event = BotEvent(state=BotState.ERROR, message=message)
+    events = EventBus()
+    events.publish(event)
+    configured: list[str] = []
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _after_id=None,
+            event_bus=events,
+            view_model=SimpleNamespace(
+                status="Đã kết nối",
+                endpoint="127.0.0.1:7555",
+                resolution="1600 × 900",
+            ),
+            status_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            endpoint_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            resolution_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            event_label=SimpleNamespace(
+                configure=lambda *, text: configured.append(text)
+            ),
+            after=lambda _delay, _callback: None,
+            _poll_device_scan=lambda: None,
+            _refresh_status=AutoCOCApp._refresh_status,
+            _schedule_refresh=lambda: AutoCOCApp._schedule_refresh(app),
+        ),
+    )
+
+    AutoCOCApp._refresh_status(app)
+
+    assert configured == ["Bot: " + ("x" * 39) + "…"]
+    assert event.message == message
+
+
 def test_app_polls_a_bounded_event_batch() -> None:
     events = EventBus()
     for number in range(26):
@@ -849,7 +885,7 @@ def test_app_polls_a_bounded_event_batch() -> None:
     assert [event.message for event in events.drain()] == ["Sự kiện 25"]
 
 
-def test_app_poll_preserves_error_over_later_non_error_event_in_same_tick() -> None:
+def test_app_poll_uses_stop_recovery_after_an_error_in_the_same_tick() -> None:
     events = EventBus()
     events.publish(BotEvent(state=BotState.ERROR, message="Worker failed"))
     events.publish(BotEvent(state=BotState.IDLE, message="Stopped"))
@@ -880,6 +916,42 @@ def test_app_poll_preserves_error_over_later_non_error_event_in_same_tick() -> N
 
     AutoCOCApp._refresh_status(app)
 
+    assert app._bot_state is BotState.IDLE
+    assert configured == ["Bot: Stopped"]
+
+
+def test_app_poll_preserves_error_over_an_unrelated_later_event() -> None:
+    events = EventBus()
+    events.publish(BotEvent(state=BotState.ERROR, message="Worker failed"))
+    events.publish(BotEvent(state=BotState.IDLE, message="Completed"))
+    configured: list[str] = []
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _after_id=None,
+            event_bus=events,
+            view_model=SimpleNamespace(
+                status="Đã kết nối",
+                endpoint="127.0.0.1:7555",
+                resolution="1600 × 900",
+            ),
+            status_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            endpoint_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            resolution_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            event_label=SimpleNamespace(
+                configure=lambda *, text: configured.append(text)
+            ),
+            after=lambda _delay, _callback: None,
+            _poll_device_scan=lambda: None,
+            _refresh_status=AutoCOCApp._refresh_status,
+            _schedule_refresh=lambda: AutoCOCApp._schedule_refresh(app),
+        ),
+    )
+
+    AutoCOCApp._refresh_status(app)
+
+    assert app._bot_state is BotState.ERROR
     assert configured == ["Bot: Worker failed"]
 
 

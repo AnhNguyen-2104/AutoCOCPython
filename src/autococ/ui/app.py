@@ -30,6 +30,7 @@ RESOURCE_LABELS = {
     "Cả hai": WallResourceMode.BOTH,
 }
 MAX_EVENTS_PER_TICK = 25
+MAX_EVENT_MESSAGE_CHARS = 40
 DEVICE_SCAN_HEARTBEAT_MS = 5000
 DEPLOYMENT_DIRECTIONS = tuple(direction.value for direction in Direction)
 RuntimeFactory = Callable[[DeviceSession, AppConfig, EventBus], AutomationRuntime]
@@ -454,6 +455,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
     def _sync_runtime_controls(self) -> None:
         state = getattr(self, "_bot_state", BotState.IDLE)
         running = state in {BotState.RUNNING, BotState.PAUSED}
+        stoppable = state in {BotState.RUNNING, BotState.PAUSED, BotState.ERROR}
         start_requested = getattr(self, "_start_requested", False)
         stop_requested = getattr(self, "_stop_requested", False)
         busy = running or state is BotState.STOPPING or start_requested or stop_requested
@@ -470,7 +472,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
                 state="normal" if running and not stop_requested else "disabled",
             )
         if stop is not None:
-            stop.configure(state="normal" if running and not stop_requested else "disabled")
+            stop.configure(state="normal" if stoppable and not stop_requested else "disabled")
 
     def _start(self) -> None:
         if getattr(self, "_start_requested", False) or not AutoCOCApp._can_start(self):
@@ -634,13 +636,18 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self.resolution_label.configure(text=self.view_model.resolution)
         events = self.event_bus.drain(limit=MAX_EVENTS_PER_TICK)
         if events:
-            event = next(
-                (
-                    candidate
-                    for candidate in reversed(events)
-                    if candidate.state is BotState.ERROR
-                ),
-                events[-1],
+            latest = events[-1]
+            event = (
+                latest
+                if latest.state is BotState.IDLE and latest.message == "Stopped"
+                else next(
+                    (
+                        candidate
+                        for candidate in reversed(events)
+                        if candidate.state is BotState.ERROR
+                    ),
+                    latest,
+                )
             )
             self._bot_state = event.state
             if event.state in {BotState.IDLE, BotState.ERROR}:
@@ -648,9 +655,17 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
                 self._stop_requested = False
             elif event.state is BotState.RUNNING:
                 self._start_requested = False
-            self.event_label.configure(text=f"Bot: {event.message}")
+            self.event_label.configure(
+                text=f"Bot: {AutoCOCApp._format_event_message(event.message)}"
+            )
         AutoCOCApp._sync_runtime_controls(self)
         self._schedule_refresh()
+
+    @staticmethod
+    def _format_event_message(message: str) -> str:
+        if len(message) <= MAX_EVENT_MESSAGE_CHARS:
+            return message
+        return f"{message[: MAX_EVENT_MESSAGE_CHARS - 1]}…"
 
     def _schedule_refresh(self) -> None:
         if not self._closed:

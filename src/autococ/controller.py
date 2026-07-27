@@ -183,6 +183,9 @@ class BotController:
         """Request non-blocking cancellation and wake any paused worker."""
         with self._lock:
             if self._thread is None:
+                if self._state is BotState.ERROR:
+                    self._set_state_locked(BotState.IDLE, "Stopped")
+                    return True
                 return False
             if not self._stopped.is_set():
                 self._set_state_locked(BotState.STOPPING, "Stopping")

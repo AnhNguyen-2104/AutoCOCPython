@@ -48,6 +48,26 @@ def test_worker_exception_leaves_controller_in_terminal_error_state() -> None:
     ]
 
 
+def test_stop_recovers_a_controller_after_worker_error() -> None:
+    events = EventBus()
+    controller = BotController(events)
+
+    def worker(mode: BotMode, token: CancellationToken) -> None:
+        raise RuntimeError("capture failed")
+
+    controller.start(BotMode.MAIN_VILLAGE, worker)
+    controller.join(timeout=1)
+
+    assert controller.state is BotState.ERROR
+    assert controller.stop() is True
+    assert controller.state is BotState.IDLE
+    assert [event.state for event in events.drain()] == [
+        BotState.RUNNING,
+        BotState.ERROR,
+        BotState.IDLE,
+    ]
+
+
 def test_start_publishes_running_before_the_worker_thread_can_run() -> None:
     class DeferredThread:
         def __init__(self, *, target: object, name: str, daemon: bool) -> None:

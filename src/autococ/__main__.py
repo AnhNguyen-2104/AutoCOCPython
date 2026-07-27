@@ -200,7 +200,7 @@ def build_main_village_factory(base_dir: Path) -> MainVillageFactory:
         assets = MainVillageAssetRegistry(template_root)
         vision = MainVillageVision(
             assets,
-            resource_reader=ResourceDigitReader(template_root / "scid_chars"),
+            resource_reader=ResourceDigitReader(template_root / "digits"),
         )
         catalog = DeploymentCatalog(defaults_root, template_root)
         executor = DeploymentExecutor(

@@ -92,6 +92,26 @@ def test_start_is_gated_by_verified_connection_and_explicit_live_input() -> None
     assert app.start_button.values[-1] == {"state": "normal"}
 
 
+def test_error_controls_keep_start_and_pause_disabled_but_enable_stop() -> None:
+    app, _controller = app_for(
+        verified_session=object(), allow_live_input=True, state=BotState.ERROR
+    )
+
+    AutoCOCApp._sync_runtime_controls(app)
+
+    assert app.start_button.values[-1] == {"state": "disabled"}
+    assert app.pause_button.values[-1] == {
+        "text": "Tạm dừng",
+        "state": "disabled",
+    }
+    assert app.stop_button.values[-1] == {"state": "normal"}
+
+
+def test_format_event_message_bounds_only_long_messages() -> None:
+    assert AutoCOCApp._format_event_message("short") == "short"
+    assert AutoCOCApp._format_event_message("x" * 41) == ("x" * 39) + "…"
+
+
 def test_start_uses_the_connected_session_snapshot_and_selected_runtime_worker() -> None:
     session = object()
     app, controller = app_for(verified_session=session, allow_live_input=True)
@@ -221,5 +241,5 @@ def test_event_drain_drives_pause_resume_completion_and_error_controls() -> None
     app.event_bus.publish(BotEvent(state=BotState.ERROR, message="unsafe"))
     app.event_bus.publish(BotEvent(state=BotState.IDLE, message="Stopped"))
     AutoCOCApp._refresh_status(app)
-    assert app._bot_state is BotState.ERROR
-    assert app.event_label.values[-1] == {"text": "Bot: unsafe"}
+    assert app._bot_state is BotState.IDLE
+    assert app.event_label.values[-1] == {"text": "Bot: Stopped"}

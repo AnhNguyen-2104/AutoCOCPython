@@ -6,11 +6,12 @@ from typing import cast
 import pytest
 
 import autococ.__main__ as entry_point
+from autococ.adb.session import DeviceSession
 from autococ.config.models import AppConfig
 from autococ.controller import BotController, CancellationToken
 from autococ.domain import BotMode
 from autococ.events import BotState, EventBus
-from autococ.main_village import SafetyStop
+from autococ.main_village import MainVillageEngine, SafetyStop
 from autococ.runtime import AutomationRuntime, UnsupportedModeError
 from autococ.vision.geometry import Rect
 
@@ -150,11 +151,24 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
     factory(cast(object, session), settings, EventBus())
 
     assert calls["templates"] == base_dir / "assets" / "templates"
-    assert calls["digits"] == base_dir / "assets" / "templates" / "scid_chars"
+    assert calls["digits"] == base_dir / "assets" / "templates" / "digits"
     assert calls["executor_session"] is session
     assert calls["gem_exclusions"] == (Rect(1500, 0, 1600, 100),)
     assert calls["port_session"] is session
     assert calls["direction"] == "bottom_right"
+
+
+def test_repository_main_village_factory_accepts_its_digit_assets() -> None:
+    project_root = Path(__file__).parents[1]
+    session = cast(DeviceSession, object())
+
+    engine = entry_point.build_main_village_factory(project_root)(
+        session,
+        AppConfig().main_village,
+        EventBus(),
+    )
+
+    assert isinstance(engine, MainVillageEngine)
 
 
 @pytest.mark.parametrize(
