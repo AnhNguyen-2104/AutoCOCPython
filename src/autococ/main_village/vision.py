@@ -16,7 +16,7 @@ from autococ.main_village.models import (
     SceneObservation,
     Viewport,
 )
-from autococ.vision.geometry import Rect, ScreenGeometry
+from autococ.vision.geometry import Point, Rect, ScreenGeometry
 from autococ.vision.templates import Detection, TemplateMatcher
 
 REFERENCE_WIDTH = 1600
@@ -236,7 +236,9 @@ class MainVillageVision:
         frame = cast(NDArray[np.uint8], decoded_frame)
         height, width = frame.shape[:2]
         viewport = Viewport(width=width, height=height)
-        scene = self._observe_scene(frame)
+        scene, action_centers, find_match_available, find_match_disabled = (
+            self._observe_scene(frame)
+        )
         resources = (
             self._resource_reader.read(frame)
             if scene.scene is MainScene.OPPONENT
@@ -246,17 +248,31 @@ class MainVillageVision:
             scene_observation=scene,
             resources=resources,
             viewport=viewport,
+            action_centers=MappingProxyType(action_centers),
+            find_match_available=find_match_available,
+            find_match_disabled=find_match_disabled,
         )
 
-    def _observe_scene(self, frame: NDArray[np.uint8]) -> SceneObservation:
+    def _observe_scene(
+        self,
+        frame: NDArray[np.uint8],
+    ) -> tuple[SceneObservation, dict[str, Point], bool, bool]:
         height, width = frame.shape[:2]
-        lower_left = frame[round(height * 0.65) :, : round(width * 0.35)]
-        right = frame[:, round(width * 0.65) :]
-        lower_half = frame[round(height * 0.5) :, :]
+        lower_left_top = round(height * 0.65)
+        right_left = round(width * 0.65)
+        lower_half_top = round(height * 0.5)
+        lower_left = frame[lower_left_top:, : round(width * 0.35)]
+        right = frame[:, right_left:]
+        lower_half = frame[lower_half_top:, :]
 
         result = self._find(lower_half, "result_return", width=width, height=height)
         if result is not None:
-            return SceneObservation(MainScene.RESULT, result.score)
+            return (
+                SceneObservation(MainScene.RESULT, result.score),
+                {"result_return": self._offset_center(result.center, top=lower_half_top)},
+                False,
+                False,
+            )
 
         next_button = self._find(right, "opponent_next", width=width, height=height)
         end_battle = self._find(
@@ -266,12 +282,17 @@ class MainVillageVision:
             height=height,
         )
         if next_button is not None and end_battle is not None:
-            return SceneObservation(
-                MainScene.OPPONENT,
-                min(next_button.score, end_battle.score),
+            return (
+                SceneObservation(
+                    MainScene.OPPONENT,
+                    min(next_button.score, end_battle.score),
+                ),
+                {"opponent_next": self._offset_center(next_button.center, left=right_left)},
+                False,
+                False,
             )
         if end_battle is not None:
-            return SceneObservation(MainScene.BATTLE, end_battle.score)
+            return SceneObservation(MainScene.BATTLE, end_battle.score), {}, False, False
 
         find_match = self._find(frame, "match_find", width=width, height=height)
         find_disabled = self._find(
@@ -282,12 +303,26 @@ class MainVillageVision:
         )
         match_detection = find_match or find_disabled
         if match_detection is not None:
-            return SceneObservation(MainScene.MATCH_MENU, match_detection.score)
+            return (
+                SceneObservation(MainScene.MATCH_MENU, match_detection.score),
+                {"match_find": find_match.center} if find_match is not None else {},
+                find_match is not None,
+                find_match is None and find_disabled is not None,
+            )
 
         attack = self._find(lower_left, "home_attack", width=width, height=height)
         if attack is not None:
-            return SceneObservation(MainScene.HOME, attack.score)
-        return SceneObservation(MainScene.UNKNOWN, 0.0)
+            return (
+                SceneObservation(MainScene.HOME, attack.score),
+                {"home_attack": self._offset_center(attack.center, top=lower_left_top)},
+                False,
+                False,
+            )
+        return SceneObservation(MainScene.UNKNOWN, 0.0), {}, False, False
+
+    @staticmethod
+    def _offset_center(point: Point, *, left: int = 0, top: int = 0) -> Point:
+        return Point(point.x + left, point.y + top)
 
     def _find(
         self,

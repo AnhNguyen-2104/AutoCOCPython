@@ -92,6 +92,7 @@ def test_observes_home_fixture(vision: MainVillageVision) -> None:
     observation = vision.observe((FIXTURE_ROOT / "home_1600x900.png").read_bytes())
 
     assert observation.scene is MainScene.HOME
+    assert observation.action_centers["home_attack"].y >= round(900 * 0.65)
 
 
 @pytest.mark.parametrize("template_name", ["find_match.png", "find_match_n.png"])
@@ -104,7 +105,16 @@ def test_observes_match_menu_from_either_find_button(
     assert template is not None
     frame[300 : 300 + template.shape[0], 600 : 600 + template.shape[1]] = template
 
-    assert vision.observe(_png(frame)).scene is MainScene.MATCH_MENU
+    observation = vision.observe(_png(frame))
+
+    assert observation.scene is MainScene.MATCH_MENU
+    if template_name == "find_match.png":
+        assert observation.find_match_available
+        assert observation.action_centers["match_find"].x >= 600
+    else:
+        assert not observation.find_match_available
+        assert observation.find_match_disabled
+        assert observation.action_centers == {}
 
 
 def test_observes_opponent_fixture_and_reads_loot(
@@ -119,6 +129,7 @@ def test_observes_opponent_fixture_and_reads_loot(
     assert observation.resources.elixir == 491_794
     assert observation.resources.dark_elixir == 3_204
     assert observation.resources.confidence >= 0.85
+    assert observation.action_centers["opponent_next"].x >= round(1600 * 0.65)
 
 
 @pytest.mark.parametrize(
@@ -165,7 +176,10 @@ def test_return_home_takes_precedence_over_star_templates(
     )
     frame[300 : 300 + star.shape[0], 700 : 700 + star.shape[1]] = star
 
-    assert vision.observe(_png(frame)).scene is MainScene.RESULT
+    observation = vision.observe(_png(frame))
+
+    assert observation.scene is MainScene.RESULT
+    assert observation.action_centers["result_return"].y >= round(900 * 0.5)
 
 
 def test_readable_glyphs_below_confidence_threshold_return_no_numbers() -> None:

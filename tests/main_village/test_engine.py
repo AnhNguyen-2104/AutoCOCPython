@@ -1,0 +1,293 @@
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass, field
+
+import pytest
+
+from autococ.config.models import MainVillageSettings
+from autococ.events import EventBus
+from autococ.main_village.engine import MainVillageEngine, SafetyStop
+from autococ.main_village.models import (
+    MainObservation,
+    MainScene,
+    OpponentResources,
+    SceneObservation,
+    Viewport,
+)
+
+
+@dataclass
+class FakeToken:
+    stop_at_checkpoint: int | None = None
+    checkpoints: int = 0
+    waits: list[float] = field(default_factory=list)
+
+    def checkpoint(self) -> None:
+        self.checkpoints += 1
+        if self.stop_at_checkpoint == self.checkpoints:
+            raise RuntimeError("stopped")
+
+    def wait(self, seconds: float) -> None:
+        self.checkpoint()
+        self.waits.append(seconds)
+
+
+@dataclass
+class FakePort:
+    observations: deque[MainObservation]
+    find_results: deque[bool] = field(default_factory=deque)
+    deploy_error: Exception | None = None
+    confirmed: bool | None = None
+    calls: list[str] = field(default_factory=list)
+
+    def scene_is_confirmed(self, candidate: MainObservation) -> bool:
+        if self.confirmed is not None:
+            return self.confirmed
+        return candidate.scene_confidence >= 0.85
+
+    def wait_for_scene(
+        self,
+        token: FakeToken,
+        expected: MainScene,
+        *,
+        timeout_s: float,
+    ) -> MainObservation:
+        self.calls.append(f"wait:{expected.value}:{timeout_s}")
+        return self.observations.popleft()
+
+    def open_attack(self, token: FakeToken) -> None:
+        self.calls.append("open_attack")
+
+    def find_match(self, token: FakeToken) -> bool:
+        self.calls.append("find_match")
+        return self.find_results.popleft()
+
+    def skip_opponent(self, token: FakeToken) -> None:
+        self.calls.append("skip_opponent")
+
+    def deploy(self, token: FakeToken) -> None:
+        self.calls.append("deploy")
+        if self.deploy_error is not None:
+            raise self.deploy_error
+
+    def return_home(self, token: FakeToken) -> None:
+        self.calls.append("return_home")
+
+
+def observation(
+    scene: MainScene,
+    *,
+    confidence: float = 0.95,
+    gold: int | None = None,
+    elixir: int | None = None,
+    dark_elixir: int | None = None,
+) -> MainObservation:
+    return MainObservation(
+        scene_observation=SceneObservation(scene, confidence),
+        resources=OpponentResources(gold, elixir, dark_elixir, confidence),
+        viewport=Viewport(1600, 900),
+    )
+
+
+def accepted_opponent() -> MainObservation:
+    return observation(
+        MainScene.OPPONENT,
+        gold=500_000,
+        elixir=500_000,
+        dark_elixir=100,
+    )
+
+
+def rejected_opponent() -> MainObservation:
+    return observation(
+        MainScene.OPPONENT,
+        gold=499_999,
+        elixir=500_000,
+        dark_elixir=100,
+    )
+
+
+def engine(
+    port: FakePort,
+    events: EventBus,
+    **kwargs: object,
+) -> MainVillageEngine:
+    return MainVillageEngine(port, MainVillageSettings(), events, **kwargs)
+
+
+def phases(events: EventBus) -> list[str]:
+    return [event.details["phase"] for event in events.drain()]
+
+
+def test_runs_one_accepted_battle_and_publishes_stable_phases() -> None:
+    port = FakePort(
+        deque(
+            [
+                observation(MainScene.HOME),
+                observation(MainScene.MATCH_MENU),
+                accepted_opponent(),
+                observation(MainScene.RESULT),
+                observation(MainScene.HOME),
+            ]
+        ),
+        deque([True]),
+    )
+    events = EventBus()
+
+    engine(port, events).run(FakeToken())
+
+    assert port.calls == [
+        "wait:home:30.0",
+        "open_attack",
+        "wait:match_menu:30.0",
+        "find_match",
+        "wait:opponent:45.0",
+        "deploy",
+        "wait:result:240.0",
+        "return_home",
+        "wait:home:30.0",
+    ]
+    assert phases(events) == [
+        "home_verified",
+        "matchmaking",
+        "opponent_accepted",
+        "deployment_started",
+        "battle_wait",
+        "returned_home",
+    ]
+
+
+def test_skips_rejected_opponents_until_one_is_accepted() -> None:
+    port = FakePort(
+        deque(
+            [
+                observation(MainScene.HOME),
+                observation(MainScene.MATCH_MENU),
+                rejected_opponent(),
+                accepted_opponent(),
+                observation(MainScene.RESULT),
+                observation(MainScene.HOME),
+            ]
+        ),
+        deque([True]),
+    )
+    events = EventBus()
+
+    engine(port, events).run(FakeToken())
+
+    assert port.calls.count("skip_opponent") == 1
+    assert phases(events)[2:4] == ["opponent_skipped", "opponent_accepted"]
+
+
+def test_reaching_skip_limit_stops_before_another_opponent_is_requested() -> None:
+    port = FakePort(
+        deque(
+            [
+                observation(MainScene.HOME),
+                observation(MainScene.MATCH_MENU),
+                rejected_opponent(),
+                rejected_opponent(),
+            ]
+        ),
+        deque([True]),
+    )
+
+    with pytest.raises(SafetyStop, match="skip limit"):
+        engine(port, EventBus(), max_opponent_skips=2).run(FakeToken())
+
+    assert port.calls.count("skip_opponent") == 2
+    assert port.calls.count("wait:opponent:45.0") == 2
+
+
+def test_untrusted_observation_stops_before_any_action() -> None:
+    port = FakePort(deque([observation(MainScene.UNKNOWN, confidence=0.0)]))
+
+    with pytest.raises(SafetyStop, match="confirmed home"):
+        engine(port, EventBus()).run(FakeToken())
+
+    assert port.calls == ["wait:home:30.0"]
+
+
+def test_engine_uses_the_port_scene_confirmation_gate() -> None:
+    port = FakePort(
+        deque([observation(MainScene.HOME, confidence=0.9)]),
+        confirmed=False,
+    )
+
+    with pytest.raises(SafetyStop, match="confirmed home"):
+        engine(port, EventBus()).run(FakeToken())
+
+    assert port.calls == ["wait:home:30.0"]
+
+
+def test_invalid_or_missing_combo_safety_stop_propagates() -> None:
+    port = FakePort(
+        deque(
+            [
+                observation(MainScene.HOME),
+                observation(MainScene.MATCH_MENU),
+                accepted_opponent(),
+            ]
+        ),
+        deque([True]),
+        deploy_error=SafetyStop("Validated deployment could not be executed"),
+    )
+
+    with pytest.raises(SafetyStop, match="deployment"):
+        engine(port, EventBus()).run(FakeToken())
+
+    assert port.calls[-1] == "deploy"
+
+
+def test_disabled_army_wait_rechecks_then_stops_at_the_bounded_timeout() -> None:
+    port = FakePort(
+        deque(
+            [
+                observation(MainScene.HOME),
+                observation(MainScene.MATCH_MENU),
+                observation(MainScene.HOME),
+                observation(MainScene.MATCH_MENU),
+            ]
+        ),
+        deque([False, False]),
+    )
+    token = FakeToken()
+    events = EventBus()
+
+    with pytest.raises(SafetyStop, match="army"):
+        engine(port, events, army_wait_timeout_s=10.0, army_recheck_s=5.0).run(token)
+
+    assert token.waits == [5.0, 5.0]
+    assert phases(events) == ["home_verified", "waiting_army", "home_verified", "waiting_army"]
+
+
+def test_cancellation_checkpoint_prevents_later_transition_actions() -> None:
+    port = FakePort(
+        deque([observation(MainScene.HOME), observation(MainScene.MATCH_MENU)]),
+        deque([True]),
+    )
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        engine(port, EventBus()).run(FakeToken(stop_at_checkpoint=4))
+
+    assert port.calls == ["wait:home:30.0", "open_attack", "wait:match_menu:30.0"]
+
+
+def test_continuous_mode_does_not_start_a_second_battle_after_test_only_maximum() -> None:
+    port = FakePort(
+        deque(
+            [
+                observation(MainScene.HOME),
+                observation(MainScene.MATCH_MENU),
+                accepted_opponent(),
+                observation(MainScene.RESULT),
+                observation(MainScene.HOME),
+            ]
+        ),
+        deque([True]),
+    )
+
+    engine(port, EventBus(), continuous=True, max_battles=1).run(FakeToken())
+
+    assert port.calls.count("open_attack") == 1

@@ -100,3 +100,7 @@ def test_package_exports_task_interfaces() -> None:
     assert main_village.MainObservation.__name__ == "MainObservation"
     assert main_village.MainVillageVision.__name__ == "MainVillageVision"
     assert main_village.ResourceDigitReader.__name__ == "ResourceDigitReader"
+    assert main_village.MainVillageDevicePort.__name__ == "MainVillageDevicePort"
+    assert main_village.MainVillageEngine.__name__ == "MainVillageEngine"
+    assert main_village.SafetyStop.__name__ == "SafetyStop"
+    assert main_village.meets_resource_thresholds.__name__ == "meets_resource_thresholds"

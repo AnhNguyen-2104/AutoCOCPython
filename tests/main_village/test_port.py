@@ -1,0 +1,293 @@
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass, field
+from types import MappingProxyType
+
+import cv2
+import numpy as np
+import pytest
+
+from autococ.config.models import MainVillageSettings
+from autococ.deployment.models import DeploymentProgram, Direction
+from autococ.main_village.models import (
+    MainObservation,
+    MainScene,
+    OpponentResources,
+    SceneObservation,
+    Viewport,
+)
+from autococ.main_village.port import MainVillageDevicePort, SafetyStop
+from autococ.vision.geometry import Point
+
+
+@dataclass
+class FakeToken:
+    cancelled: bool = False
+    waits: list[float] = field(default_factory=list)
+
+    def checkpoint(self) -> None:
+        if self.cancelled:
+            raise RuntimeError("cancelled")
+
+    def wait(self, seconds: float) -> None:
+        self.checkpoint()
+        self.waits.append(seconds)
+
+
+@dataclass
+class FakeSession:
+    frames: deque[bytes]
+    taps: list[tuple[int, int]] = field(default_factory=list)
+    backs: int = 0
+
+    def capture_png(self) -> bytes:
+        return self.frames.popleft()
+
+    def tap(self, token: FakeToken, x: int, y: int) -> None:
+        token.checkpoint()
+        self.taps.append((x, y))
+
+    def press_back(self, token: FakeToken) -> None:
+        token.checkpoint()
+        self.backs += 1
+
+
+class FakeVision:
+    def __init__(self, observations: dict[bytes, MainObservation]) -> None:
+        self._observations = observations
+
+    def observe(self, png: bytes) -> MainObservation:
+        return self._observations[png]
+
+
+class FakeCatalog:
+    def __init__(self) -> None:
+        self.builtin_calls: list[tuple[str, Direction]] = []
+        self.custom_calls: list[tuple[str, str, Direction, str | None]] = []
+
+    def load_builtin(self, name: str, direction: Direction) -> DeploymentProgram:
+        self.builtin_calls.append((name, direction))
+        return program()
+
+    def load_custom(
+        self,
+        path: object,
+        combo_id: str,
+        *,
+        direction: Direction,
+        coordinate_profile: str | None,
+    ) -> DeploymentProgram:
+        self.custom_calls.append((str(path), combo_id, direction, coordinate_profile))
+        return program()
+
+
+@dataclass
+class FakeExecutor:
+    calls: list[tuple[DeploymentProgram, tuple[int, int]]] = field(default_factory=list)
+
+    def execute(self, candidate: DeploymentProgram, frame: np.ndarray, token: FakeToken) -> None:
+        token.checkpoint()
+        self.calls.append((candidate, (frame.shape[1], frame.shape[0])))
+
+
+def program() -> DeploymentProgram:
+    return DeploymentProgram.model_validate(
+        {"name": "test", "actions": [{"type": "delay", "time_ms": 1}]}
+    )
+
+
+def frame(seed: int) -> bytes:
+    image = np.full((90, 160, 3), seed, dtype=np.uint8)
+    encoded, png = cv2.imencode(".png", image)
+    assert encoded
+    return png.tobytes()
+
+
+def observation(
+    scene: MainScene,
+    *,
+    confidence: float = 0.95,
+    centers: dict[str, Point] | None = None,
+    find_match_available: bool = True,
+    find_match_disabled: bool = False,
+    resources: OpponentResources | None = None,
+) -> MainObservation:
+    return MainObservation(
+        scene_observation=SceneObservation(scene, confidence),
+        resources=resources or OpponentResources.unreadable(),
+        viewport=Viewport(width=160, height=90),
+        action_centers=MappingProxyType(centers or {}),
+        find_match_available=find_match_available,
+        find_match_disabled=find_match_disabled,
+    )
+
+
+def port_for(
+    scripted: list[tuple[bytes, MainObservation]],
+    *,
+    settings: MainVillageSettings | None = None,
+) -> tuple[MainVillageDevicePort, FakeSession, FakeCatalog, FakeExecutor]:
+    frames = deque(item[0] for item in scripted)
+    vision = FakeVision(dict(scripted))
+    session = FakeSession(frames)
+    catalog = FakeCatalog()
+    executor = FakeExecutor()
+    return (
+        MainVillageDevicePort(
+            session,
+            vision,
+            catalog,
+            executor,
+            settings or MainVillageSettings(),
+            Direction.TOP_RIGHT,
+        ),
+        session,
+        catalog,
+        executor,
+    )
+
+
+def test_home_clicks_only_its_matched_attack_center() -> None:
+    png = frame(1)
+    port, session, _, _ = port_for(
+        [(png, observation(MainScene.HOME, centers={"home_attack": Point(31, 41)}))]
+    )
+
+    port.open_attack(FakeToken())
+
+    assert session.taps == [(31, 41)]
+
+
+def test_match_menu_clicks_only_its_matched_find_center() -> None:
+    png = frame(2)
+    port, session, _, _ = port_for(
+        [(png, observation(MainScene.MATCH_MENU, centers={"match_find": Point(32, 42)}))]
+    )
+
+    assert port.find_match(FakeToken())
+    assert session.taps == [(32, 42)]
+    assert session.backs == 0
+
+
+def test_confirmed_disabled_find_uses_typed_back_only_from_match_menu() -> None:
+    png = frame(3)
+    port, session, _, _ = port_for(
+        [
+            (
+                png,
+                observation(
+                    MainScene.MATCH_MENU,
+                    centers={},
+                    find_match_available=False,
+                    find_match_disabled=True,
+                ),
+            )
+        ]
+    )
+
+    assert not port.find_match(FakeToken())
+    assert session.taps == []
+    assert session.backs == 1
+
+
+def test_match_menu_without_a_confirmed_find_state_fails_closed_without_back() -> None:
+    png = frame(31)
+    port, session, _, _ = port_for(
+        [(png, observation(MainScene.MATCH_MENU, centers={}, find_match_available=False))]
+    )
+
+    with pytest.raises(SafetyStop, match="Find-a-Match"):
+        port.find_match(FakeToken())
+
+    assert session.taps == []
+    assert session.backs == 0
+
+
+def test_rejected_opponent_clicks_only_its_matched_next_center() -> None:
+    png = frame(4)
+    port, session, _, _ = port_for(
+        [(png, observation(MainScene.OPPONENT, centers={"opponent_next": Point(33, 43)}))]
+    )
+
+    port.skip_opponent(FakeToken())
+
+    assert session.taps == [(33, 43)]
+
+
+def test_accepted_opponent_loads_explicit_direction_and_executes_validated_program() -> None:
+    png = frame(5)
+    port, session, catalog, executor = port_for(
+        [(png, observation(MainScene.OPPONENT, centers={"opponent_next": Point(34, 44)}))]
+    )
+
+    port.deploy(FakeToken())
+
+    assert session.taps == []
+    assert catalog.builtin_calls == [("electro_dragon", Direction.TOP_RIGHT)]
+    assert executor.calls == [(program(), (160, 90))]
+
+
+def test_result_clicks_only_its_matched_return_home_center() -> None:
+    png = frame(6)
+    port, session, _, _ = port_for(
+        [(png, observation(MainScene.RESULT, centers={"result_return": Point(35, 45)}))]
+    )
+
+    port.return_home(FakeToken())
+
+    assert session.taps == [(35, 45)]
+
+
+@pytest.mark.parametrize(
+    "method",
+    ["open_attack", "find_match", "skip_opponent", "deploy", "return_home"],
+)
+def test_unknown_or_low_confidence_scene_causes_zero_input(method: str) -> None:
+    png = frame(7)
+    port, session, _, executor = port_for(
+        [(png, observation(MainScene.UNKNOWN, confidence=0.0))]
+    )
+
+    with pytest.raises(SafetyStop):
+        getattr(port, method)(FakeToken())
+
+    assert session.taps == []
+    assert session.backs == 0
+    assert executor.calls == []
+
+
+def test_polling_wait_is_cancellation_aware_and_bounded() -> None:
+    first = frame(8)
+    second = frame(9)
+    port, _, _, _ = port_for(
+        [
+            (first, observation(MainScene.MATCH_MENU)),
+            (second, observation(MainScene.HOME, centers={"home_attack": Point(1, 1)})),
+        ]
+    )
+    token = FakeToken()
+
+    matched = port.wait_for_scene(token, MainScene.HOME, timeout_s=2.5)
+
+    assert matched.scene is MainScene.HOME
+    assert token.waits == [2.0]
+
+
+def test_polling_timeout_is_a_safety_stop_with_bounded_waits() -> None:
+    first = frame(10)
+    second = frame(11)
+    third = frame(12)
+    port, _, _, _ = port_for(
+        [
+            (first, observation(MainScene.MATCH_MENU)),
+            (second, observation(MainScene.MATCH_MENU)),
+            (third, observation(MainScene.MATCH_MENU)),
+        ]
+    )
+    token = FakeToken()
+
+    with pytest.raises(SafetyStop, match="Timed out"):
+        port.wait_for_scene(token, MainScene.HOME, timeout_s=3.0)
+
+    assert token.waits == [2.0, 1.0]

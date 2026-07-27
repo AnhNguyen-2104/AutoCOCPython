@@ -1,0 +1,214 @@
+"""Fail-closed, screenshot-driven Main Village device operations."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Protocol, cast
+
+import cv2
+import numpy as np
+from numpy.typing import NDArray
+
+from autococ.adb.session import DeviceSession
+from autococ.config.models import MainVillageSettings
+from autococ.controller import CancellationToken, CancelledError
+from autococ.deployment.catalog import DeploymentCatalog
+from autococ.deployment.executor import DeploymentExecutor
+from autococ.deployment.models import DeploymentProgram, Direction
+from autococ.main_village.models import MainObservation, MainScene
+from autococ.main_village.vision import MainVillageVision
+from autococ.vision.geometry import Point
+
+MIN_SCENE_CONFIDENCE = 0.85
+POLL_INTERVAL_S = 2.0
+NAVIGATION_TIMEOUT_S = 30.0
+OPPONENT_TIMEOUT_S = 45.0
+BATTLE_RESULT_TIMEOUT_S = 240.0
+MAX_OPPONENT_SKIPS = 100
+ARMY_RECHECK_S = 15.0
+ARMY_WAIT_TIMEOUT_S = 3600.0
+
+
+class SafetyStop(RuntimeError):
+    """A scene, input, or deployment safety precondition was not met."""
+
+
+class DeviceInput(Protocol):
+    def capture_png(self) -> bytes: ...
+
+    def tap(self, token: CancellationToken, x: int, y: int) -> None: ...
+
+    def press_back(self, token: CancellationToken) -> None: ...
+
+
+class VisionInput(Protocol):
+    def observe(self, png: bytes) -> MainObservation: ...
+
+
+class DeploymentCatalogInput(Protocol):
+    def load_builtin(self, name: str, direction: Direction) -> DeploymentProgram: ...
+
+    def load_custom(
+        self,
+        path: Path,
+        combo_id: str,
+        *,
+        direction: Direction | None = None,
+        coordinate_profile: str | None = None,
+    ) -> DeploymentProgram: ...
+
+
+class DeploymentExecutorInput(Protocol):
+    def execute(
+        self,
+        program: DeploymentProgram,
+        frame: NDArray[np.uint8],
+        token: CancellationToken,
+    ) -> None: ...
+
+
+class MainVillageDevicePort:
+    """Perform only scene-confirmed actions using centers supplied by vision."""
+
+    def __init__(
+        self,
+        session: DeviceSession,
+        vision: MainVillageVision,
+        catalog: DeploymentCatalog,
+        executor: DeploymentExecutor,
+        settings: MainVillageSettings,
+        direction: Direction,
+        *,
+        coordinate_profile: str | None = None,
+        min_scene_confidence: float = MIN_SCENE_CONFIDENCE,
+    ) -> None:
+        if not 0.0 <= min_scene_confidence <= 1.0:
+            raise ValueError("min_scene_confidence must be between 0.0 and 1.0")
+        self._session = cast(DeviceInput, session)
+        self._vision = cast(VisionInput, vision)
+        self._catalog = cast(DeploymentCatalogInput, catalog)
+        self._executor = cast(DeploymentExecutorInput, executor)
+        self._settings = settings
+        self._direction = direction
+        self._coordinate_profile = coordinate_profile
+        self._min_scene_confidence = min_scene_confidence
+
+    def observe(self, token: CancellationToken) -> MainObservation:
+        token.checkpoint()
+        return self._vision.observe(self._session.capture_png())
+
+    def scene_is_confirmed(self, observation: MainObservation) -> bool:
+        """Report whether this observation clears this port's confidence gate."""
+        return self._is_trusted(observation)
+
+    def open_attack(self, token: CancellationToken) -> None:
+        self._tap_for_scene(token, MainScene.HOME, "home_attack")
+
+    def find_match(self, token: CancellationToken) -> bool:
+        observation = self.observe(token)
+        self._require_scene(observation, MainScene.MATCH_MENU)
+        if observation.find_match_available:
+            self._tap_center(token, observation, "match_find")
+            return True
+        if not observation.find_match_disabled:
+            raise SafetyStop("Find-a-Match state is not confirmed")
+        token.checkpoint()
+        self._session.press_back(token)
+        return False
+
+    def skip_opponent(self, token: CancellationToken) -> None:
+        self._tap_for_scene(token, MainScene.OPPONENT, "opponent_next")
+
+    def deploy(self, token: CancellationToken) -> None:
+        token.checkpoint()
+        png = self._session.capture_png()
+        observation = self._vision.observe(png)
+        self._require_scene(observation, MainScene.OPPONENT)
+        frame = self._decode_frame(png)
+        try:
+            program = self._load_program()
+            self._executor.execute(program, frame, token)
+        except CancelledError:
+            raise
+        except Exception as error:
+            raise SafetyStop("Validated deployment could not be executed") from error
+
+    def return_home(self, token: CancellationToken) -> None:
+        self._tap_for_scene(token, MainScene.RESULT, "result_return")
+
+    def wait_for_scene(
+        self,
+        token: CancellationToken,
+        expected: MainScene,
+        *,
+        timeout_s: float,
+        interval_s: float = POLL_INTERVAL_S,
+    ) -> MainObservation:
+        if timeout_s <= 0.0 or interval_s <= 0.0:
+            raise ValueError("Polling timeout and interval must be positive")
+        remaining = timeout_s
+        while True:
+            observation = self.observe(token)
+            if self._is_trusted(observation) and observation.scene is expected:
+                return observation
+            if remaining <= 0.0:
+                raise SafetyStop(f"Timed out waiting for {expected.value}")
+            delay = min(interval_s, remaining)
+            token.wait(delay)
+            remaining -= delay
+
+    def _tap_for_scene(
+        self,
+        token: CancellationToken,
+        scene: MainScene,
+        center_role: str,
+    ) -> None:
+        observation = self.observe(token)
+        self._require_scene(observation, scene)
+        self._tap_center(token, observation, center_role)
+
+    def _tap_center(
+        self,
+        token: CancellationToken,
+        observation: MainObservation,
+        center_role: str,
+    ) -> None:
+        point = observation.action_centers.get(center_role)
+        if point is None or not self._in_viewport(point, observation):
+            raise SafetyStop(f"No safe matched center for {center_role}")
+        token.checkpoint()
+        self._session.tap(token, point.x, point.y)
+
+    def _require_scene(self, observation: MainObservation, expected: MainScene) -> None:
+        if not self._is_trusted(observation) or observation.scene is not expected:
+            raise SafetyStop(f"Expected confirmed {expected.value} scene")
+
+    def _is_trusted(self, observation: MainObservation) -> bool:
+        return (
+            observation.scene is not MainScene.UNKNOWN
+            and observation.scene_confidence >= self._min_scene_confidence
+        )
+
+    @staticmethod
+    def _in_viewport(point: Point, observation: MainObservation) -> bool:
+        return (
+            0 <= point.x < observation.viewport.width
+            and 0 <= point.y < observation.viewport.height
+        )
+
+    @staticmethod
+    def _decode_frame(png: bytes) -> NDArray[np.uint8]:
+        frame = cv2.imdecode(np.frombuffer(png, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if frame is None or frame.size == 0:
+            raise SafetyStop("Screenshot must be a decodable non-empty PNG")
+        return cast(NDArray[np.uint8], frame)
+
+    def _load_program(self) -> DeploymentProgram:
+        if self._settings.custom_combo_path is None:
+            return self._catalog.load_builtin(self._settings.combo_name, self._direction)
+        return self._catalog.load_custom(
+            Path(self._settings.custom_combo_path),
+            self._settings.combo_name,
+            direction=self._direction,
+            coordinate_profile=self._coordinate_profile,
+        )

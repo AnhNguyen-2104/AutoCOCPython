@@ -1,5 +1,9 @@
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
+from types import MappingProxyType
+
+from autococ.vision.geometry import Point
 
 
 class MainScene(StrEnum):
@@ -45,6 +49,11 @@ class MainObservation:
     scene_observation: SceneObservation
     resources: OpponentResources
     viewport: Viewport
+    action_centers: Mapping[str, Point] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
+    find_match_available: bool = False
+    find_match_disabled: bool = False
 
     @property
     def scene(self) -> MainScene:
