@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from time import monotonic
 from typing import Literal, Protocol, cast
 
 import cv2
@@ -49,6 +50,9 @@ class _CardProvider(Protocol):
     def deployable_cards(self, frame: NDArray[np.uint8]) -> tuple[Point, ...]: ...
 
 
+_StageValidator = Callable[[NDArray[np.uint8], Literal[1, 2]], bool]
+
+
 def point_in_rect(rect: Rect, point: Point) -> bool:
     return rect.left <= point.x < rect.right and rect.top <= point.y < rect.bottom
 
@@ -58,7 +62,9 @@ def decode_verified_png(payload: bytes) -> NDArray[np.uint8]:
     frame = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
     if frame is None or frame.ndim != 3 or frame.shape[2] != 3:
         raise BuilderDeploymentSafetyError("Unable to decode current Builder Base frame")
-    return cast(NDArray[np.uint8], frame)
+    verified = cast(NDArray[np.uint8], frame)
+    _validate_frame(verified)
+    return verified
 
 
 class BuilderDeployZoneDetector:
@@ -213,10 +219,14 @@ class BuilderDeploymentExecutor:
         *,
         zones: _ZoneProvider,
         cards: _CardProvider,
+        stage_validator: _StageValidator | None = None,
+        clock: Callable[[], float] = monotonic,
     ) -> None:
         self._session = session
         self._zones = zones
         self._cards = cards
+        self._stage_validator = stage_validator
+        self._clock = clock
 
     def deploy_remaining(
         self,
@@ -225,31 +235,87 @@ class BuilderDeploymentExecutor:
         stage: Literal[1, 2],
         token: CancellationToken,
         allow_empty: bool,
+        deadline: float | None = None,
     ) -> int:
         _validate_frame(frame)
         deployed = 0
-        current = frame
-        points = self._zones.points_for_stage(current, stage=stage)
-        if not points:
-            raise BuilderDeploymentSafetyError("No verified Builder Base deploy-zone points")
         while deployed < MAX_STAGE_DEPLOYMENTS:
-            token.checkpoint()
+            self._require_before_deadline(deadline)
+            observation_generation = token.checkpoint_generation()
+            self._require_before_deadline(deadline)
+            current = decode_verified_png(self._session.capture_png())
+            self._require_stage(current, stage)
             cards = self._cards.deployable_cards(current)
             if not cards:
                 if deployed == 0 and not allow_empty:
                     raise BuilderDeploymentSafetyError("No deployable Builder Base card")
                 return deployed
             card = cards[0]
+            points = self._zones.points_for_stage(current, stage=stage)
+            if not points:
+                raise BuilderDeploymentSafetyError(
+                    "No verified Builder Base deploy-zone points"
+                )
             point = points[deployed % len(points)]
             self._validate_safe(card, current)
             self._validate_safe(point, current)
-            self._session.tap(token, card.x, card.y)
-            token.checkpoint()
-            self._validate_safe(point, current)
-            self._session.tap(token, point.x, point.y)
+            self._require_before_deadline(deadline)
+            if not self._session.tap_observed(
+                token,
+                card.x,
+                card.y,
+                observation_generation=observation_generation,
+            ):
+                continue
+            while True:
+                self._require_before_deadline(deadline)
+                observation_generation = token.checkpoint_generation()
+                self._require_before_deadline(deadline)
+                current = decode_verified_png(self._session.capture_png())
+                self._require_stage(current, stage)
+                fresh_points = self._zones.points_for_stage(current, stage=stage)
+                if not fresh_points:
+                    raise BuilderDeploymentSafetyError(
+                        "No verified Builder Base deploy-zone points"
+                    )
+                fresh_point = fresh_points[deployed % len(fresh_points)]
+                self._validate_safe(fresh_point, current)
+                self._require_before_deadline(deadline)
+                if self._session.tap_observed(
+                    token,
+                    fresh_point.x,
+                    fresh_point.y,
+                    observation_generation=observation_generation,
+                ):
+                    break
             deployed += 1
-            current = decode_verified_png(self._session.capture_png())
         raise BuilderDeploymentSafetyError("Builder deployment input ceiling reached")
+
+    def _require_before_deadline(self, deadline: float | None) -> None:
+        if deadline is not None and self._clock() >= deadline:
+            raise BuilderDeploymentSafetyError(
+                "Builder Base deployment deadline expired"
+            )
+
+    def _require_stage(
+        self,
+        frame: NDArray[np.uint8],
+        stage: Literal[1, 2],
+    ) -> None:
+        if self._stage_validator is None:
+            raise BuilderDeploymentSafetyError(
+                "No Builder Base deployment stage validator is configured"
+            )
+        try:
+            confirmed = self._stage_validator(frame, stage)
+        except Exception as error:
+            raise BuilderDeploymentSafetyError(
+                "Current Builder Base deployment stage cannot be confirmed"
+            ) from error
+        if not confirmed:
+            raise BuilderDeploymentSafetyError(
+                "Builder Base deployment stage is no longer confirmed"
+            )
 
     @staticmethod
     def _validate_safe(point: Point, frame: NDArray[np.uint8]) -> None:
@@ -266,8 +332,15 @@ class BuilderDeploymentExecutor:
 
 
 def _validate_frame(frame: NDArray[np.uint8]) -> None:
-    if frame.ndim != 3 or frame.shape[2] != 3 or frame.size == 0 or frame.dtype != np.uint8:
-        raise BuilderDeploymentSafetyError("Invalid Builder Base framebuffer")
+    if (
+        frame.ndim != 3
+        or frame.shape != (_REFERENCE_HEIGHT, _REFERENCE_WIDTH, 3)
+        or frame.size == 0
+        or frame.dtype != np.uint8
+    ):
+        raise BuilderDeploymentSafetyError(
+            "Builder Base framebuffer must be exactly 1600x900 uint8 BGR"
+        )
 
 
 def _has_three_separated_sides(red: NDArray[np.uint8]) -> bool:

@@ -2,13 +2,19 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
+import cv2
+import numpy as np
 import pytest
 
 import autococ.__main__ as entry_point
 from autococ.__main__ import resolve_adb, run_diagnostics, select_diagnostic_candidate
+from autococ.builder_base.models import BuilderScene
 from autococ.domain import BotMode, WallResourceMode
 from autococ.emulators.mumu import DeviceCandidate
 from autococ.ui.app import AutoCOCApp
+
+PROJECT_ROOT = Path(__file__).parents[1]
+BUILDER_FIXTURES = PROJECT_ROOT / "tests" / "fixtures" / "builder_base"
 
 
 class FakeViewModel:
@@ -19,7 +25,7 @@ class FakeViewModel:
         assert candidate.endpoint == "127.0.0.1:7555"
 
     def capture_preview(self) -> bytes:
-        return b"\x89PNG\r\n\x1a\nfixture"
+        return (BUILDER_FIXTURES / "home_1600x900.png").read_bytes()
 
     def diagnostic_endpoint_hints(self) -> set[str]:
         return {"127.0.0.1:7555"}
@@ -28,7 +34,55 @@ class FakeViewModel:
 def test_diagnostics_writes_screenshot(tmp_path: Path) -> None:
     result = run_diagnostics(FakeViewModel(), tmp_path / "mumu.png")
 
-    assert result.read_bytes().startswith(b"\x89PNG")
+    assert result.screenshot.read_bytes().startswith(b"\x89PNG")
+    assert result.scene is BuilderScene.HOME
+    assert result.confidence >= 0.90
+    assert result.required_center is not None
+    assert result.confirmed
+
+
+def test_diagnostics_runs_builder_vision_without_any_input_or_launch(
+    tmp_path: Path,
+) -> None:
+    class ReadOnlyViewModel(FakeViewModel):
+        def tap(self, *_args: object) -> None:
+            raise AssertionError("diagnostics must not tap")
+
+        def swipe(self, *_args: object) -> None:
+            raise AssertionError("diagnostics must not swipe")
+
+        def press_back(self) -> None:
+            raise AssertionError("diagnostics must not press Back")
+
+        def launch_package(self, *_args: object) -> None:
+            raise AssertionError("diagnostics must not launch the game")
+
+        def save_config(self) -> None:
+            raise AssertionError("diagnostics must not save configuration")
+
+    result = run_diagnostics(ReadOnlyViewModel(), tmp_path / "builder-home.png")
+
+    assert result.scene is BuilderScene.HOME
+    assert result.required_center is not None
+    assert result.confirmed
+
+
+def test_diagnostics_reports_unknown_and_fails_closed_for_non_builder_frame(
+    tmp_path: Path,
+) -> None:
+    ok, encoded = cv2.imencode(".png", np.zeros((900, 1600, 3), dtype=np.uint8))
+    assert ok
+
+    class UnknownViewModel(FakeViewModel):
+        def capture_preview(self) -> bytes:
+            return encoded.tobytes()
+
+    result = run_diagnostics(UnknownViewModel(), tmp_path / "unknown.png")
+
+    assert result.scene is BuilderScene.UNKNOWN
+    assert result.confidence == 0.0
+    assert result.required_center is None
+    assert not result.confirmed
 
 
 def test_diagnostics_selects_mumu_hint_when_other_adb_device_is_first(tmp_path: Path) -> None:
@@ -235,18 +289,95 @@ def test_application_base_dir_is_independent_of_the_current_directory(
     ) == tmp_path / "packaged"
 
 
-def test_main_diagnose_prints_the_created_screenshot_path(
+def test_builder_asset_resolution_prefers_the_installed_package_without_using_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module_file = tmp_path / "installed" / "autococ" / "__main__.py"
+    package_assets = module_file.parent / "assets"
+    (package_assets / "templates").mkdir(parents=True)
+    (package_assets / "models").mkdir()
+    (package_assets / "models" / "deploy_zone.onnx").touch()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    resolver = getattr(entry_point, "resolve_builder_assets_dir", None)
+
+    assert resolver is not None
+    assert resolver(module_file=module_file) == package_assets.resolve()
+
+
+def test_main_diagnose_prints_builder_scene_confidence_and_required_center(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     output = tmp_path / "diagnostics" / "mumu.png"
-    monkeypatch.setattr(entry_point, "build_view_model", lambda _base: FakeViewModel())
+    monkeypatch.setattr(
+        entry_point, "build_diagnostic_view_model", lambda _base: FakeViewModel()
+    )
     monkeypatch.setattr(
         "sys.argv", ["autococ", "--diagnose", "--diagnostic-output", str(output)]
     )
 
     entry_point.main()
 
-    assert capsys.readouterr().out.strip() == str(output.resolve())
+    diagnostic = capsys.readouterr().out.strip()
+    assert f"screenshot={output.resolve()}" in diagnostic
+    assert "scene=home" in diagnostic
+    assert "confidence=" in diagnostic
+    assert "required_center=(" in diagnostic
+    assert "confirmed=true" in diagnostic
+
+
+def test_main_diagnose_does_not_construct_the_config_backed_dashboard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "diagnostics" / "mumu.png"
+
+    def reject_config_backed_dashboard(_base: Path) -> object:
+        raise AssertionError("diagnostics must not load or save dashboard configuration")
+
+    monkeypatch.setattr(entry_point, "build_view_model", reject_config_backed_dashboard)
+    monkeypatch.setattr(
+        entry_point,
+        "build_diagnostic_view_model",
+        lambda _base: FakeViewModel(),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "sys.argv", ["autococ", "--diagnose", "--diagnostic-output", str(output)]
+    )
+
+    entry_point.main()
+
+    assert output.is_file()
+
+
+def test_main_diagnose_exits_nonzero_after_reporting_an_unconfirmed_scene(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ok, encoded = cv2.imencode(".png", np.zeros((900, 1600, 3), dtype=np.uint8))
+    assert ok
+
+    class UnknownViewModel(FakeViewModel):
+        def capture_preview(self) -> bytes:
+            return encoded.tobytes()
+
+    output = tmp_path / "diagnostics" / "unknown.png"
+    monkeypatch.setattr(
+        entry_point, "build_diagnostic_view_model", lambda _base: UnknownViewModel()
+    )
+    monkeypatch.setattr(
+        "sys.argv", ["autococ", "--diagnose", "--diagnostic-output", str(output)]
+    )
+
+    with pytest.raises(SystemExit) as stopped:
+        entry_point.main()
+
+    assert stopped.value.code == 2
+    diagnostic = capsys.readouterr().out.strip()
+    assert "scene=unknown" in diagnostic
+    assert "confidence=0.000" in diagnostic
+    assert "required_center=none" in diagnostic
+    assert "confirmed=false" in diagnostic
 
 
 class FakeWidget:

@@ -143,7 +143,7 @@ def test_two_stage_flow_has_the_exact_confirmed_order() -> None:
     ]
 
 
-def test_one_stage_fallback_omits_stage_two_work() -> None:
+def test_enabled_two_stage_mode_falls_back_safely_when_stage_two_is_not_confirmed() -> None:
     port = FakePort(
         deque(
             [
@@ -157,7 +157,7 @@ def test_one_stage_fallback_omits_stage_two_work() -> None:
         deque([BattleOutcome.RESULT]),
     )
 
-    engine(port, settings=BuilderBaseSettings(two_stage_enabled=False)).run(FakeToken())
+    engine(port, settings=BuilderBaseSettings(two_stage_enabled=True)).run(FakeToken())
 
     assert "deploy:stage2" not in port.calls
     assert "monitor:stage2" not in port.calls

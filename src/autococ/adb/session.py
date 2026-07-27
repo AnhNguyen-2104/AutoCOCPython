@@ -3,7 +3,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from io import BytesIO
 from threading import Lock
-from typing import Protocol
+from typing import Protocol, cast
 
 from PIL import Image, UnidentifiedImageError
 
@@ -34,6 +34,10 @@ class SessionRunner(Protocol):
 
 class CancellationCheckpoint(Protocol):
     def checkpoint(self) -> None: ...
+
+
+class GenerationCheckpoint(CancellationCheckpoint, Protocol):
+    def checkpoint_generation(self) -> int: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +84,21 @@ class DeviceSession:
         self._validate_point(x, y)
         self._dispatch_input(token, lambda: self.runner.tap(self.serial, x, y))
 
+    def tap_observed(
+        self,
+        token: GenerationCheckpoint,
+        x: int,
+        y: int,
+        *,
+        observation_generation: int,
+    ) -> bool:
+        self._validate_point(x, y, allow_frame_capture=False)
+        return self._dispatch_input(
+            token,
+            lambda: self.runner.tap(self.serial, x, y),
+            observation_generation=observation_generation,
+        )
+
     def swipe(
         self,
         token: CancellationCheckpoint,
@@ -120,16 +139,37 @@ class DeviceSession:
 
     def _dispatch_input(
         self,
-        token: CancellationCheckpoint,
+        token: CancellationCheckpoint | GenerationCheckpoint,
         dispatch: Callable[[], None],
-    ) -> None:
-        token.checkpoint()
+        *,
+        observation_generation: int | None = None,
+    ) -> bool:
+        if observation_generation is None:
+            token.checkpoint()
+        elif (
+            cast(GenerationCheckpoint, token).checkpoint_generation()
+            != observation_generation
+        ):
+            return False
         with self._input_authority:
             if self._input_revoked:
                 raise RuntimeError("Device input authority has been revoked")
         dispatch()
+        return True
 
-    def _validate_point(self, x: int, y: int) -> None:
-        frame_size = self._latest_frame_size or self.frame_size()
+    def _validate_point(
+        self,
+        x: int,
+        y: int,
+        *,
+        allow_frame_capture: bool = True,
+    ) -> None:
+        frame_size = self._latest_frame_size
+        if frame_size is None:
+            if not allow_frame_capture:
+                raise RuntimeError(
+                    "Generation-bound input requires a verified cached frame size"
+                )
+            frame_size = self.frame_size()
         if not 0 <= x < frame_size.width or not 0 <= y < frame_size.height:
             raise ValueError(f"Point ({x}, {y}) is outside frame {frame_size}")

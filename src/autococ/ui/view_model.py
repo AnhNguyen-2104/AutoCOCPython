@@ -118,6 +118,9 @@ class DashboardViewModel:
     def connect_selected(self, candidate: DeviceCandidate) -> None:
         session = self.adapter.connect(candidate)
         size = session.screen_size()
+        previous = self._session
+        if previous is not None and previous is not session:
+            previous.revoke_input()
         self._session = session
         self._connected_candidate = candidate
         self._session_revoked = False

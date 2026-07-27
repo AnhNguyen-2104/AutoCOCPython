@@ -139,6 +139,31 @@ def test_pause_blocks_until_resume() -> None:
     ]
 
 
+def test_pause_advances_the_observation_generation_before_resume() -> None:
+    controller = BotController(EventBus())
+    first_observation = Event()
+    continue_worker = Event()
+    generations: list[int] = []
+
+    def worker(_mode: BotMode, token: CancellationToken) -> None:
+        generations.append(token.checkpoint_generation())
+        first_observation.set()
+        assert continue_worker.wait(timeout=1)
+        generations.append(token.checkpoint_generation())
+
+    controller.start(BotMode.BUILDER_BASE, worker)
+    assert first_observation.wait(timeout=1)
+    controller.pause()
+    continue_worker.set()
+    time.sleep(0.02)
+    assert generations == [0]
+
+    controller.resume()
+    controller.join(timeout=1)
+
+    assert generations == [0, 1]
+
+
 def test_stop_when_idle_leaves_controller_idle() -> None:
     events = EventBus()
     controller = BotController(events)

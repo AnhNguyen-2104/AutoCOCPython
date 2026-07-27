@@ -14,6 +14,8 @@ class CancellationToken:
     def __init__(self, stopped: Event, resumed: Event) -> None:
         self._stopped = stopped
         self._resumed = resumed
+        self._generation_lock = Lock()
+        self._observation_generation = 0
 
     def checkpoint(self) -> None:
         """Raise when cancellation is requested or wait until a pause is resumed.
@@ -26,6 +28,22 @@ class CancellationToken:
                 raise CancelledError
         if self._stopped.is_set():
             raise CancelledError
+
+    def checkpoint_generation(self) -> int:
+        """Return the pause generation after honoring cancellation and pause."""
+        while True:
+            self.checkpoint()
+            with self._generation_lock:
+                if self._stopped.is_set():
+                    raise CancelledError
+                if self._resumed.is_set():
+                    return self._observation_generation
+
+    def _pause_observations(self) -> None:
+        with self._generation_lock:
+            if self._resumed.is_set():
+                self._observation_generation += 1
+            self._resumed.clear()
 
     def wait(self, seconds: float) -> None:
         deadline = monotonic() + seconds
@@ -49,6 +67,7 @@ class BotController:
         self._resumed = Event()
         self._resumed.set()
         self._thread: Thread | None = None
+        self._token: CancellationToken | None = None
 
     @property
     def state(self) -> BotState:
@@ -81,12 +100,14 @@ class BotController:
                         if self._state is not BotState.ERROR:
                             self._set_state_locked(BotState.IDLE, "Stopped")
                         self._thread = None
+                        self._token = None
 
         with self._lock:
             if self._thread is not None:
                 raise RuntimeError("Bot worker is already running")
             self._stopped.clear()
             token = CancellationToken(self._stopped, self._resumed)
+            self._token = token
             state = BotState.RUNNING if self._resumed.is_set() else BotState.PAUSED
             self._set_state_locked(state, f"Started {mode.value}")
             self._thread = Thread(target=run, name="autococ-bot", daemon=True)
@@ -94,7 +115,14 @@ class BotController:
 
     def pause(self) -> None:
         with self._lock:
-            self._resumed.clear()
+            if (
+                self._thread is not None
+                and not self._stopped.is_set()
+                and self._token is not None
+            ):
+                self._token._pause_observations()
+            else:
+                self._resumed.clear()
             if self._thread is not None and not self._stopped.is_set():
                 self._set_state_locked(BotState.PAUSED, "Paused")
 

@@ -1,3 +1,4 @@
+from collections import deque
 from io import BytesIO
 from threading import Event, Thread
 
@@ -34,6 +35,16 @@ class BlockingCheckpoint:
     def checkpoint(self) -> None:
         self.reached.set()
         assert self.release.wait(timeout=1)
+
+
+class GenerationToken(RecordingToken):
+    def __init__(self, generations: list[int]) -> None:
+        super().__init__([])
+        self._generations = deque(generations)
+
+    def checkpoint_generation(self) -> int:
+        self.checkpoint()
+        return self._generations.popleft()
 
 
 class FakeRunner:
@@ -148,6 +159,22 @@ def test_pre_cancelled_token_prevents_input() -> None:
     with pytest.raises(CancelledError):
         session.tap(token, 1, 1)
 
+    assert runner.input_calls == []
+
+
+def test_tap_rejects_coordinates_observed_before_a_pause_generation_change() -> None:
+    runner = FakeRunner(png=png(1600, 900))
+    session = DeviceSession(runner, "127.0.0.1:7555")
+    session.frame_size()
+
+    dispatched = session.tap_observed(
+        GenerationToken([2]),
+        1,
+        1,
+        observation_generation=1,
+    )
+
+    assert dispatched is False
     assert runner.input_calls == []
 
 

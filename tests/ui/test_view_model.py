@@ -187,6 +187,21 @@ def test_view_model_connects_and_exposes_device_state(tmp_path: Path) -> None:
     assert store.load() == AppConfig()
 
 
+def test_replacing_a_connected_session_revokes_the_worker_owned_session(
+    tmp_path: Path,
+) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+    candidate = view_model.refresh_devices()[0]
+    view_model.connect_selected(candidate)
+    previous = view_model.connected_session
+    assert isinstance(previous, FakeSession)
+
+    view_model.connect_selected(candidate)
+
+    assert previous.revoked is True
+    assert view_model.connected_session is not previous
+
+
 def test_lost_verified_endpoint_clears_session_disarms_live_input_and_blocks_start(
     tmp_path: Path,
 ) -> None:

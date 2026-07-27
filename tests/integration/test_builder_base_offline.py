@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -23,7 +23,11 @@ from autococ.builder_base.deployment import (
 )
 from autococ.builder_base.engine import BuilderBaseEngine
 from autococ.builder_base.models import BuilderObservation, BuilderScene
-from autococ.builder_base.port import BuilderBaseDevicePort, SafetyStop
+from autococ.builder_base.port import (
+    BuilderBaseDevicePort,
+    SafetyStop,
+    observation_confirms_deployment_stage,
+)
 from autococ.builder_base.vision import BuilderBaseVision
 from autococ.config.models import BuilderBaseSettings
 from autococ.controller import CancelledError
@@ -51,6 +55,17 @@ class Tap:
     capture_index: int
 
 
+@dataclass
+class ReplayClock:
+    value: float = 0.0
+
+    def __call__(self) -> float:
+        return self.value
+
+    def advance(self, seconds: float) -> None:
+        self.value += seconds
+
+
 class OfflineReplayRunner:
     """A closed fake runner: it returns fixture bytes and merely records vectors."""
 
@@ -58,6 +73,7 @@ class OfflineReplayRunner:
         self._frames = deque(frames)
         self.captures: list[str] = []
         self.taps: list[Tap] = []
+        self.clock = ReplayClock()
 
     def screencap(self, serial: str, timeout: float = 10) -> bytes:
         assert serial == "offline-builder-base"
@@ -72,20 +88,26 @@ class OfflineReplayRunner:
 
 
 class ReplayToken:
-    def __init__(self) -> None:
+    def __init__(self, clock: ReplayClock) -> None:
         self.waits: list[float] = []
+        self._clock = clock
 
     def checkpoint(self) -> None:
         return
 
+    def checkpoint_generation(self) -> int:
+        self.checkpoint()
+        return 0
+
     def wait(self, seconds: float) -> None:
         self.checkpoint()
         self.waits.append(seconds)
+        self._clock.advance(seconds)
 
 
 class StageGateToken(ReplayToken):
     def __init__(self, session: DeviceSession, runner: OfflineReplayRunner, kind: str) -> None:
-        super().__init__()
+        super().__init__(runner.clock)
         self._session = session
         self._runner = runner
         self._kind = kind
@@ -124,7 +146,7 @@ class ReplayVision:
         if expected == "stage1_prep":
             assert actual.scene is BuilderScene.STAGE1_PREP
             self._on_stage1_confirmed and self._on_stage1_confirmed()
-            return replace(actual, confidence=0.95)
+            return actual
         if expected == "battle_75":
             assert actual.scene is BuilderScene.STAGE2_BATTLE
             assert actual.ability_center is not None
@@ -246,6 +268,7 @@ def compose_replay(
     first_card = scanner.deployable_cards(stage1)[0]
     runner = OfflineReplayRunner(frames)
     session = DeviceSession(runner, "offline-builder-base")
+    session.frame_size()
     zones = RecordingZones(BuilderDeployZoneDetector(MODEL_PATH, ScreenGeometry(1600, 900)))
     executor = BuilderDeploymentExecutor(
         session,
@@ -257,6 +280,11 @@ def compose_replay(
             stage1_units=stage1_units,
             stage2_units=stage2_units,
         ),
+        stage_validator=lambda frame, stage: observation_confirms_deployment_stage(
+            raw_vision.observe(frame),
+            stage,
+        ),
+        clock=runner.clock,
     )
     vision = ReplayVision(raw_vision, expected_scenes, on_stage1_confirmed=on_stage1_confirmed)
     settings = BuilderBaseSettings(
@@ -266,7 +294,13 @@ def compose_replay(
         max_battles_per_run=1,
     )
     events = EventBus()
-    port = BuilderBaseDevicePort(session, vision, executor, settings)
+    port = BuilderBaseDevicePort(
+        session,
+        vision,
+        executor,
+        settings,
+        clock=runner.clock,
+    )
     return (
         BuilderBaseEngine(port, settings, events, max_battles=1),
         runner,
@@ -291,29 +325,44 @@ def test_offline_two_stage_replay_has_exact_safe_input_order_and_one_completion(
         [
             fixture("home_1600x900.png"),
             fixture("home_1600x900.png"),
+            fixture("home_1600x900.png"),
+            fixture("attack_menu_1600x900.png"),
             fixture("attack_menu_1600x900.png"),
             fixture("stage1_prep_1600x900.png"),
             fixture("stage1_prep_1600x900.png"),
             fixture("stage1_prep_1600x900.png"),
             fixture("stage1_prep_1600x900.png"),
+            fixture("stage1_prep_1600x900.png"),
+            fixture("stage1_prep_1600x900.png"),
+            fixture("stage1_prep_1600x900.png"),
+            fixture("stage2_battle_1600x900.png"),
             fixture("stage2_battle_1600x900.png"),
             current_battle_rescan_fixture(),
             fixture("stage2_battle_1600x900.png"),
             fixture("stage2_battle_1600x900.png"),
             fixture("stage2_battle_1600x900.png"),
+            fixture("stage2_battle_1600x900.png"),
+            fixture("stage2_battle_1600x900.png"),
+            fixture("stage2_battle_1600x900.png"),
+            fixture("result_1600x900.png"),
             fixture("result_1600x900.png"),
             fixture("result_1600x900.png"),
             fixture("home_1600x900.png"),
         ],
         [
             "home",
+            "home",
+            "match_menu",
             "match_menu",
             "stage1_prep",
             "stage1_prep",
             "battle_75",
             "battle_75",
+            "battle_75",
             "stage2_battle",
             "stage2_battle",
+            "stage2_battle",
+            "result",
             "result",
             "result",
             "home",
@@ -322,7 +371,7 @@ def test_offline_two_stage_replay_has_exact_safe_input_order_and_one_completion(
         stage1_units=2,
         stage2_units=1,
     )
-    token = ReplayToken()
+    token = ReplayToken(runner.clock)
 
     engine.run(token)
 
@@ -339,29 +388,43 @@ def test_offline_two_stage_replay_has_exact_safe_input_order_and_one_completion(
         (797, 759),
     ]
     assert runner.taps[3].capture_index < runner.taps[5].capture_index
-    assert vision.battle_ability_centers == [Point(162, 789), RELOCATED_ABILITY_CENTER]
-    assert Point(runner.taps[6].x, runner.taps[6].y) == vision.battle_ability_centers[1]
+    assert vision.battle_ability_centers == [
+        Point(162, 789),
+        Point(162, 789),
+        RELOCATED_ABILITY_CENTER,
+    ]
+    assert Point(runner.taps[6].x, runner.taps[6].y) == vision.battle_ability_centers[2]
     assert Point(runner.taps[6].x, runner.taps[6].y) != vision.battle_ability_centers[0]
     assert runner.taps[8].x == zones.points[2][0].x
     assert runner.taps[8].y == zones.points[2][0].y
     assert runner.captures == [
         "home",
         "home",
+        "home",
+        "attack_menu",
         "attack_menu",
         "stage1_prep",
         "stage1_prep",
         "stage1_prep",
         "stage1_prep",
+        "stage1_prep",
+        "stage1_prep",
+        "stage1_prep",
+        "stage2_battle",
         "stage2_battle",
         "stage2_battle_relocated_ability",
         "stage2_battle",
         "stage2_battle",
         "stage2_battle",
+        "stage2_battle",
+        "stage2_battle",
+        "stage2_battle",
+        "result",
         "result",
         "result",
         "home",
     ]
-    assert token.waits == [1.0]
+    assert token.waits == [1.0, 2.0]
     assert_safe_vectors(runner.taps)
     assert [event.details["phase"] for event in events.drain()].count("returned_home") == 1
 
@@ -371,31 +434,39 @@ def test_offline_one_stage_replay_never_deploys_stage_two() -> None:
         [
             fixture("home_1600x900.png"),
             fixture("home_1600x900.png"),
+            fixture("home_1600x900.png"),
             fixture("attack_menu_1600x900.png"),
+            fixture("attack_menu_1600x900.png"),
+            fixture("stage1_prep_1600x900.png"),
+            fixture("stage1_prep_1600x900.png"),
             fixture("stage1_prep_1600x900.png"),
             fixture("stage1_prep_1600x900.png"),
             fixture("stage1_prep_1600x900.png"),
             fixture("stage2_battle_1600x900.png"),
             fixture("result_1600x900.png"),
             fixture("result_1600x900.png"),
+            fixture("result_1600x900.png"),
             fixture("home_1600x900.png"),
         ],
         [
             "home",
+            "home",
+            "match_menu",
             "match_menu",
             "stage1_prep",
             "stage1_prep",
             "battle_75",
             "result",
             "result",
+            "result",
             "home",
         ],
-        two_stage_enabled=False,
+        two_stage_enabled=True,
         stage1_units=1,
         stage2_units=0,
     )
 
-    engine.run(ReplayToken())
+    engine.run(ReplayToken(runner.clock))
 
     assert [(tap.x, tap.y) for tap in runner.taps] == [
         (104, 833),
@@ -421,11 +492,21 @@ def test_stage_checkpoint_cancellation_or_revocation_emits_no_later_input_vector
         [
             fixture("home_1600x900.png"),
             fixture("home_1600x900.png"),
+            fixture("home_1600x900.png"),
+            fixture("attack_menu_1600x900.png"),
             fixture("attack_menu_1600x900.png"),
             fixture("stage1_prep_1600x900.png"),
             fixture("stage1_prep_1600x900.png"),
+            fixture("stage1_prep_1600x900.png"),
         ],
-        ["home", "match_menu", "stage1_prep", "stage1_prep"],
+        [
+            "home",
+            "home",
+            "match_menu",
+            "match_menu",
+            "stage1_prep",
+            "stage1_prep",
+        ],
         two_stage_enabled=True,
         stage1_units=1,
         stage2_units=0,

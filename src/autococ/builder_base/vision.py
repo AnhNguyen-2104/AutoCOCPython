@@ -18,6 +18,8 @@ MAX_DAMAGE_DIGITS = 3
 MAX_DAMAGE_BASELINE_DELTA = 4
 MIN_DAMAGE_VERTICAL_OVERLAP = 0.80
 _NMS_IOU_THRESHOLD = 0.30
+_REFERENCE_WIDTH = 1600
+_REFERENCE_HEIGHT = 900
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,7 +195,7 @@ class BuilderBaseVision:
         if machine is not None and cards:
             return BuilderObservation(
                 BuilderScene.STAGE1_PREP,
-                min(machine.score, CARD_THRESHOLD),
+                machine.score,
                 viewport,
                 deployable_cards=cards,
             )
@@ -226,8 +228,13 @@ class BuilderBaseVision:
 
     @staticmethod
     def _validate_frame(frame: NDArray[np.uint8]) -> None:
-        if frame.ndim != 3 or frame.shape[2] != 3 or frame.size == 0:
-            raise ValueError("Builder Base frame must be a non-empty BGR image")
+        if (
+            frame.ndim != 3
+            or frame.shape != (_REFERENCE_HEIGHT, _REFERENCE_WIDTH, 3)
+            or frame.size == 0
+            or frame.dtype != np.uint8
+        ):
+            raise ValueError("Builder Base frame must be a 1600x900 uint8 BGR image")
 
     def _find(
         self,
@@ -260,12 +267,12 @@ class BuilderBaseVision:
         return tuple(match.center for match in matches if match is not None)
 
     def _active_machine_center(self, frame: NDArray[np.uint8]) -> Point | None:
-        matches = (
-            *self._find_all(frame, "battle_copter_active"),
-            *self._find_all(frame, "battle_machine_active"),
-        )
+        copters = self._find_all(frame, "battle_copter_active")
+        machines = self._find_all(frame, "battle_machine_active")
+        if copters and machines:
+            return None
         active = sorted(
-            matches,
+            copters or machines,
             key=lambda match: match.score,
             reverse=True,
         )

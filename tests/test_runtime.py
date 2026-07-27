@@ -196,8 +196,19 @@ def test_main_village_factory_maps_persisted_run_limit_to_engine_mode(
 def test_builder_factory_uses_packaged_assets_exact_session_and_persisted_limit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, run_limit: int
 ) -> None:
-    session = cast(object, object())
+    class BuilderSession:
+        frame_size_calls = 0
+
+        def frame_size(self) -> object:
+            self.frame_size_calls += 1
+            return SimpleNamespace(width=1600, height=900)
+
+    session = BuilderSession()
     calls: dict[str, object] = {}
+    (tmp_path / "assets" / "templates").mkdir(parents=True)
+    model_path = tmp_path / "assets" / "models" / "deploy_zone.onnx"
+    model_path.parent.mkdir(parents=True)
+    model_path.touch()
     monkeypatch.setattr(entry_point, "application_base_dir", lambda: tmp_path)
     monkeypatch.setattr(
         entry_point,
@@ -255,5 +266,20 @@ def test_builder_factory_uses_packaged_assets_exact_session_and_persisted_limit(
     assert calls["templates"] == tmp_path / "assets" / "templates"
     assert calls["model"][0] == tmp_path / "assets" / "models" / "deploy_zone.onnx"
     assert calls["executor"][0] is session
+    assert callable(calls["executor"][1]["stage_validator"])
     assert calls["port"][0] is session
     assert calls["engine"][3] == {"max_battles": run_limit}
+    assert session.frame_size_calls == 1
+
+
+def test_builder_factory_rejects_non_reference_frame_size_before_composition() -> None:
+    class WrongSizeSession:
+        def frame_size(self) -> object:
+            return SimpleNamespace(width=1280, height=720)
+
+    with pytest.raises(RuntimeError, match="1600x900"):
+        entry_point.build_builder_base_factory()(
+            cast(object, WrongSizeSession()),
+            AppConfig().builder_base,
+            EventBus(),
+        )

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
@@ -26,6 +27,14 @@ PROJECT_ROOT = Path(__file__).parents[2]
 TEMPLATE_ROOT = PROJECT_ROOT / "assets" / "templates"
 MODEL_PATH = PROJECT_ROOT / "assets" / "models" / "deploy_zone.onnx"
 FIXTURES = PROJECT_ROOT / "tests" / "fixtures" / "builder_base"
+
+
+@dataclass
+class FakeClock:
+    value: float = 0.0
+
+    def __call__(self) -> float:
+        return self.value
 
 
 def read_fixture(name: str) -> np.ndarray:
@@ -63,11 +72,30 @@ class FakeToken:
     def __init__(self, *, cancel_on: int | None = None) -> None:
         self.cancel_on = cancel_on
         self.checkpoints = 0
+        self.generation = 0
 
     def checkpoint(self) -> None:
         self.checkpoints += 1
         if self.cancel_on == self.checkpoints:
             raise RuntimeError("cancelled")
+
+    def checkpoint_generation(self) -> int:
+        self.checkpoint()
+        return self.generation
+
+
+class PauseOnceGenerationToken(FakeToken):
+    def __init__(self, *, pause_on_generation_check: int = 2) -> None:
+        super().__init__()
+        self.generation_checks = 0
+        self.pause_on_generation_check = pause_on_generation_check
+
+    def checkpoint_generation(self) -> int:
+        self.checkpoint()
+        self.generation_checks += 1
+        if self.generation_checks == self.pause_on_generation_check:
+            self.generation += 1
+        return self.generation
 
 
 class FakeSession:
@@ -76,9 +104,18 @@ class FakeSession:
         self.actions: list[tuple[str, int, int]] = []
         self.capture_count = 0
 
-    def tap(self, token: FakeToken, x: int, y: int) -> None:
-        token.checkpoint()
+    def tap_observed(
+        self,
+        token: FakeToken,
+        x: int,
+        y: int,
+        *,
+        observation_generation: int,
+    ) -> bool:
+        if token.checkpoint_generation() != observation_generation:
+            return False
         self.actions.append(("tap", x, y))
+        return True
 
     def capture_png(self) -> bytes:
         self.capture_count += 1
@@ -99,6 +136,17 @@ class StubCards:
 
     def deployable_cards(self, frame: np.ndarray) -> tuple[Point, ...]:
         return self.cards
+
+
+class OneShotCards:
+    def __init__(self, card: Point) -> None:
+        self._card = card
+        self.calls = 0
+
+    def deployable_cards(self, frame: np.ndarray) -> tuple[Point, ...]:
+        del frame
+        self.calls += 1
+        return (self._card,) if self.calls == 1 else ()
 
 
 class FakeModelInput:
@@ -197,7 +245,7 @@ def test_card_scanner_uses_only_bottom_strip_and_deduplicates(
 def test_each_unit_recaptures_until_card_arrow_disappears() -> None:
     first_frame = read_fixture("stage1_prep_1600x900.png")
     empty_frame = np.zeros_like(first_frame)
-    session = FakeSession([empty_frame])
+    session = FakeSession([first_frame, first_frame, empty_frame])
     expected_card_center = Point(306, 821)
     expected_zone_point = Point(700, 300)
 
@@ -209,6 +257,7 @@ def test_each_unit_recaptures_until_card_arrow_disappears() -> None:
         session,
         zones=StubZones((expected_zone_point,)),
         cards=FreshCards(),
+        stage_validator=lambda frame, stage: True,
     )
 
     deployed = executor.deploy_remaining(first_frame, stage=1, token=FakeToken(), allow_empty=False)
@@ -218,16 +267,17 @@ def test_each_unit_recaptures_until_card_arrow_disappears() -> None:
         ("tap", expected_card_center.x, expected_card_center.y),
         ("tap", expected_zone_point.x, expected_zone_point.y),
     ]
-    assert session.capture_count == deployed
+    assert session.capture_count == deployed * 2 + 1
 
 
 def test_cancellation_between_card_and_map_taps_prevents_map_input() -> None:
     frame = np.zeros((900, 1600, 3), dtype=np.uint8)
-    session = FakeSession([])
+    session = FakeSession([frame])
     executor = BuilderDeploymentExecutor(
         session,
         zones=StubZones((Point(700, 300),)),
         cards=StubCards((Point(300, 800),)),
+        stage_validator=lambda current, stage: True,
     )
 
     with pytest.raises(RuntimeError, match="cancelled"):
@@ -236,13 +286,139 @@ def test_cancellation_between_card_and_map_taps_prevents_map_input() -> None:
     assert session.actions == [("tap", 300, 800)]
 
 
+def test_post_checkpoint_recapture_recomputes_the_safe_map_point() -> None:
+    initial = np.full((900, 1600, 3), 1, dtype=np.uint8)
+    after_card = np.full((900, 1600, 3), 2, dtype=np.uint8)
+    no_cards = np.full((900, 1600, 3), 3, dtype=np.uint8)
+    old_point = Point(700, 300)
+    fresh_point = Point(900, 300)
+    session = FakeSession([initial, after_card, no_cards])
+
+    class FrameZones:
+        def points_for_stage(self, frame: np.ndarray, *, stage: int) -> tuple[Point, ...]:
+            del stage
+            return (fresh_point,) if int(frame[0, 0, 0]) == 2 else (old_point,)
+
+    executor = BuilderDeploymentExecutor(
+        session,
+        zones=FrameZones(),
+        cards=OneShotCards(Point(300, 800)),
+        stage_validator=lambda frame, stage: True,
+    )
+
+    assert (
+        executor.deploy_remaining(initial, stage=1, token=FakeToken(), allow_empty=False)
+        == 1
+    )
+    assert session.actions == [
+        ("tap", 300, 800),
+        ("tap", fresh_point.x, fresh_point.y),
+    ]
+
+
+def test_deployment_recaptures_card_after_pause_generation_changes() -> None:
+    before_pause = np.full((900, 1600, 3), 1, dtype=np.uint8)
+    after_pause = np.full((900, 1600, 3), 2, dtype=np.uint8)
+    after_card = np.full((900, 1600, 3), 3, dtype=np.uint8)
+    no_cards = np.full((900, 1600, 3), 4, dtype=np.uint8)
+    session = FakeSession([before_pause, after_pause, after_card, no_cards])
+
+    class FrameCards:
+        def deployable_cards(self, frame: np.ndarray) -> tuple[Point, ...]:
+            marker = int(frame[0, 0, 0])
+            if marker == 1:
+                return (Point(300, 800),)
+            if marker == 2:
+                return (Point(400, 800),)
+            return ()
+
+    executor = BuilderDeploymentExecutor(
+        session,
+        zones=StubZones((Point(700, 300),)),
+        cards=FrameCards(),
+        stage_validator=lambda frame, stage: True,
+    )
+
+    assert (
+        executor.deploy_remaining(
+            before_pause,
+            stage=1,
+            token=PauseOnceGenerationToken(),
+            allow_empty=False,
+        )
+        == 1
+    )
+    assert session.actions == [
+        ("tap", 400, 800),
+        ("tap", 700, 300),
+    ]
+
+
+def test_deployment_recomputes_map_point_after_pause_generation_changes() -> None:
+    card_frame = np.full((900, 1600, 3), 1, dtype=np.uint8)
+    before_pause = np.full((900, 1600, 3), 2, dtype=np.uint8)
+    after_pause = np.full((900, 1600, 3), 3, dtype=np.uint8)
+    no_cards = np.full((900, 1600, 3), 4, dtype=np.uint8)
+    session = FakeSession([card_frame, before_pause, after_pause, no_cards])
+    old_point = Point(700, 300)
+    fresh_point = Point(900, 300)
+
+    class FrameZones:
+        def points_for_stage(self, frame: np.ndarray, *, stage: int) -> tuple[Point, ...]:
+            del stage
+            return (fresh_point,) if int(frame[0, 0, 0]) == 3 else (old_point,)
+
+    class FrameCards:
+        def deployable_cards(self, frame: np.ndarray) -> tuple[Point, ...]:
+            return (Point(300, 800),) if int(frame[0, 0, 0]) == 1 else ()
+
+    executor = BuilderDeploymentExecutor(
+        session,
+        zones=FrameZones(),
+        cards=FrameCards(),
+        stage_validator=lambda frame, stage: True,
+    )
+
+    assert (
+        executor.deploy_remaining(
+            card_frame,
+            stage=1,
+            token=PauseOnceGenerationToken(pause_on_generation_check=4),
+            allow_empty=False,
+        )
+        == 1
+    )
+    assert session.actions == [
+        ("tap", 300, 800),
+        ("tap", fresh_point.x, fresh_point.y),
+    ]
+
+
+def test_post_checkpoint_recapture_fails_closed_when_stage_is_no_longer_proven() -> None:
+    initial = np.full((900, 1600, 3), 1, dtype=np.uint8)
+    changed_scene = np.full((900, 1600, 3), 2, dtype=np.uint8)
+    session = FakeSession([initial, changed_scene])
+    executor = BuilderDeploymentExecutor(
+        session,
+        zones=StubZones((Point(700, 300),)),
+        cards=OneShotCards(Point(300, 800)),
+        stage_validator=lambda frame, stage: int(frame[0, 0, 0]) == 1,
+    )
+
+    with pytest.raises(BuilderDeploymentSafetyError, match="stage is no longer confirmed"):
+        executor.deploy_remaining(initial, stage=1, token=FakeToken(), allow_empty=False)
+
+    assert session.actions == [("tap", 300, 800)]
+
+
 def test_stage_one_empty_cards_fail_but_stage_two_allows_empty() -> None:
     frame = np.zeros((900, 1600, 3), dtype=np.uint8)
-    session = FakeSession([])
+    session = FakeSession([frame, frame])
     executor = BuilderDeploymentExecutor(
         session,
         zones=StubZones((Point(700, 300),)),
         cards=StubCards(()),
+        stage_validator=lambda current, stage: True,
     )
 
     with pytest.raises(BuilderDeploymentSafetyError, match="No deployable"):
@@ -253,6 +429,53 @@ def test_stage_one_empty_cards_fail_but_stage_two_allows_empty() -> None:
 def test_decode_verified_png_rejects_malformed_capture() -> None:
     with pytest.raises(BuilderDeploymentSafetyError, match="Unable to decode"):
         decode_verified_png(b"not a PNG")
+
+
+def test_executor_rejects_non_reference_frame_before_any_builder_input() -> None:
+    frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+    session = FakeSession([frame])
+    executor = BuilderDeploymentExecutor(
+        session,
+        zones=StubZones((Point(700, 300),)),
+        cards=OneShotCards(Point(300, 700)),
+        stage_validator=lambda current, stage: True,
+    )
+
+    with pytest.raises(BuilderDeploymentSafetyError, match="1600x900"):
+        executor.deploy_remaining(frame, stage=1, token=FakeToken(), allow_empty=False)
+
+    assert session.actions == []
+
+
+def test_executor_rejects_stage_two_input_when_work_consumes_the_deadline() -> None:
+    frame = np.zeros((900, 1600, 3), dtype=np.uint8)
+    clock = FakeClock()
+    session = FakeSession([frame])
+
+    class DeadlineConsumingCards:
+        def deployable_cards(self, current: np.ndarray) -> tuple[Point, ...]:
+            del current
+            clock.value = 1.0
+            return (Point(300, 800),)
+
+    executor = BuilderDeploymentExecutor(
+        session,
+        zones=StubZones((Point(700, 300),)),
+        cards=DeadlineConsumingCards(),
+        stage_validator=lambda current, stage: True,
+        clock=clock,
+    )
+
+    with pytest.raises(BuilderDeploymentSafetyError, match="deadline"):
+        executor.deploy_remaining(
+            frame,
+            stage=2,
+            token=FakeToken(),
+            allow_empty=False,
+            deadline=1.0,
+        )
+
+    assert session.actions == []
 
 
 def test_stage_two_rejects_malformed_onnx_tensor_before_any_input() -> None:
@@ -305,11 +528,12 @@ def test_stage_two_rejects_a_verified_mask_that_only_overlaps_ui() -> None:
 
 def test_executor_rejects_unsafe_transformed_point_before_card_tap() -> None:
     frame = np.zeros((900, 1600, 3), dtype=np.uint8)
-    session = FakeSession([])
+    session = FakeSession([frame])
     executor = BuilderDeploymentExecutor(
         session,
         zones=StubZones((Point(200, 600),)),
         cards=StubCards((Point(300, 800),)),
+        stage_validator=lambda current, stage: True,
     )
 
     with pytest.raises(BuilderDeploymentSafetyError, match="excluded UI"):
@@ -360,11 +584,13 @@ def test_executor_stops_after_device_session_revocation_without_next_input() -> 
     frame = np.zeros((900, 1600, 3), dtype=np.uint8)
     runner = RevokingRunner(frame)
     session = DeviceSession(runner, "fake-builder-base")
+    session.frame_size()
     runner.session = session
     executor = BuilderDeploymentExecutor(
         session,
         zones=StubZones((Point(700, 300),)),
         cards=StubCards((Point(300, 800),)),
+        stage_validator=lambda current, stage: True,
     )
 
     with pytest.raises(RuntimeError, match="revoked"):
@@ -375,15 +601,16 @@ def test_executor_stops_after_device_session_revocation_without_next_input() -> 
 
 def test_executor_stops_at_the_twelve_unit_stage_ceiling() -> None:
     frame = np.zeros((900, 1600, 3), dtype=np.uint8)
-    session = FakeSession([frame] * 12)
+    session = FakeSession([frame] * 24)
     executor = BuilderDeploymentExecutor(
         session,
         zones=StubZones((Point(700, 300),)),
         cards=StubCards((Point(300, 800),)),
+        stage_validator=lambda current, stage: True,
     )
 
     with pytest.raises(BuilderDeploymentSafetyError, match="input ceiling"):
         executor.deploy_remaining(frame, stage=1, token=FakeToken(), allow_empty=False)
 
     assert len(session.actions) == 24
-    assert session.capture_count == 12
+    assert session.capture_count == 24

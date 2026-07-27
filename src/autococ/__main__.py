@@ -2,6 +2,7 @@ import argparse
 import shutil
 import sys
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -13,10 +14,17 @@ from autococ.builder_base.assets import BuilderBaseAssetRegistry
 from autococ.builder_base.deployment import (
     BuilderCardScanner,
     BuilderDeploymentExecutor,
+    BuilderDeploymentSafetyError,
     BuilderDeployZoneDetector,
+    decode_verified_png,
 )
 from autococ.builder_base.engine import BuilderBaseEngine
-from autococ.builder_base.port import BuilderBaseDevicePort
+from autococ.builder_base.models import BuilderObservation, BuilderScene
+from autococ.builder_base.port import (
+    MIN_SCENE_CONFIDENCE,
+    BuilderBaseDevicePort,
+    observation_confirms_deployment_stage,
+)
 from autococ.builder_base.vision import BuilderBaseVision
 from autococ.config.models import AppConfig, BuilderBaseSettings, MainVillageSettings
 from autococ.config.store import ConfigStore
@@ -36,7 +44,7 @@ from autococ.main_village.vision import MainVillageVision, ResourceDigitReader
 from autococ.runtime import AutomationRuntime, BuilderBaseFactory, MainVillageFactory
 from autococ.ui.app import AutoCOCApp
 from autococ.ui.view_model import DashboardViewModel
-from autococ.vision.geometry import ScreenGeometry
+from autococ.vision.geometry import Point, ScreenGeometry
 from autococ.vision.templates import TemplateMatcher
 
 
@@ -48,8 +56,51 @@ class DiagnosticViewModel(Protocol):
     def capture_preview(self) -> bytes: ...
 
 
+class ReadOnlyDiagnosticViewModel:
+    """Connect and capture for diagnostics without loading mutable app config."""
+
+    def __init__(self, adapter: MuMuAdapter) -> None:
+        self._adapter = adapter
+        self._session: DeviceSession | None = None
+
+    def refresh_devices(self) -> list[DeviceCandidate]:
+        return self._adapter.discover()
+
+    def connect_selected(self, candidate: DeviceCandidate) -> None:
+        self._session = self._adapter.connect(candidate)
+
+    def capture_preview(self) -> bytes:
+        if self._session is None:
+            raise RuntimeError("MuMuPlayer chưa kết nối")
+        return self._session.capture_png()
+
+
 AdbLocator = Callable[[str], str | None]
 ExecutableDiscovery = Callable[[], Iterable[Path]]
+
+
+@dataclass(frozen=True, slots=True)
+class BuilderDiagnosticReport:
+    screenshot: Path
+    scene: BuilderScene
+    confidence: float
+    required_center: Point | None
+    confirmed: bool
+
+    def format(self) -> str:
+        center = (
+            "none"
+            if self.required_center is None
+            else f"({self.required_center.x},{self.required_center.y})"
+        )
+        confirmed = "true" if self.confirmed else "false"
+        return (
+            f"screenshot={self.screenshot.resolve()} "
+            f"scene={self.scene.value} "
+            f"confidence={self.confidence:.3f} "
+            f"required_center={center} "
+            f"confirmed={confirmed}"
+        )
 
 
 def application_base_dir(
@@ -63,6 +114,30 @@ def application_base_dir(
     if is_frozen:
         return (executable or Path(sys.executable)).resolve().parent
     return (source_file or Path(__file__)).resolve().parents[2]
+
+
+def resolve_builder_assets_dir(*, module_file: Path | None = None) -> Path:
+    """Resolve installed Builder assets first, then the source checkout assets."""
+    resolved_module = (module_file or Path(__file__)).resolve()
+    installed_assets = resolved_module.parent / "assets"
+    if _builder_asset_root_is_valid(installed_assets):
+        return installed_assets.resolve()
+    source_base = (
+        application_base_dir()
+        if module_file is None
+        else application_base_dir(source_file=resolved_module)
+    )
+    source_assets = source_base / "assets"
+    if not _builder_asset_root_is_valid(source_assets):
+        raise RuntimeError("Packaged Builder Base assets are unavailable")
+    return source_assets.resolve()
+
+
+def _builder_asset_root_is_valid(root: Path) -> bool:
+    return (
+        (root / "templates").is_dir()
+        and (root / "models" / "deploy_zone.onnx").is_file()
+    )
 
 
 def running_mumu_executables() -> list[Path]:
@@ -104,6 +179,12 @@ def build_view_model(base_dir: Path) -> DashboardViewModel:
     store = ConfigStore(base_dir / "data" / "app.json")
     runner = AdbRunner(resolve_adb(working_directory=base_dir))
     return DashboardViewModel(store, MuMuAdapter(runner))
+
+
+def build_diagnostic_view_model(base_dir: Path) -> ReadOnlyDiagnosticViewModel:
+    """Compose the read-only diagnostic path without constructing ConfigStore."""
+    runner = AdbRunner(resolve_adb(working_directory=base_dir))
+    return ReadOnlyDiagnosticViewModel(MuMuAdapter(runner))
 
 
 def build_main_village_factory(base_dir: Path) -> MainVillageFactory:
@@ -149,7 +230,7 @@ def build_main_village_factory(base_dir: Path) -> MainVillageFactory:
 
 def build_builder_base_factory() -> BuilderBaseFactory:
     """Compose Builder Base only from the connected session and packaged assets."""
-    assets_dir = application_base_dir() / "assets"
+    assets_dir = resolve_builder_assets_dir()
     template_root = assets_dir / "templates"
     model_path = assets_dir / "models" / "deploy_zone.onnx"
 
@@ -158,6 +239,11 @@ def build_builder_base_factory() -> BuilderBaseFactory:
         settings: BuilderBaseSettings,
         events: EventBus,
     ) -> BuilderBaseEngine:
+        frame_size = session.frame_size()
+        if (frame_size.width, frame_size.height) != (1600, 900):
+            raise RuntimeError(
+                "Builder Base framebuffer must be exactly 1600x900 before startup"
+            )
         geometry = ScreenGeometry(1600, 900)
         assets = BuilderBaseAssetRegistry(template_root)
         matcher = TemplateMatcher()
@@ -166,6 +252,10 @@ def build_builder_base_factory() -> BuilderBaseFactory:
             session,
             zones=BuilderDeployZoneDetector(model_path, geometry),
             cards=BuilderCardScanner(assets, matcher, geometry),
+            stage_validator=lambda frame, stage: observation_confirms_deployment_stage(
+                vision.observe(frame),
+                stage,
+            ),
         )
         port = BuilderBaseDevicePort(session, vision, executor, settings)
         return BuilderBaseEngine(
@@ -193,15 +283,62 @@ def build_runtime(
     )
 
 
-def run_diagnostics(view_model: DiagnosticViewModel, output: Path) -> Path:
+def run_diagnostics(
+    view_model: DiagnosticViewModel,
+    output: Path,
+    *,
+    vision: BuilderBaseVision | None = None,
+) -> BuilderDiagnosticReport:
     candidates = view_model.refresh_devices()
     if not candidates:
         raise RuntimeError("Không tìm thấy thiết bị MuMuPlayer")
     candidate = select_mumu_candidate(candidates)
     view_model.connect_selected(candidate)
+    payload = view_model.capture_preview()
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(view_model.capture_preview())
-    return output
+    output.write_bytes(payload)
+    builder_vision = vision
+    if builder_vision is None:
+        assets_dir = resolve_builder_assets_dir()
+        builder_vision = BuilderBaseVision(
+            BuilderBaseAssetRegistry(assets_dir / "templates")
+        )
+    try:
+        observation = builder_vision.observe(decode_verified_png(payload))
+    except (BuilderDeploymentSafetyError, ValueError):
+        return BuilderDiagnosticReport(
+            screenshot=output,
+            scene=BuilderScene.UNKNOWN,
+            confidence=0.0,
+            required_center=None,
+            confirmed=False,
+        )
+    required_center = _diagnostic_required_center(observation)
+    return BuilderDiagnosticReport(
+        screenshot=output,
+        scene=observation.scene,
+        confidence=observation.confidence,
+        required_center=required_center,
+        confirmed=(
+            observation.scene is not BuilderScene.UNKNOWN
+            and observation.confidence >= MIN_SCENE_CONFIDENCE
+            and required_center is not None
+        ),
+    )
+
+
+def _diagnostic_required_center(observation: BuilderObservation) -> Point | None:
+    if observation.scene is BuilderScene.HOME:
+        return observation.attack_center
+    if observation.scene is BuilderScene.MATCH_MENU:
+        return observation.find_center
+    if observation.scene is BuilderScene.STAGE1_PREP:
+        return observation.deployable_cards[0] if observation.deployable_cards else None
+    if observation.scene in (BuilderScene.BATTLE, BuilderScene.STAGE2_BATTLE):
+        return observation.ability_center
+    if observation.scene is BuilderScene.RESULT:
+        return observation.return_center
+    return None
 
 
 def select_diagnostic_candidate(
@@ -221,11 +358,14 @@ def main() -> None:
     )
     arguments = parser.parse_args()
     base_dir = application_base_dir()
-    view_model = build_view_model(base_dir)
     if arguments.diagnose:
-        path = run_diagnostics(view_model, arguments.diagnostic_output)
-        print(path.resolve())
+        diagnostic_view_model = build_diagnostic_view_model(base_dir)
+        report = run_diagnostics(diagnostic_view_model, arguments.diagnostic_output)
+        print(report.format())
+        if not report.confirmed:
+            raise SystemExit(2)
         return
+    view_model = build_view_model(base_dir)
     events = EventBus()
     AutoCOCApp(
         view_model,

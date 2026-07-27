@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from dataclasses import dataclass
+from time import monotonic
 from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 import numpy as np
@@ -10,15 +13,17 @@ from numpy.typing import NDArray
 
 from autococ.adb.session import DeviceSession
 from autococ.builder_base.deployment import (
+    BUILDER_EXCLUSIONS,
     BuilderDeploymentExecutor,
     BuilderDeploymentSafetyError,
     decode_verified_png,
+    point_in_rect,
 )
 from autococ.builder_base.models import BuilderObservation, BuilderScene
 from autococ.builder_base.vision import BuilderBaseVision
 from autococ.config.models import BuilderBaseSettings
 from autococ.controller import CancellationToken, CancelledError
-from autococ.vision.geometry import Point
+from autococ.vision.geometry import Point, ScreenGeometry
 
 if TYPE_CHECKING:
     from autococ.builder_base.engine import BattleOutcome
@@ -31,6 +36,8 @@ BATTLE_TIMEOUT_S = 240.0
 RESULT_TIMEOUT_S = 30.0
 MIN_SCENE_CONFIDENCE = 0.90
 MIN_DAMAGE_CONFIDENCE = 0.90
+_REFERENCE_WIDTH = 1600
+_REFERENCE_HEIGHT = 900
 
 
 class SafetyStop(RuntimeError):
@@ -40,7 +47,14 @@ class SafetyStop(RuntimeError):
 class DeviceInput(Protocol):
     def capture_png(self) -> bytes: ...
 
-    def tap(self, token: CancellationToken, x: int, y: int) -> None: ...
+    def tap_observed(
+        self,
+        token: CancellationToken,
+        x: int,
+        y: int,
+        *,
+        observation_generation: int,
+    ) -> bool: ...
 
 
 class VisionInput(Protocol):
@@ -55,7 +69,15 @@ class DeploymentInput(Protocol):
         stage: Literal[1, 2],
         token: CancellationToken,
         allow_empty: bool,
+        deadline: float | None = None,
     ) -> int: ...
+
+
+@dataclass(slots=True)
+class _BattleMonitorState:
+    deadline: float
+    next_ability_deadline: float
+    ability_attempts: int = 0
 
 
 class BuilderBaseDevicePort:
@@ -69,6 +91,8 @@ class BuilderBaseDevicePort:
         settings: BuilderBaseSettings,
         *,
         min_scene_confidence: float = MIN_SCENE_CONFIDENCE,
+        clock: Callable[[], float] = monotonic,
+        battle_timeout_s: float | None = None,
     ) -> None:
         if (
             isinstance(min_scene_confidence, bool)
@@ -79,15 +103,28 @@ class BuilderBaseDevicePort:
             raise ValueError(
                 f"min_scene_confidence must be between {MIN_SCENE_CONFIDENCE} and 1.0"
             )
+        configured_battle_timeout = (
+            BATTLE_TIMEOUT_S if battle_timeout_s is None else battle_timeout_s
+        )
+        if (
+            isinstance(configured_battle_timeout, bool)
+            or not isinstance(configured_battle_timeout, (int, float))
+            or not math.isfinite(configured_battle_timeout)
+            or configured_battle_timeout <= 0.0
+        ):
+            raise ValueError("battle_timeout_s must be positive and finite")
         self._session = cast(DeviceInput, session)
         self._vision = cast(VisionInput, vision)
         self._executor = cast(DeploymentInput, executor)
         self._min_scene_confidence = min_scene_confidence
+        self._clock = clock
+        self._battle_timeout_s = float(configured_battle_timeout)
         self._ability_first_delay_s = _setting_float(settings, "ability_first_delay_s", 10.0)
         self._ability_interval_s = _setting_float(settings, "ability_interval_s", 15.0)
         self._ability_max_uses = _setting_int(settings, "ability_max_uses", 8)
         self._two_stage_enabled = settings.two_stage_enabled
         self._skipped_ability_attempts = 0
+        self._battle_state: _BattleMonitorState | None = None
 
     @property
     def skipped_ability_attempts(self) -> int:
@@ -108,33 +145,67 @@ class BuilderBaseDevicePort:
         self._tap_for_scene(
             observation,
             BuilderScene.HOME,
-            observation.attack_center,
+            lambda candidate: candidate.attack_center,
             token,
             "attack",
         )
 
     def find_match(self, observation: BuilderObservation, token: CancellationToken) -> None:
         self._tap_for_scene(
-            observation, BuilderScene.MATCH_MENU, observation.find_center, token, "find match"
+            observation,
+            BuilderScene.MATCH_MENU,
+            lambda candidate: candidate.find_center,
+            token,
+            "find match",
         )
 
-    def use_ability(self, observation: BuilderObservation, token: CancellationToken) -> bool:
+    def use_ability(
+        self,
+        observation: BuilderObservation,
+        token: CancellationToken,
+        *,
+        deadline: float | None = None,
+    ) -> bool:
         if observation.scene not in (BuilderScene.BATTLE, BuilderScene.STAGE2_BATTLE):
             raise SafetyStop("Expected confirmed active battle scene")
         self._require_trusted(observation, "active battle")
-        self._tap_center(observation, observation.ability_center, token, "ability")
-        return True
+        self._validate_center(observation.ability_center, observation, "ability")
+        while True:
+            self._require_battle_deadline(deadline)
+            observation_generation = token.checkpoint_generation()
+            self._require_battle_deadline(deadline)
+            current = self._observe_frame()[0]
+            if current.scene is not observation.scene:
+                raise SafetyStop("Expected confirmed active battle scene")
+            self._require_trusted(current, "active battle")
+            if self._tap_center(
+                current,
+                current.ability_center,
+                token,
+                "ability",
+                deadline=deadline,
+                observation_generation=observation_generation,
+            ):
+                return True
 
     def return_home(self, observation: BuilderObservation, token: CancellationToken) -> None:
         self._tap_for_scene(
-            observation, BuilderScene.RESULT, observation.return_center, token, "return home"
+            observation,
+            BuilderScene.RESULT,
+            lambda candidate: candidate.return_center,
+            token,
+            "return home",
         )
 
     def deploy(self, token: CancellationToken, *, stage: Literal[1, 2]) -> None:
         if stage not in (1, 2):
             raise SafetyStop("Builder Base deployment stage must be 1 or 2")
+        deadline = self._state_for_stage(2).deadline if stage == 2 else None
+        self._require_battle_deadline(deadline)
         token.checkpoint()
+        self._require_battle_deadline(deadline)
         observation, frame = self._observe_frame()
+        self._require_battle_deadline(deadline)
         expected = BuilderScene.STAGE1_PREP if stage == 1 else BuilderScene.STAGE2_BATTLE
         self._require_scene(observation, expected)
         if stage == 2 and not self._is_second_stage_ready(observation):
@@ -145,6 +216,7 @@ class BuilderBaseDevicePort:
                 stage=stage,
                 token=token,
                 allow_empty=stage == 2,
+                deadline=deadline,
             )
         except (CancelledError, SafetyStop):
             raise
@@ -161,16 +233,18 @@ class BuilderBaseDevicePort:
     ) -> BuilderObservation:
         if timeout_s <= 0.0 or interval_s <= 0.0:
             raise ValueError("Polling timeout and interval must be positive")
-        remaining = timeout_s
+        deadline = self._clock() + timeout_s
         while True:
+            if self._clock() >= deadline:
+                raise SafetyStop(f"Timed out waiting for {expected.value}")
             observation = self.observe(token)
+            now = self._clock()
+            if now >= deadline:
+                raise SafetyStop(f"Timed out waiting for {expected.value}")
             if observation.scene is expected and self.scene_is_confirmed(observation):
                 return observation
-            if remaining <= 0.0:
-                raise SafetyStop(f"Timed out waiting for {expected.value}")
-            delay = min(interval_s, remaining)
+            delay = min(interval_s, deadline - now)
             token.wait(delay)
-            remaining -= delay
 
     def monitor_battle(
         self, token: CancellationToken, *, stage: Literal[1, 2]
@@ -179,50 +253,69 @@ class BuilderBaseDevicePort:
 
         if stage not in (1, 2):
             raise SafetyStop("Builder Base battle stage must be 1 or 2")
-        remaining = BATTLE_TIMEOUT_S
-        until_ability_s = self._ability_first_delay_s
-        ability_attempts = 0
+        state = self._state_for_stage(stage)
         while True:
+            if self._clock() >= state.deadline:
+                raise SafetyStop("Timed out waiting for Builder Base battle progress")
             observation = self.observe(token)
+            now = self._clock()
+            if now >= state.deadline:
+                raise SafetyStop("Timed out waiting for Builder Base battle progress")
             if observation.scene is BuilderScene.RESULT and self.scene_is_confirmed(observation):
+                self._battle_state = None
                 return BattleOutcome.RESULT
             if stage == 1 and self._two_stage_enabled and self._is_second_stage_ready(observation):
                 return BattleOutcome.SECOND_STAGE
-            if remaining <= 0.0:
-                raise SafetyStop("Timed out waiting for Builder Base battle progress")
 
-            delay = min(POLL_INTERVAL_S, remaining, until_ability_s)
-            token.wait(delay)
-            remaining -= delay
-            until_ability_s -= delay
-            if until_ability_s > 0.0:
+            if (
+                state.ability_attempts < self._ability_max_uses
+                and now >= state.next_ability_deadline
+            ):
+                state.ability_attempts += 1
+                if self._can_attempt_ability(observation, stage=stage):
+                    if observation.ability_center is None:
+                        self._skipped_ability_attempts += 1
+                    else:
+                        self.use_ability(
+                            observation,
+                            token,
+                            deadline=state.deadline,
+                        )
+                state.next_ability_deadline = self._clock() + self._ability_interval_s
                 continue
-            ability_attempts += 1
-            current = self.observe(token)
-            if current.scene is BuilderScene.RESULT and self.scene_is_confirmed(current):
-                return BattleOutcome.RESULT
-            if stage == 1 and self._two_stage_enabled and self._is_second_stage_ready(current):
-                return BattleOutcome.SECOND_STAGE
-            if self._can_attempt_ability(current, stage=stage):
-                if current.ability_center is None:
-                    self._skipped_ability_attempts += 1
-                else:
-                    self.use_ability(current, token)
-            if ability_attempts >= self._ability_max_uses:
-                until_ability_s = float("inf")
-            else:
-                until_ability_s = self._ability_interval_s
+
+            until_ability = (
+                state.next_ability_deadline - now
+                if state.ability_attempts < self._ability_max_uses
+                else float("inf")
+            )
+            delay = min(POLL_INTERVAL_S, state.deadline - now, until_ability)
+            if delay <= 0.0:
+                continue
+            token.wait(delay)
 
     def _tap_for_scene(
         self,
         observation: BuilderObservation,
         expected: BuilderScene,
-        center: Point | None,
+        center_for: Callable[[BuilderObservation], Point | None],
         token: CancellationToken,
         role: str,
     ) -> None:
         self._require_scene(observation, expected)
-        self._tap_center(observation, center, token, role)
+        self._validate_center(center_for(observation), observation, role)
+        while True:
+            observation_generation = token.checkpoint_generation()
+            current = self._observe_frame()[0]
+            self._require_scene(current, expected)
+            if self._tap_center(
+                current,
+                center_for(current),
+                token,
+                role,
+                observation_generation=observation_generation,
+            ):
+                return
 
     def _tap_center(
         self,
@@ -230,11 +323,40 @@ class BuilderBaseDevicePort:
         center: Point | None,
         token: CancellationToken,
         role: str,
+        *,
+        deadline: float | None = None,
+        observation_generation: int,
+    ) -> bool:
+        self._validate_center(center, observation, role)
+        if deadline is not None and self._clock() >= deadline:
+            raise SafetyStop("Timed out waiting for Builder Base battle progress")
+        assert center is not None
+        return self._session.tap_observed(
+            token,
+            center.x,
+            center.y,
+            observation_generation=observation_generation,
+        )
+
+    @staticmethod
+    def _validate_center(
+        center: Point | None,
+        observation: BuilderObservation,
+        role: str,
     ) -> None:
-        if center is None or not self._in_viewport(center, observation):
+        if center is None or not BuilderBaseDevicePort._in_viewport(center, observation):
             raise SafetyStop(f"No safe matched center for {role}")
-        token.checkpoint()
-        self._session.tap(token, center.x, center.y)
+        geometry = ScreenGeometry(_REFERENCE_WIDTH, _REFERENCE_HEIGHT)
+        exclusions = (
+            geometry.rect_to_device(
+                exclusion,
+                width=observation.viewport.width,
+                height=observation.viewport.height,
+            )
+            for exclusion in BUILDER_EXCLUSIONS
+        )
+        if any(point_in_rect(exclusion, center) for exclusion in exclusions):
+            raise SafetyStop(f"Matched center for {role} overlaps excluded Builder UI")
 
     def _require_scene(self, observation: BuilderObservation, expected: BuilderScene) -> None:
         if observation.scene is not expected:
@@ -249,7 +371,7 @@ class BuilderBaseDevicePort:
         try:
             frame = decode_verified_png(self._session.capture_png())
         except (BuilderDeploymentSafetyError, RuntimeError, ValueError) as error:
-            raise SafetyStop("Screenshot must be a decodable non-empty PNG") from error
+            raise SafetyStop(f"Invalid Builder Base screenshot: {error}") from error
         return self._vision.observe(frame), frame
 
     @staticmethod
@@ -261,12 +383,10 @@ class BuilderBaseDevicePort:
 
     @staticmethod
     def _is_second_stage_ready(observation: BuilderObservation) -> bool:
-        return (
-            observation.scene is BuilderScene.STAGE2_BATTLE
-            and observation.confidence >= MIN_SCENE_CONFIDENCE
-            and observation.damage_percent is not None
-            and observation.damage_percent >= 100
-            and observation.damage_confidence >= MIN_DAMAGE_CONFIDENCE
+        return observation_confirms_deployment_stage(
+            observation,
+            2,
+            min_scene_confidence=MIN_SCENE_CONFIDENCE,
         )
 
     def _can_attempt_ability(
@@ -274,6 +394,37 @@ class BuilderBaseDevicePort:
     ) -> bool:
         expected = BuilderScene.BATTLE if stage == 1 else BuilderScene.STAGE2_BATTLE
         return self.scene_is_confirmed(observation) and observation.scene is expected
+
+    def _state_for_stage(self, stage: Literal[1, 2]) -> _BattleMonitorState:
+        if stage == 1 or self._battle_state is None:
+            now = self._clock()
+            self._battle_state = _BattleMonitorState(
+                deadline=now + self._battle_timeout_s,
+                next_ability_deadline=now + self._ability_first_delay_s,
+            )
+        state = self._battle_state
+        assert state is not None
+        return state
+
+    def _require_battle_deadline(self, deadline: float | None) -> None:
+        if deadline is not None and self._clock() >= deadline:
+            raise SafetyStop("Timed out waiting for Builder Base battle progress")
+
+
+def observation_confirms_deployment_stage(
+    observation: BuilderObservation,
+    stage: Literal[1, 2],
+    *,
+    min_scene_confidence: float = MIN_SCENE_CONFIDENCE,
+) -> bool:
+    expected = BuilderScene.STAGE1_PREP if stage == 1 else BuilderScene.STAGE2_BATTLE
+    if observation.scene is not expected or observation.confidence < min_scene_confidence:
+        return False
+    return stage == 1 or (
+        observation.damage_percent is not None
+        and observation.damage_percent >= 100
+        and observation.damage_confidence >= MIN_DAMAGE_CONFIDENCE
+    )
 
 
 def _setting_float(settings: BuilderBaseSettings, name: str, default: float) -> float:
@@ -305,4 +456,5 @@ __all__ = [
     "POLL_INTERVAL_S",
     "RESULT_TIMEOUT_S",
     "SafetyStop",
+    "observation_confirms_deployment_stage",
 ]
