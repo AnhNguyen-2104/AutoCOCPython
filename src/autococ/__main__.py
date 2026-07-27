@@ -22,7 +22,7 @@ from autococ.emulators.mumu import (
 from autococ.events import EventBus
 from autococ.main_village.assets import MainVillageAssetRegistry
 from autococ.main_village.engine import MainVillageEngine
-from autococ.main_village.port import MainVillageDevicePort
+from autococ.main_village.port import MAIN_VILLAGE_GEM_EXCLUSIONS, MainVillageDevicePort
 from autococ.main_village.vision import MainVillageVision, ResourceDigitReader
 from autococ.runtime import AutomationRuntime, MainVillageFactory
 from autococ.ui.app import AutoCOCApp
@@ -111,7 +111,11 @@ def build_main_village_factory(base_dir: Path) -> MainVillageFactory:
             resource_reader=ResourceDigitReader(template_root / "scid_chars"),
         )
         catalog = DeploymentCatalog(defaults_root, template_root)
-        executor = DeploymentExecutor(session, assets)
+        executor = DeploymentExecutor(
+            session,
+            assets,
+            gem_exclusions=MAIN_VILLAGE_GEM_EXCLUSIONS,
+        )
         port = MainVillageDevicePort(
             session,
             vision,

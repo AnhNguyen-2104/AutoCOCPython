@@ -117,9 +117,9 @@ class MainVillageEngine:
             self._publish("returned_home")
             battles += 1
 
-            if not self._continuous or (
-                self._max_battles is not None and battles >= self._max_battles
-            ):
+            if self._max_battles is not None and battles >= self._max_battles:
+                return
+            if not self._continuous and self._max_battles is None:
                 return
 
     def _run_opponent_search(self, token: CancellationToken) -> None:

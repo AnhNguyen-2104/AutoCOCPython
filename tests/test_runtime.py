@@ -12,6 +12,7 @@ from autococ.domain import BotMode
 from autococ.events import BotState, EventBus
 from autococ.main_village import SafetyStop
 from autococ.runtime import AutomationRuntime, UnsupportedModeError
+from autococ.vision.geometry import Rect
 
 
 @dataclass
@@ -102,7 +103,10 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
     monkeypatch.setattr(
         entry_point,
         "DeploymentExecutor",
-        lambda received_session, _assets: calls.update(executor_session=received_session)
+        lambda received_session, _assets, **kwargs: calls.update(
+            executor_session=received_session,
+            gem_exclusions=kwargs.get("gem_exclusions"),
+        )
         or object(),
     )
     monkeypatch.setattr(
@@ -125,6 +129,7 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
     assert calls["templates"] == base_dir / "assets" / "templates"
     assert calls["digits"] == base_dir / "assets" / "templates" / "scid_chars"
     assert calls["executor_session"] is session
+    assert calls["gem_exclusions"] == (Rect(1500, 0, 1600, 100),)
     assert calls["port_session"] is session
     assert calls["direction"] == "bottom_right"
 
@@ -146,7 +151,7 @@ def test_main_village_factory_maps_persisted_run_limit_to_engine_mode(
     monkeypatch.setattr(entry_point, "ResourceDigitReader", lambda _root: object())
     monkeypatch.setattr(entry_point, "MainVillageVision", lambda _assets, **_kwargs: object())
     monkeypatch.setattr(entry_point, "DeploymentCatalog", lambda *_args: object())
-    monkeypatch.setattr(entry_point, "DeploymentExecutor", lambda *_args: object())
+    monkeypatch.setattr(entry_point, "DeploymentExecutor", lambda *_args, **_kwargs: object())
     monkeypatch.setattr(entry_point, "MainVillageDevicePort", lambda *_args: object())
     monkeypatch.setattr(
         entry_point,

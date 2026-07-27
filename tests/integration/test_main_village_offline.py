@@ -24,7 +24,7 @@ from autococ.main_village.models import (
     SceneObservation,
     Viewport,
 )
-from autococ.main_village.port import MainVillageDevicePort
+from autococ.main_village.port import MAIN_VILLAGE_GEM_EXCLUSIONS, MainVillageDevicePort
 from autococ.runtime import AutomationRuntime
 from autococ.vision.geometry import Point, Rect
 
@@ -213,7 +213,7 @@ def test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home() -> 
         DeploymentExecutor(
             session,
             FakeAssets(icon),
-            gem_exclusions=(Rect(1500, 0, 1600, 100),),
+            gem_exclusions=MAIN_VILLAGE_GEM_EXCLUSIONS,
         ),
         settings,
         Direction.TOP_LEFT,

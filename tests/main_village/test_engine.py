@@ -381,3 +381,25 @@ def test_continuous_mode_does_not_start_a_second_battle_after_test_only_maximum(
     engine(port, EventBus(), continuous=True, max_battles=1).run(FakeToken())
 
     assert port.calls.count("open_attack") == 1
+
+
+def test_positive_battle_limit_runs_that_many_complete_battles() -> None:
+    observations = [observation(MainScene.HOME)]
+    observations.extend(
+        observation(scene)
+        if scene is not MainScene.OPPONENT
+        else accepted_opponent()
+        for _ in range(3)
+        for scene in (
+            MainScene.MATCH_MENU,
+            MainScene.OPPONENT,
+            MainScene.RESULT,
+            MainScene.HOME,
+        )
+    )
+    port = FakePort(deque(observations), deque([True, True, True]))
+
+    engine(port, EventBus(), max_battles=3).run(FakeToken())
+
+    assert port.calls.count("open_attack") == 3
+    assert port.calls.count("return_home") == 3

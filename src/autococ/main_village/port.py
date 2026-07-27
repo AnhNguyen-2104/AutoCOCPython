@@ -17,7 +17,7 @@ from autococ.deployment.executor import DeploymentExecutor
 from autococ.deployment.models import DeploymentProgram, Direction
 from autococ.main_village.models import MainObservation, MainScene
 from autococ.main_village.vision import MainVillageVision
-from autococ.vision.geometry import Point
+from autococ.vision.geometry import Point, Rect
 
 MIN_SCENE_CONFIDENCE = 0.85
 POLL_INTERVAL_S = 2.0
@@ -27,6 +27,7 @@ BATTLE_RESULT_TIMEOUT_S = 240.0
 MAX_OPPONENT_SKIPS = 100
 ARMY_RECHECK_S = 15.0
 ARMY_WAIT_TIMEOUT_S = 3600.0
+MAIN_VILLAGE_GEM_EXCLUSIONS = (Rect(1500, 0, 1600, 100),)
 
 
 class SafetyStop(RuntimeError):
