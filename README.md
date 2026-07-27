@@ -5,10 +5,9 @@ session. This is a clean implementation: it does not load the compiled
 modules, license system, updater, or executables from the reference
 distribution.
 
-## Main Village safety boundary
+## Automation safety boundary
 
-Main Village is the only automation mode currently usable. It is deliberately
-fail-closed: inputs require a verified MuMuPlayer connection, a confirmed
+Main Village is deliberately fail-closed: inputs require a verified MuMuPlayer connection, a confirmed
 screen scene and matched center, readable loot that reaches every configured
 threshold, and a valid deployment program with safe in-frame coordinates.
 There are no fallback taps and the runtime must not select a gem action.
@@ -21,9 +20,15 @@ Pause, Resume, and Stop operate through the dashboard controls.
 **Số trận mỗi lần chạy** defaults to `1` for the one-battle validation gate;
 set it to `0` only after that gate to request continuous farming.
 
-Builder Base, wall execution, and Clan Games remain disabled pending their
-respective later plans. Wall settings visible in the dashboard are stored
-configuration only; they do not trigger upgrade actions.
+Builder Base runtime is available behind the same explicit live-input arm, but
+it is only replay-verified offline; a live Builder Base battle has not been
+validated. Its required one-battle gate keeps **Số trận mỗi lần chạy = 1** and
+allows `0` only after that gate succeeds. Follow
+[docs/builder-base-operator-checklist.md](docs/builder-base-operator-checklist.md)
+before arming input. Builder wall execution and Clan Games are not implemented.
+There is no Smart mode or automatic village switching. Wall settings visible in
+the dashboard are stored configuration only; they do not trigger upgrade
+actions.
 
 Read the required live-validation procedure before arming input:
 [docs/main-village-operator-checklist.md](docs/main-village-operator-checklist.md).
