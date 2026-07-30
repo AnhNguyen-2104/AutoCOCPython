@@ -183,7 +183,7 @@ def test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home() -> 
                     elixir=500_000,
                     dark_elixir=100,
                 ),
-                observation(MainScene.OPPONENT),
+                observation(MainScene.BATTLE),
                 observation(MainScene.BATTLE),
                 observation(MainScene.RESULT),
                 observation(MainScene.RESULT, centers={"result_return": Point(750, 100)}),

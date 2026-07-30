@@ -230,6 +230,34 @@ def test_accepted_opponent_loads_explicit_direction_and_executes_validated_progr
     assert executor.calls == [(program(), (160, 90))]
 
 
+def test_active_battle_loads_explicit_direction_and_executes_validated_program() -> None:
+    png = frame(55)
+    port, session, catalog, executor = port_for(
+        [(png, observation(MainScene.BATTLE))]
+    )
+
+    port.deploy(FakeToken())
+
+    assert session.taps == []
+    assert catalog.builtin_calls == [("electro_dragon", Direction.TOP_RIGHT)]
+    assert executor.calls == [(program(), (160, 90))]
+
+
+def test_low_confidence_active_battle_causes_zero_deployment_input() -> None:
+    png = frame(56)
+    port, session, catalog, executor = port_for(
+        [(png, observation(MainScene.BATTLE, confidence=0.84))]
+    )
+
+    with pytest.raises(SafetyStop, match="opponent or battle"):
+        port.deploy(FakeToken())
+
+    assert session.taps == []
+    assert session.backs == 0
+    assert catalog.builtin_calls == []
+    assert executor.calls == []
+
+
 def test_result_clicks_only_its_matched_return_home_center() -> None:
     png = frame(6)
     port, session, _, _ = port_for(

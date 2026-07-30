@@ -1,82 +1,81 @@
-# Task 1 Report: Main Village Army Review Recognition
+# Task 1 Report: Main Village Battle Transition Deployment
 
 ## Scope
 
-Implemented `MainScene.ARMY_REVIEW`, project-owned Army Review templates, and fail-closed two-anchor recognition. No MuMu interaction or ADB input was performed.
+Implemented the deployment precondition change in `MainVillageDevicePort.deploy()` so a fresh, trusted deployment frame may be either `MainScene.OPPONENT` or `MainScene.BATTLE`. Resource acceptance remains unchanged: it is still based on the preceding trusted `OPPONENT` observation.
+
+No live ADB input, MuMu interaction, sleeps, retries, Back actions, fixed-coordinate actions, gem actions, engine changes, or unrelated refactors were performed.
+
+## Root Cause
+
+After a trusted opponent with readable resources is accepted, automatic game transition can advance to `BATTLE` before `deploy()` captures its fresh frame. The former exact `OPPONENT` requirement rejected this otherwise trusted, valid deployment state before loading or executing the validated program.
 
 ## TDD Evidence
 
 ### RED
 
-Before creating any fixture or template asset, ran:
+Added the required trusted-`BATTLE` port regression and low-confidence `BATTLE` zero-input regression, and changed the offline replay's deployment observation from `OPPONENT` to `BATTLE`. Before production code was changed, ran:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests\main_village\test_assets.py tests\main_village\test_vision.py -q
+.\.venv\Scripts\python.exe -m pytest `
+  tests\main_village\test_port.py::test_active_battle_loads_explicit_direction_and_executes_validated_program `
+  tests\main_village\test_port.py::test_low_confidence_active_battle_causes_zero_deployment_input `
+  tests\integration\test_main_village_offline.py::test_offline_runtime_confirms_army_before_replaying_main_village_battle `
+  -q
 ```
 
-Result: exit `1`; `6 failed, 20 passed in 7.60s`.
+Result: exit `1`; `2 failed, 1 passed`.
 
-The failures demonstrated the absent Army Review roles, templates, approved fixture, and its scene behavior:
-
-- `test_registry_requires_exact_project_owned_roles`
-- `test_project_army_review_templates_are_decoded_and_immutable`
-- `test_approved_fixture_hashes_are_explicit`
-- `test_observes_current_my_army_review_fixture`
-- two parameterizations of `test_my_army_review_requires_each_anchor`
+- Trusted `BATTLE` failed with `SafetyStop: Expected confirmed opponent scene` at the prior exact-scene gate.
+- Low-confidence `BATTLE` was blocked, but its assertion failed because the prior diagnostic did not name the allowed `opponent or battle` transition.
+- The offline replay passed and retained its expected tap sequence.
 
 ### GREEN
 
-After the minimal implementation, ran the same focused suite:
+Replaced only the deployment precondition with the existing `_is_trusted(...)` gate plus a local `OPPONENT`/`BATTLE` allowed-scene check. `_require_scene()` was not changed, so navigation actions still require their exact trusted scene.
+
+Ran:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests\main_village\test_assets.py tests\main_village\test_vision.py -q
+.\.venv\Scripts\python.exe -m pytest tests\main_village\test_port.py tests\integration\test_main_village_offline.py -q
 ```
 
-Result: exit `0`; `26 passed in 8.59s`.
-
-## Approved Assets
-
-The fixture was copied byte-for-byte from the approved native capture. The templates were cropped without rescaling, recoloring, enhancement, or synthetic pixels.
-
-| Asset | SHA-256 | Dimensions | Source crop |
-| --- | --- | --- | --- |
-| `tests/fixtures/main_village/army_review_1600x900.png` | `5d2728447cc75cef42fb6727d6fe1a3fe56200cd3b368ab623920613ac377856` | 1600x900 | complete approved capture |
-| `assets/templates/main_army_title.png` | `42e2a8cd8d2166a4eb4882fadb1f6b5f7752ed8a7f2dbbb43a70a8238b3a5a53` | 160x47 | `(245, 68, 405, 115)` |
-| `assets/templates/main_army_attack.png` | `bb77aedc19e1ce045319fcac0c27df5366e46bf578ce94924ee2ca64895659a7` | 311x72 | `(1258, 766, 1569, 838)` |
+Result: exit `0`; `36 passed in 0.45s`.
 
 ## Changed Files
 
-- `src/autococ/main_village/models.py`
-- `src/autococ/main_village/assets.py`
-- `src/autococ/main_village/vision.py`
-- `tests/main_village/test_assets.py`
-- `tests/main_village/test_vision.py`
-- `tests/fixtures/main_village/army_review_1600x900.png`
-- `assets/templates/main_army_title.png`
-- `assets/templates/main_army_attack.png`
-- `docs/superpowers/plans/2026-07-28-main-village-army-confirm.md`
+- `src/autococ/main_village/port.py`
+- `tests/main_village/test_port.py`
+- `tests/integration/test_main_village_offline.py`
 
-## Verification
+## Safety Review
+
+- Deployment proceeds only from trusted `OPPONENT` or trusted `BATTLE` observations.
+- Low-confidence `BATTLE` stops before decoding, catalog loading, executor invocation, or device input; its test asserts zero taps, zero Back actions, zero catalog calls, and zero executor calls.
+- Existing trusted `OPPONENT` deployment remains covered by its existing test.
+- The offline replay preserves the fresh deployment screenshot and expected tap sequence.
+- Other scenes and low-confidence frames retain fail-closed behavior through the new local guard; no deployment input is produced.
+
+## Full Verification
 
 ```text
-pytest tests/main_village/test_assets.py tests/main_village/test_vision.py -q: 26 passed
-ruff check src tests: All checks passed!
+pytest -q: 414 passed, 1 skipped in 62.81s
+  (the only skip is the existing Windows symlink-permission test)
+ruff check src tests scripts: All checks passed
 mypy --strict src: Success: no issues found in 41 source files
+uv lock --check: exit 0
+uv build --wheel: exit 0; wheel built successfully
 git diff --check: exit 0
 ```
 
-## Self-review
+## Independent Review
 
-- Recognition runs after Result/Opponent/Battle checks and before Match Menu/Home checks.
-- `army_title` is searched only in `frame[:round(height * 0.25), :round(width * 0.45)]`.
-- `army_attack` is searched only in `frame[round(height * 0.65):, round(width * 0.60):]`.
-- The scene is returned only when both anchors meet the existing threshold; blanking either exact anchor returns `UNKNOWN` with no action centers.
-- Confidence is the lower of the two anchor scores, and only the Army Attack center is returned with its lower-right ROI offset restored.
+An independent diff review found no critical, important, or minor issues. It confirmed the diff matches the brief and preserves the trusted-scene safety gate.
 
 ## Commit
 
-`f4de8ec` — `feat: recognize main village army review`
+`01f98bea85d4e8524dd95fd105c85a9aab4dc26e` — `fix: deploy after main battle transition`.
 
 ## Concerns
 
-None for Task 1. Task 2 still owns confirmation tapping and engine branching.
+`git diff --check` exited successfully but emitted the repository's existing LF-to-CRLF working-copy warnings. No whitespace error was reported.

@@ -128,7 +128,11 @@ class MainVillageDevicePort:
         token.checkpoint()
         png = self._session.capture_png()
         observation = self._vision.observe(png)
-        self._require_scene(observation, MainScene.OPPONENT)
+        if (
+            not self._is_trusted(observation)
+            or observation.scene not in (MainScene.OPPONENT, MainScene.BATTLE)
+        ):
+            raise SafetyStop("Expected confirmed opponent or battle scene")
         frame = self._decode_frame(png)
         try:
             program = self._load_program()
