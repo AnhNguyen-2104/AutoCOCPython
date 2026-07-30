@@ -258,6 +258,20 @@ def test_low_confidence_active_battle_causes_zero_deployment_input() -> None:
     assert executor.calls == []
 
 
+def test_trusted_home_causes_zero_deployment_input() -> None:
+    png = frame(57)
+    port, session, catalog, executor = port_for([(png, observation(MainScene.HOME))])
+
+    with pytest.raises(SafetyStop, match="opponent or battle"):
+        port.deploy(FakeToken())
+
+    assert session.taps == []
+    assert session.backs == 0
+    assert catalog.builtin_calls == []
+    assert catalog.custom_calls == []
+    assert executor.calls == []
+
+
 def test_result_clicks_only_its_matched_return_home_center() -> None:
     png = frame(6)
     port, session, _, _ = port_for(

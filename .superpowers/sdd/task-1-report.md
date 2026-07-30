@@ -92,6 +92,26 @@ Ran:
 
 Result: exit `0`; `36 passed in 0.45s`.
 
+## Trusted Home Deployment Stop Coverage
+
+Added `test_trusted_home_causes_zero_deployment_input` to verify a trusted, above-threshold `HOME` observation is rejected by `deploy()` with the `opponent or battle` diagnostic before any input or deployment work. The regression asserts zero taps, zero Back actions, zero builtin/custom catalog calls, and zero executor calls.
+
+Ran:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\main_village\test_port.py::test_trusted_home_causes_zero_deployment_input -q
+```
+
+Result: exit `0`; `1 passed in 0.31s`.
+
+Ran:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\main_village\test_port.py tests\integration\test_main_village_offline.py -q
+```
+
+Result: exit `0`; `37 passed in 0.36s`.
+
 ## Commit
 
 `a2aedc722d35f696f6d14cf258c2bedb81551678` — `fix: deploy after main battle transition`.
