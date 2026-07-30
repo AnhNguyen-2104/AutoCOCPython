@@ -74,7 +74,7 @@ An independent diff review found no critical, important, or minor issues. It con
 
 ## Commit
 
-`01f98bea85d4e8524dd95fd105c85a9aab4dc26e` — `fix: deploy after main battle transition`.
+`a2aedc722d35f696f6d14cf258c2bedb81551678` — `fix: deploy after main battle transition`.
 
 ## Concerns
 
