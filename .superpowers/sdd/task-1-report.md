@@ -72,6 +72,26 @@ git diff --check: exit 0
 
 An independent diff review found no critical, important, or minor issues. It confirmed the diff matches the brief and preserves the trusted-scene safety gate.
 
+## Replay Coverage Correction
+
+The legacy direct pre-countdown replay, `test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home`, was restored to a deployment-time `OPPONENT` observation. The Army-confirmed replay, `test_offline_runtime_confirms_army_before_replaying_main_village_battle`, now consumes a trusted `BATTLE` observation immediately after its readable accepted `OPPONENT`, while preserving the following `BATTLE` observation and the expected tap sequence.
+
+Ran:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\integration\test_main_village_offline.py::test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home tests\integration\test_main_village_offline.py::test_offline_runtime_confirms_army_before_replaying_main_village_battle -q
+```
+
+Result: exit `0`; `2 passed in 0.56s`.
+
+Ran:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\main_village\test_port.py tests\integration\test_main_village_offline.py -q
+```
+
+Result: exit `0`; `36 passed in 0.45s`.
+
 ## Commit
 
 `a2aedc722d35f696f6d14cf258c2bedb81551678` — `fix: deploy after main battle transition`.
