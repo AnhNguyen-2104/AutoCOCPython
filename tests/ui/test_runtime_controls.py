@@ -1,3 +1,4 @@
+from collections import deque
 from types import SimpleNamespace
 from typing import cast
 
@@ -12,6 +13,17 @@ class RecordingButton:
 
     def configure(self, **values: object) -> None:
         self.values.append(values)
+
+
+class RecordingActivityBox(RecordingButton):
+    def delete(self, _start: str, _end: str) -> None:
+        pass
+
+    def insert(self, _position: str, _text: str) -> None:
+        pass
+
+    def see(self, _position: str) -> None:
+        pass
 
 
 class RecordingController:
@@ -59,6 +71,9 @@ def app_for(
             view_model=view_model,
             controller=controller,
             event_bus=EventBus(),
+            activity_journal=SimpleNamespace(record=lambda _events: ()),
+            _activity_lines=deque(maxlen=500),
+            activity_textbox=RecordingActivityBox(),
             runtime_factory=lambda _session, _config, _events: runtime,
             start_button=RecordingButton(),
             pause_button=RecordingButton(),

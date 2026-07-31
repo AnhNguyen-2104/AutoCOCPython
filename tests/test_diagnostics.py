@@ -1,3 +1,4 @@
+from collections import deque
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -8,9 +9,11 @@ import pytest
 
 import autococ.__main__ as entry_point
 from autococ.__main__ import resolve_adb, run_diagnostics, select_diagnostic_candidate
+from autococ.activity_log import ActivityJournal
 from autococ.builder_base.models import BuilderScene
 from autococ.domain import BotMode, WallResourceMode
 from autococ.emulators.mumu import DeviceCandidate
+from autococ.events import BotState
 from autococ.ui.app import AutoCOCApp
 
 PROJECT_ROOT = Path(__file__).parents[1]
@@ -289,6 +292,31 @@ def test_application_base_dir_is_independent_of_the_current_directory(
     ) == tmp_path / "packaged"
 
 
+def test_main_composes_the_activity_journal_from_the_application_base_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    captured: dict[str, tuple[object, ...]] = {}
+
+    class RecordingApp:
+        def __init__(self, *args: object) -> None:
+            captured["args"] = args
+
+        def mainloop(self) -> None:
+            pass
+
+    monkeypatch.setattr(entry_point, "application_base_dir", lambda: tmp_path)
+    monkeypatch.setattr(entry_point, "build_view_model", lambda _base: object())
+    monkeypatch.setattr(entry_point, "AutoCOCApp", RecordingApp)
+    monkeypatch.setattr("sys.argv", ["autococ"])
+
+    entry_point.main()
+
+    assert len(captured["args"]) == 5
+    journal = captured["args"][4]
+    assert isinstance(journal, ActivityJournal)
+    assert journal.log_dir == tmp_path / "logs"
+
+
 def test_builder_asset_resolution_prefers_the_installed_package_without_using_cwd(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -537,6 +565,124 @@ def test_app_exposes_verified_mumu_dropdown_and_rescan_control(
     assert app.scan_button.kwargs["text"] == "Quét lại"
     assert any("Thiết bị MuMuPlayer" in label for label in labels)
     assert all("host:port" not in label for label in labels)
+
+
+def test_monitor_builds_a_read_only_activity_log_and_its_controls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import autococ.ui.app as app_module
+
+    created: list[tuple[str, dict[str, object]]] = []
+
+    class MonitorWidget(FakeWidget):
+        def __init__(self, kind: str, *_args: object, **kwargs: object) -> None:
+            super().__init__()
+            self.kind = kind
+            self.kwargs = kwargs
+            self.contents = ""
+            self.configurations: list[dict[str, object]] = []
+            created.append((kind, kwargs))
+
+        def configure(self, **kwargs: object) -> None:
+            self.configurations.append(kwargs)
+
+        def delete(self, _start: str, _end: str) -> None:
+            self.contents = ""
+
+        def insert(self, _position: str, text: str) -> None:
+            self.contents += text
+
+        def see(self, _position: str) -> None:
+            pass
+
+    controls = SimpleNamespace(
+        CTkFrame=lambda *args, **kwargs: MonitorWidget("frame", *args, **kwargs),
+        CTkLabel=lambda *args, **kwargs: MonitorWidget("label", *args, **kwargs),
+        CTkButton=lambda *args, **kwargs: MonitorWidget("button", *args, **kwargs),
+        CTkScrollableFrame=lambda *args, **kwargs: MonitorWidget(
+            "scrollable", *args, **kwargs
+        ),
+        CTkTextbox=lambda *args, **kwargs: MonitorWidget("textbox", *args, **kwargs),
+    )
+    monkeypatch.setattr(app_module, "ctk", controls)
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            page=FakeWidget(),
+            view_model=SimpleNamespace(
+                config=SimpleNamespace(selected_mode=BotMode.CLAN_GAMES)
+            ),
+            _activity_lines=deque(("restored line",), maxlen=500),
+            _capture=lambda: None,
+            _clear_activity_display=lambda: None,
+            _open_log_directory=lambda: None,
+            _label_for_mode=AutoCOCApp._label_for_mode,
+            _mode_message=AutoCOCApp._mode_message,
+            _build_connection_settings=lambda _parent: None,
+            _build_monitor=lambda: AutoCOCApp._build_monitor(app),
+        ),
+    )
+
+    AutoCOCApp._render_mode_page(app)
+
+    assert [kwargs["text"] for kind, kwargs in created if kind == "label"][-3:] == [
+        "Giám sát",
+        "Kết nối MuMuPlayer để xem màn hình",
+        "Nhật ký hoạt động",
+    ]
+    assert len([kind for kind, _kwargs in created if kind == "textbox"]) == 1
+    assert app.activity_textbox.configurations[-1] == {"state": "disabled"}
+    assert [kwargs["text"] for kind, kwargs in created if kind == "button"] == [
+        "Chụp màn hình",
+        "Xóa hiển thị",
+        "Mở thư mục log",
+    ]
+    assert app.activity_textbox.contents == "restored line"
+
+
+def test_open_log_directory_creates_and_opens_the_journal_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import autococ.ui.app as app_module
+
+    opened: list[Path] = []
+    monkeypatch.setattr(app_module.os, "startfile", opened.append)
+    journal = SimpleNamespace(log_dir=tmp_path / "logs")
+    app = cast(AutoCOCApp, SimpleNamespace(activity_journal=journal))
+
+    AutoCOCApp._open_log_directory(app)
+
+    assert journal.log_dir.is_dir()
+    assert opened == [journal.log_dir]
+
+
+def test_open_log_directory_reports_os_errors_without_changing_bot_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import autococ.ui.app as app_module
+
+    errors: list[tuple[str, str]] = []
+    def fail_to_open(_path: Path) -> None:
+        raise OSError("blocked")
+
+    monkeypatch.setattr(app_module.os, "startfile", fail_to_open)
+    monkeypatch.setattr(
+        app_module.messagebox,
+        "showerror",
+        lambda title, detail: errors.append((title, detail)),
+    )
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            activity_journal=SimpleNamespace(log_dir=tmp_path / "logs"),
+            _bot_state=BotState.ERROR,
+        ),
+    )
+
+    AutoCOCApp._open_log_directory(app)
+
+    assert errors == [("Mở thư mục log thất bại", "blocked")]
+    assert app._bot_state is BotState.ERROR
 
 
 def test_app_connects_the_current_dropdown_endpoint() -> None:

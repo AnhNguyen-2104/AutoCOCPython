@@ -1,4 +1,6 @@
-from collections.abc import Callable
+import os
+from collections import deque
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from io import BytesIO
 from tkinter import TclError, messagebox
@@ -8,6 +10,7 @@ import customtkinter as ctk  # type: ignore[import-untyped]
 from PIL import Image
 from pydantic import ValidationError
 
+from autococ.activity_log import MAX_ACTIVITY_LINES, ActivityJournal
 from autococ.adb.session import DeviceSession
 from autococ.config.models import AppConfig
 from autococ.controller import BotController
@@ -45,12 +48,15 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         controller: BotController,
         event_bus: EventBus,
         runtime_factory: RuntimeFactory,
+        activity_journal: ActivityJournal,
     ) -> None:
         super().__init__()
         self.view_model = view_model
         self.controller = controller
         self.event_bus = event_bus
         self.runtime_factory = runtime_factory
+        self.activity_journal = activity_journal
+        self._activity_lines: deque[str] = deque(maxlen=MAX_ACTIVITY_LINES)
         self._bot_state = BotState.IDLE
         self._start_requested = False
         self._stop_requested = False
@@ -228,6 +234,51 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         )
         self.preview.pack(fill="both", expand=True, padx=12, pady=12)
         ctk.CTkButton(monitor, text="Chụp màn hình", command=self._capture).pack(pady=10)
+        ctk.CTkLabel(monitor, text="Nhật ký hoạt động", font=("", 18, "bold")).pack(
+            anchor="w", padx=12, pady=(10, 4)
+        )
+        self.activity_textbox = ctk.CTkTextbox(monitor, height=180)
+        self.activity_textbox.pack(fill="both", expand=True, padx=12, pady=(0, 8))
+        self.activity_textbox.configure(state="disabled")
+        AutoCOCApp._render_activity_display(self)
+        activity_controls = ctk.CTkFrame(monitor, fg_color="transparent")
+        activity_controls.pack(fill="x", padx=12, pady=(0, 12))
+        ctk.CTkButton(
+            activity_controls,
+            text="Xóa hiển thị",
+            command=self._clear_activity_display,
+        ).pack(side="left")
+        ctk.CTkButton(
+            activity_controls,
+            text="Mở thư mục log",
+            command=self._open_log_directory,
+        ).pack(side="left", padx=8)
+
+    def _render_activity_display(self) -> None:
+        self.activity_textbox.configure(state="normal")
+        self.activity_textbox.delete("1.0", "end")
+        if self._activity_lines:
+            self.activity_textbox.insert("1.0", "\n".join(self._activity_lines))
+        self.activity_textbox.configure(state="disabled")
+
+    def _append_activity_lines(self, lines: Iterable[str]) -> None:
+        new_lines = tuple(lines)
+        if not new_lines:
+            return
+        self._activity_lines.extend(new_lines)
+        AutoCOCApp._render_activity_display(self)
+        self.activity_textbox.see("end")
+
+    def _clear_activity_display(self) -> None:
+        self._activity_lines.clear()
+        AutoCOCApp._render_activity_display(self)
+
+    def _open_log_directory(self) -> None:
+        try:
+            self.activity_journal.log_dir.mkdir(parents=True, exist_ok=True)
+            os.startfile(self.activity_journal.log_dir)
+        except OSError as error:
+            messagebox.showerror("Mở thư mục log thất bại", str(error))
 
     def _build_resource_settings(self, parent: ctk.CTkScrollableFrame) -> None:
         section = ctk.CTkFrame(parent)
@@ -636,6 +687,10 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self.resolution_label.configure(text=self.view_model.resolution)
         events = self.event_bus.drain(limit=MAX_EVENTS_PER_TICK)
         if events:
+            AutoCOCApp._append_activity_lines(
+                self,
+                self.activity_journal.record(events),
+            )
             latest = events[-1]
             event = (
                 latest

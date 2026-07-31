@@ -8,6 +8,7 @@ from typing import Protocol
 
 import psutil  # type: ignore[import-untyped]
 
+from autococ.activity_log import ActivityJournal
 from autococ.adb.runner import AdbRunner
 from autococ.adb.session import DeviceSession
 from autococ.builder_base.assets import BuilderBaseAssetRegistry
@@ -367,11 +368,13 @@ def main() -> None:
         return
     view_model = build_view_model(base_dir)
     events = EventBus()
+    activity_journal = ActivityJournal(base_dir)
     AutoCOCApp(
         view_model,
         BotController(events),
         events,
         lambda session, config, bus: build_runtime(base_dir, session, config, bus),
+        activity_journal,
     ).mainloop()
 
 

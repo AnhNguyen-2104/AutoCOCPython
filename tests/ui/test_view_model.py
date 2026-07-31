@@ -1,4 +1,5 @@
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from threading import Event, Thread, get_ident
 from types import SimpleNamespace
@@ -62,6 +63,33 @@ class RecordingWidget:
 
     def configure(self, **values: object) -> None:
         self.configurations.append(values)
+
+
+class RecordingActivityBox(RecordingWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.contents = ""
+        self.positions: list[str] = []
+
+    def delete(self, _start: str, _end: str) -> None:
+        self.contents = ""
+
+    def insert(self, _position: str, text: str) -> None:
+        self.contents += text
+
+    def see(self, position: str) -> None:
+        self.positions.append(position)
+
+
+class RecordingJournal:
+    def __init__(self, lines: tuple[str, ...]) -> None:
+        self.lines = lines
+        self.batches: list[tuple[BotEvent, ...]] = []
+
+    def record(self, events: Iterable[BotEvent]) -> tuple[str, ...]:
+        batch = tuple(events)
+        self.batches.append(batch)
+        return self.lines
 
 
 class SignalingDeviceScanCoordinator(DeviceScanCoordinator):
@@ -789,6 +817,9 @@ def test_app_polls_events_without_creating_a_tk_window() -> None:
             _closed=False,
             _after_id=None,
             event_bus=events,
+            activity_journal=RecordingJournal(()),
+            _activity_lines=deque(maxlen=500),
+            activity_textbox=RecordingActivityBox(),
             view_model=SimpleNamespace(
                 status="Đã kết nối",
                 endpoint="127.0.0.1:7555",
@@ -828,6 +859,9 @@ def test_app_refresh_bounds_displayed_event_message_without_mutating_event() -> 
             _closed=False,
             _after_id=None,
             event_bus=events,
+            activity_journal=RecordingJournal(()),
+            _activity_lines=deque(maxlen=500),
+            activity_textbox=RecordingActivityBox(),
             view_model=SimpleNamespace(
                 status="Đã kết nối",
                 endpoint="127.0.0.1:7555",
@@ -863,6 +897,9 @@ def test_app_polls_a_bounded_event_batch() -> None:
             _closed=False,
             _after_id=None,
             event_bus=events,
+            activity_journal=RecordingJournal(()),
+            _activity_lines=deque(maxlen=500),
+            activity_textbox=RecordingActivityBox(),
             view_model=SimpleNamespace(
                 status="Đã kết nối",
                 endpoint="127.0.0.1:7555",
@@ -885,6 +922,143 @@ def test_app_polls_a_bounded_event_batch() -> None:
     assert [event.message for event in events.drain()] == ["Sự kiện 25"]
 
 
+def test_event_drain_records_and_displays_every_event_in_the_bounded_batch() -> None:
+    events = EventBus()
+    batch = tuple(
+        BotEvent(state=BotState.RUNNING, message=f"event {number}")
+        for number in range(25)
+    )
+    for event in (*batch, BotEvent(state=BotState.IDLE, message="event 25")):
+        events.publish(event)
+    journal = RecordingJournal(tuple(f"line {number}" for number in range(25)))
+    activity_box = RecordingActivityBox()
+    header = RecordingWidget()
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _after_id=None,
+            _bot_state=BotState.IDLE,
+            _start_requested=False,
+            _stop_requested=False,
+            event_bus=events,
+            activity_journal=journal,
+            _activity_lines=deque(maxlen=500),
+            activity_textbox=activity_box,
+            view_model=SimpleNamespace(
+                status="connected",
+                endpoint="127.0.0.1:7555",
+                resolution="1600 × 900",
+                config=SimpleNamespace(
+                    selected_mode=BotMode.MAIN_VILLAGE,
+                    allow_live_input=False,
+                ),
+                has_verified_session=False,
+            ),
+            status_label=RecordingWidget(),
+            endpoint_label=RecordingWidget(),
+            resolution_label=RecordingWidget(),
+            event_label=header,
+            start_button=RecordingWidget(),
+            pause_button=RecordingWidget(),
+            stop_button=RecordingWidget(),
+            _poll_device_scan=lambda: None,
+            _schedule_refresh=lambda: None,
+        ),
+    )
+
+    AutoCOCApp._refresh_status(app)
+
+    assert journal.batches == [batch]
+    assert tuple(app._activity_lines) == tuple(f"line {number}" for number in range(25))
+    assert activity_box.contents == "\n".join(app._activity_lines)
+    assert activity_box.positions == ["end"]
+    assert header.configurations[-1] == {"text": "Bot: event 24"}
+    assert [event.message for event in events.drain()] == ["event 25"]
+
+
+def test_activity_display_keeps_the_newest_500_lines() -> None:
+    activity_box = RecordingActivityBox()
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _activity_lines=deque(maxlen=500),
+            activity_textbox=activity_box,
+        ),
+    )
+
+    AutoCOCApp._append_activity_lines(app, (f"line {number}" for number in range(501)))
+
+    assert tuple(app._activity_lines) == tuple(f"line {number}" for number in range(1, 501))
+    assert activity_box.contents.startswith("line 1\n")
+    assert activity_box.contents.endswith("line 500")
+
+
+def test_clearing_activity_display_does_not_record_or_change_bot_state() -> None:
+    journal = RecordingJournal(("unexpected",))
+    activity_box = RecordingActivityBox()
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            activity_journal=journal,
+            _activity_lines=deque(("line one", "line two"), maxlen=500),
+            activity_textbox=activity_box,
+            _bot_state=BotState.ERROR,
+        ),
+    )
+
+    AutoCOCApp._clear_activity_display(app)
+
+    assert tuple(app._activity_lines) == ()
+    assert activity_box.contents == ""
+    assert journal.batches == []
+    assert app._bot_state is BotState.ERROR
+
+
+def test_journal_warning_is_displayed_without_changing_the_selected_bot_state() -> None:
+    events = EventBus()
+    events.publish(BotEvent(state=BotState.PAUSED, message="Paused"))
+    journal = RecordingJournal(("line", "Cảnh báo nhật ký hoạt động: disk full"))
+    activity_box = RecordingActivityBox()
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _bot_state=BotState.PAUSED,
+            _start_requested=False,
+            _stop_requested=False,
+            event_bus=events,
+            activity_journal=journal,
+            _activity_lines=deque(maxlen=500),
+            activity_textbox=activity_box,
+            view_model=SimpleNamespace(
+                status="connected",
+                endpoint="127.0.0.1:7555",
+                resolution="1600 × 900",
+                config=SimpleNamespace(
+                    selected_mode=BotMode.MAIN_VILLAGE,
+                    allow_live_input=False,
+                ),
+                has_verified_session=False,
+            ),
+            status_label=RecordingWidget(),
+            endpoint_label=RecordingWidget(),
+            resolution_label=RecordingWidget(),
+            event_label=RecordingWidget(),
+            start_button=RecordingWidget(),
+            pause_button=RecordingWidget(),
+            stop_button=RecordingWidget(),
+            _poll_device_scan=lambda: None,
+            _schedule_refresh=lambda: None,
+        ),
+    )
+
+    AutoCOCApp._refresh_status(app)
+
+    assert tuple(app._activity_lines) == journal.lines
+    assert app._bot_state is BotState.PAUSED
+
+
 def test_app_poll_uses_stop_recovery_after_an_error_in_the_same_tick() -> None:
     events = EventBus()
     events.publish(BotEvent(state=BotState.ERROR, message="Worker failed"))
@@ -896,6 +1070,9 @@ def test_app_poll_uses_stop_recovery_after_an_error_in_the_same_tick() -> None:
             _closed=False,
             _after_id=None,
             event_bus=events,
+            activity_journal=RecordingJournal(()),
+            _activity_lines=deque(maxlen=500),
+            activity_textbox=RecordingActivityBox(),
             view_model=SimpleNamespace(
                 status="Đã kết nối",
                 endpoint="127.0.0.1:7555",
@@ -931,6 +1108,9 @@ def test_app_poll_preserves_error_over_an_unrelated_later_event() -> None:
             _closed=False,
             _after_id=None,
             event_bus=events,
+            activity_journal=RecordingJournal(()),
+            _activity_lines=deque(maxlen=500),
+            activity_textbox=RecordingActivityBox(),
             view_model=SimpleNamespace(
                 status="Đã kết nối",
                 endpoint="127.0.0.1:7555",
