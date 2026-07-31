@@ -264,3 +264,39 @@ def test_all_heroes_selects_and_deploys_each_detected_slot_in_order() -> None:
     DeploymentExecutor(session, HeroAssets({})).execute(program, frame, FakeToken())
 
     assert session.taps == [(101, 401), (400, 225), (201, 401), (400, 225)]
+
+
+def test_missing_all_hero_slots_skips_only_hero_action_and_deploys_troops() -> None:
+    frame, troop_icon = icon_frame()
+    unavailable_hero = np.full((3, 3, 3), 127, dtype=np.uint8)
+
+    class UnavailableHeroAssets(FakeAssets):
+        def deployment_hero_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {"queen.png": unavailable_hero}
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "optional-all-heroes",
+            "coordinate_sets": {
+                "@heroes": [[800, 450]],
+                "@troops": [[1000, 600]],
+            },
+            "actions": [
+                {"type": "drop_hero", "hero_name": "all", "coords": "@heroes"},
+                {
+                    "type": "drop_troop",
+                    "troop_name": "dragon.png",
+                    "count": -1,
+                    "coords": "@troops",
+                },
+            ],
+        }
+    )
+    session = FakeSession()
+
+    DeploymentExecutor(
+        session,
+        UnavailableHeroAssets({"dragon.png": troop_icon}),
+    ).execute(program, frame, FakeToken())
+
+    assert session.taps == [(101, 401), (500, 300)]

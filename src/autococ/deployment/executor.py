@@ -193,6 +193,8 @@ class DeploymentExecutor:
             try:
                 templates = self._assets.deployment_hero_templates()
             except (KeyError, OSError, ValueError) as error:
+                if isinstance(action, DropHeroAction):
+                    return ()
                 raise DeploymentSafetyError("Hero action requires a detected hero slot") from error
             centers = tuple(
                 center
@@ -200,6 +202,8 @@ class DeploymentExecutor:
                 if (center := self._find_in_bottom_bar(frame, template)) is not None
             )
             if not centers:
+                if isinstance(action, DropHeroAction):
+                    return ()
                 raise DeploymentSafetyError("Hero action requires a detected hero slot")
             return centers
         if isinstance(action, DropHeroAction | UseAbilityAction):

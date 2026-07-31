@@ -19,7 +19,7 @@ REQUIRED_TEMPLATES: Mapping[str, str] = MappingProxyType(
         "army_attack": "main_army_attack.png",
     }
 )
-_HERO_TEMPLATE_FILENAMES = ("gq.png", "gqg.png", "send_bk.png")
+_HERO_TEMPLATE_FILENAMES = ("gq.png", "gqg.png", "gk.png", "gr.png", "ght.png")
 
 
 class MainVillageAssetRegistry:
