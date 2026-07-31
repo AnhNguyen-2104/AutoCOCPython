@@ -56,6 +56,16 @@ class FakePort:
         self.calls.append(f"wait:{expected.value}:{timeout_s}")
         return self.observations.popleft()
 
+    def wait_for_scene_departure(
+        self,
+        token: FakeToken,
+        scene: MainScene,
+        *,
+        timeout_s: float,
+    ) -> MainObservation:
+        self.calls.append(f"wait_departure:{scene.value}:{timeout_s}")
+        return self.observations.popleft()
+
     def wait_for_any_scene(
         self,
         token: FakeToken,
@@ -273,6 +283,7 @@ def test_skips_rejected_opponents_until_one_is_accepted() -> None:
                 observation(MainScene.HOME),
                 observation(MainScene.MATCH_MENU),
                 rejected_opponent(),
+                observation(MainScene.BATTLE),
                 accepted_opponent(),
                 observation(MainScene.RESULT),
                 observation(MainScene.HOME),
@@ -306,6 +317,40 @@ def test_skips_rejected_opponents_until_one_is_accepted() -> None:
     }
 
 
+def test_skip_waits_for_opponent_departure_before_requesting_next_opponent() -> None:
+    port = FakePort(
+        deque(
+            [
+                observation(MainScene.HOME),
+                observation(MainScene.MATCH_MENU),
+                rejected_opponent(),
+                observation(MainScene.BATTLE),
+                accepted_opponent(),
+                observation(MainScene.RESULT),
+                observation(MainScene.HOME),
+            ]
+        ),
+        deque([True]),
+    )
+
+    engine(port, EventBus()).run(FakeToken())
+
+    assert port.calls == [
+        "wait:home:30.0",
+        "open_attack",
+        "wait:match_menu:30.0",
+        "find_match",
+        "wait_any:army_review,opponent:45.0",
+        "skip_opponent",
+        "wait_departure:opponent:45.0",
+        "wait:opponent:45.0",
+        "deploy",
+        "wait:result:240.0",
+        "return_home",
+        "wait:home:30.0",
+    ]
+
+
 def test_unreadable_opponent_event_keeps_none_values_and_resource_confidence() -> None:
     port = FakePort(
         deque(
@@ -313,6 +358,7 @@ def test_unreadable_opponent_event_keeps_none_values_and_resource_confidence() -
                 observation(MainScene.HOME),
                 observation(MainScene.MATCH_MENU),
                 observation(MainScene.OPPONENT, confidence=0.91),
+                observation(MainScene.BATTLE),
             ]
         ),
         deque([True]),
@@ -344,7 +390,9 @@ def test_reaching_skip_limit_stops_before_another_opponent_is_requested() -> Non
                 observation(MainScene.HOME),
                 observation(MainScene.MATCH_MENU),
                 rejected_opponent(),
+                observation(MainScene.BATTLE),
                 rejected_opponent(),
+                observation(MainScene.BATTLE),
             ]
         ),
         deque([True]),
@@ -354,6 +402,7 @@ def test_reaching_skip_limit_stops_before_another_opponent_is_requested() -> Non
         engine(port, EventBus(), max_opponent_skips=2).run(FakeToken())
 
     assert port.calls.count("skip_opponent") == 2
+    assert port.calls.count("wait_departure:opponent:45.0") == 2
     assert port.calls.count("wait_any:army_review,opponent:45.0") == 1
     assert port.calls.count("wait:opponent:45.0") == 1
 

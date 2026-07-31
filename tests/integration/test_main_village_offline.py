@@ -151,6 +151,7 @@ def test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home() -> 
                 blank,
                 blank,
                 blank,
+                blank,
                 battle,
                 blank,
                 blank,
@@ -177,6 +178,7 @@ def test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home() -> 
                     dark_elixir=100,
                 ),
                 observation(MainScene.OPPONENT, centers={"opponent_next": Point(700, 400)}),
+                observation(MainScene.BATTLE),
                 observation(
                     MainScene.OPPONENT,
                     gold=500_000,

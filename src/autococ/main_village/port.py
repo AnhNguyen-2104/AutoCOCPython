@@ -161,6 +161,32 @@ class MainVillageDevicePort:
             interval_s=interval_s,
         )
 
+    def wait_for_scene_departure(
+        self,
+        token: CancellationToken,
+        scene: MainScene,
+        *,
+        timeout_s: float,
+        interval_s: float = POLL_INTERVAL_S,
+    ) -> MainObservation:
+        if (
+            not math.isfinite(timeout_s)
+            or timeout_s <= 0.0
+            or not math.isfinite(interval_s)
+            or interval_s <= 0.0
+        ):
+            raise ValueError("Polling timeout and interval must be finite and positive")
+        remaining = timeout_s
+        while True:
+            observation = self.observe(token)
+            if self._is_trusted(observation) and observation.scene is not scene:
+                return observation
+            if remaining <= 0.0:
+                raise SafetyStop(f"Timed out waiting for departure from {scene.value}")
+            delay = min(interval_s, remaining)
+            token.wait(delay)
+            remaining -= delay
+
     def wait_for_any_scene(
         self,
         token: CancellationToken,

@@ -33,6 +33,14 @@ class MainVillagePort(Protocol):
         timeout_s: float,
     ) -> MainObservation: ...
 
+    def wait_for_scene_departure(
+        self,
+        token: CancellationToken,
+        scene: MainScene,
+        *,
+        timeout_s: float,
+    ) -> MainObservation: ...
+
     def wait_for_any_scene(
         self,
         token: CancellationToken,
@@ -164,6 +172,11 @@ class MainVillageEngine:
                 self._publish("opponent_accepted", **details)
                 return
             self._transition(token, self._port.skip_opponent)
+            self._wait_for_scene_departure(
+                token,
+                MainScene.OPPONENT,
+                OPPONENT_TIMEOUT_S,
+            )
             skips += 1
             self._publish("opponent_skipped", **details, skips=skips)
             if skips >= self._max_opponent_skips:
@@ -187,6 +200,15 @@ class MainVillageEngine:
     ) -> MainObservation:
         token.checkpoint()
         return self._port.wait_for_any_scene(token, scenes, timeout_s=timeout_s)
+
+    def _wait_for_scene_departure(
+        self,
+        token: CancellationToken,
+        scene: MainScene,
+        timeout_s: float,
+    ) -> MainObservation:
+        token.checkpoint()
+        return self._port.wait_for_scene_departure(token, scene, timeout_s=timeout_s)
 
     @staticmethod
     def _transition(

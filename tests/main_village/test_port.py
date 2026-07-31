@@ -409,6 +409,27 @@ def test_polling_wait_is_cancellation_aware_and_bounded() -> None:
     assert token.waits == [2.0]
 
 
+def test_wait_for_scene_departure_ignores_stale_scene_until_trusted_transition() -> None:
+    stale = frame(68)
+    transition = frame(69)
+    port, _, _, _ = port_for(
+        [
+            (stale, observation(MainScene.OPPONENT)),
+            (transition, observation(MainScene.BATTLE)),
+        ]
+    )
+    token = FakeToken()
+
+    matched = port.wait_for_scene_departure(
+        token,
+        MainScene.OPPONENT,
+        timeout_s=2.5,
+    )
+
+    assert matched.scene is MainScene.BATTLE
+    assert token.waits == [2.0]
+
+
 def test_polling_cancellation_stops_before_the_next_capture() -> None:
     first = frame(33)
     port, session, _, _ = port_for([(first, observation(MainScene.MATCH_MENU))])
