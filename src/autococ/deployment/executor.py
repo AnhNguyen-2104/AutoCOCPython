@@ -202,11 +202,7 @@ class DeploymentExecutor:
             try:
                 siege_templates = self._assets.deployment_siege_templates()
             except (KeyError, OSError, ValueError) as error:
-                if action.siege_name == "all":
-                    return ()
-                raise DeploymentSafetyError(
-                    "Named siege is not an allowlisted siege slot"
-                ) from error
+                raise DeploymentSafetyError("Unable to load siege deployment templates") from error
             if action.siege_name == "all":
                 siege_centers = {
                     center

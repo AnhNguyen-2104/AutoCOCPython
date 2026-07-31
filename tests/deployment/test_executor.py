@@ -362,6 +362,42 @@ def test_missing_all_siege_skips_only_siege_action_and_deploys_troops() -> None:
     assert session.taps == [(101, 401), (500, 300)]
 
 
+def test_unreadable_all_siege_registry_fails_before_later_troop_taps() -> None:
+    frame, troop_icon = icon_frame()
+
+    class UnreadableSiegeAssets(FakeAssets):
+        def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+            raise ValueError("cannot load siege templates")
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "unreadable-all-siege",
+            "coordinate_sets": {
+                "@heroes": [[800, 450]],
+                "@troops": [[1000, 600]],
+            },
+            "actions": [
+                {"type": "drop_siege", "siege_name": "all", "coords": "@heroes"},
+                {
+                    "type": "drop_troop",
+                    "troop_name": "dragon.png",
+                    "count": -1,
+                    "coords": "@troops",
+                },
+            ],
+        }
+    )
+    session = FakeSession()
+
+    with pytest.raises(DeploymentSafetyError, match="siege"):
+        DeploymentExecutor(
+            session,
+            UnreadableSiegeAssets({"dragon.png": troop_icon}),
+        ).execute(program, frame, FakeToken())
+
+    assert session.taps == []
+
+
 def test_named_siege_must_be_in_siege_allowlist_before_any_tap() -> None:
     frame, icon = icon_frame()
     program = DeploymentProgram.model_validate(
