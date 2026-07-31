@@ -124,17 +124,9 @@ class DeploymentCatalog:
         if coordinates.get("heroes"):
             actions.append(DropSiegeAction(type="drop_siege", siege_name="all", coords="@heroes"))
             actions.append(DropHeroAction(type="drop_hero", hero_name="all", coords="@heroes"))
-        for role in ("rage", "freeze"):
-            points = coordinates.get(role)
-            if not points:
-                continue
-            actions.append(
-                DropSpellAction(
-                    type="drop_spell",
-                    spell_name=icons[role],
-                    coords=references[role],
-                )
-            )
+        actions.append(DropSpellAction(type="drop_spell", spell_name="all", coords="@rage"))
+        actions.append(DelayAction(type="delay", time_ms=2_000))
+        actions.append(UseAbilityAction(type="use_ability", hero_name="all"))
         coordinate_sets: dict[CoordinateReference, list[list[int]]] = {
             references[role]: points for role, points in coordinates.items() if points
         }
@@ -277,10 +269,10 @@ class DeploymentCatalog:
         ],
     ) -> Iterable[str]:
         for action in actions:
-            if isinstance(action, DropTroopAction | DropSpellAction):
-                if isinstance(action, DropTroopAction):
-                    yield action.troop_name
-                else:
+            if isinstance(action, DropTroopAction):
+                yield action.troop_name
+            elif isinstance(action, DropSpellAction):
+                if action.spell_name != "all":
                     yield action.spell_name
             elif isinstance(action, DropHeroAction):
                 if action.hero_name != "all":

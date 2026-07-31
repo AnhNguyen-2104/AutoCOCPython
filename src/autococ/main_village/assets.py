@@ -38,6 +38,13 @@ _SIEGE_TEMPLATE_FILENAMES = (
     "troop_launcher.png",
     "sky_wagon.png",
 )
+SPELL_TEMPLATE_FILENAMES = (
+    "totem.png", "bang.png", "no.png", "dongdat.png", "hoisinh.png",
+    "frost_spell.png", "healing_spell.png", "lightning_spell.png",
+    "earthquake_spell.png", "haste_spell.png", "clone_spell.png",
+    "invis_spell.png", "poison_spell.png", "bat_spell.png",
+    "skeleton_spell.png", "jump_spell.png", "overgrownth_spell.png",
+)
 
 
 class MainVillageAssetRegistry:
@@ -128,4 +135,9 @@ class MainVillageAssetRegistry:
         return {
             filename: self.deployment_template(filename)
             for filename in _SIEGE_TEMPLATE_FILENAMES
+        }
+
+    def deployment_spell_templates(self) -> dict[str, NDArray[np.uint8]]:
+        return {
+            name: self.deployment_template(name) for name in SPELL_TEMPLATE_FILENAMES
         }

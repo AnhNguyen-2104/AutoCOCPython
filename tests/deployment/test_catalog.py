@@ -4,7 +4,12 @@ from pathlib import Path
 import pytest
 
 from autococ.deployment.catalog import DeploymentCatalog, _offset_builtin_points
-from autococ.deployment.models import Direction
+from autococ.deployment.models import (
+    DelayAction,
+    Direction,
+    DropSpellAction,
+    UseAbilityAction,
+)
 
 ASSET_ROOT = Path(__file__).parents[2] / "assets"
 
@@ -25,19 +30,23 @@ def test_loads_each_supported_builtin_from_project_owned_defaults() -> None:
     assert programs[2].actions[0].troop_name == "ballon.png"
 
 
-def test_builtin_order_is_troops_siege_heroes_spells() -> None:
+def test_builtin_ends_with_dynamic_spell_and_ability_pass() -> None:
     catalog = DeploymentCatalog(ASSET_ROOT / "defaults", ASSET_ROOT / "templates")
 
     program = catalog.load_builtin("electro_dragon", Direction.TOP_LEFT)
 
-    assert [action.type for action in program.actions] == [
-        "drop_troop",
-        "drop_troop",
+    assert [action.type for action in program.actions][-5:] == [
         "drop_siege",
         "drop_hero",
         "drop_spell",
-        "drop_spell",
+        "delay",
+        "use_ability",
     ]
+    spell, delay, ability = program.actions[-3:]
+    assert isinstance(spell, DropSpellAction) and spell.spell_name == "all"
+    assert spell.coords == "@rage"
+    assert isinstance(delay, DelayAction) and delay.time_ms == 2_000
+    assert isinstance(ability, UseAbilityAction) and ability.hero_name == "all"
 
 
 @pytest.mark.parametrize(

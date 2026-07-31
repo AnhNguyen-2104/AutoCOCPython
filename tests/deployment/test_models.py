@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from autococ.deployment.catalog import BUILTIN_ICONS
-from autococ.deployment.models import DeploymentProgram
+from autococ.deployment.models import DeploymentProgram, DropSpellAction
 
 
 def troop_action(**overrides: Any) -> dict[str, Any]:
@@ -38,6 +38,13 @@ def test_accepts_all_siege_at_heroes() -> None:
     assert action.type == "drop_siege"
     assert action.siege_name == "all"
     assert action.coords == "@heroes"
+
+
+def test_all_is_the_only_spell_sentinel() -> None:
+    action = DropSpellAction(type="drop_spell", spell_name="all", coords="@rage")
+    assert action.spell_name == "all"
+    with pytest.raises(ValidationError):
+        DropSpellAction(type="drop_spell", spell_name="../all", coords="@rage")
 
 
 def test_rejects_path_like_siege_template_name() -> None:

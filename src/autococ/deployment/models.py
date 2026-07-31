@@ -112,7 +112,7 @@ class DropSpellAction(_PointAction):
     @field_validator("spell_name")
     @classmethod
     def validate_spell_name(cls, value: str) -> str:
-        return _validate_template_name(value)
+        return value if value == "all" else _validate_template_name(value)
 
 
 class DelayAction(_StrictModel):

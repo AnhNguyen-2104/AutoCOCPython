@@ -150,6 +150,15 @@ def test_deployment_siege_templates_cover_current_main_village_sieges(
     assert set(templates) == siege_filenames
 
 
+def test_spell_registry_is_the_exact_project_allowlist() -> None:
+    project_root = Path(__file__).parents[2]
+    registry = MainVillageAssetRegistry(project_root / "assets" / "templates")
+
+    assert hasattr(registry, "deployment_spell_templates")
+    assert tuple(registry.deployment_spell_templates()) == assets.SPELL_TEMPLATE_FILENAMES
+    assert len(assets.SPELL_TEMPLATE_FILENAMES) == 17
+
+
 def test_package_exports_task_interfaces() -> None:
     assert main_village.MainVillageAssetRegistry is MainVillageAssetRegistry
     assert main_village.REQUIRED_TEMPLATES is REQUIRED_TEMPLATES
