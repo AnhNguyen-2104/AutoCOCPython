@@ -8,6 +8,7 @@ from types import TracebackType
 import pytest
 from PIL import Image
 
+from autococ.adb.gestures import GestureEvent, GestureObserver
 from autococ.adb.runner import CommandResult
 from autococ.adb.session import DeviceSession, ScreenSize
 from autococ.controller import BotController, CancellationToken, CancelledError
@@ -205,8 +206,24 @@ class FakeGestures:
     def __init__(self) -> None:
         self.calls: list[tuple[str, int, int]] = []
 
-    def pinch_in(self, serial: str, *, percent: int = 80, steps: int = 10) -> None:
+    def pinch_in(
+        self,
+        serial: str,
+        *,
+        percent: int = 80,
+        steps: int = 10,
+        observer: GestureObserver | None = None,
+    ) -> None:
         self.calls.append((serial, percent, steps))
+        if observer is not None:
+            observer(
+                GestureEvent(
+                    stage="attempt_completed",
+                    serial=serial,
+                    attempt=1,
+                    elapsed_ms=12.0,
+                )
+            )
 
 
 def test_session_reads_size_and_validates_png() -> None:
@@ -276,10 +293,19 @@ def test_pre_cancelled_token_prevents_input() -> None:
 def test_pinch_uses_the_input_dispatch_lease_and_selected_serial() -> None:
     gestures = FakeGestures()
     session = DeviceSession(FakeRunner(), "127.0.0.1:7555", gestures=gestures)
+    observed: list[GestureEvent] = []
 
-    session.pinch_in(RecordingToken([]))
+    session.pinch_in(RecordingToken([]), observer=observed.append)
 
     assert gestures.calls == [("127.0.0.1:7555", 80, 10)]
+    assert observed == [
+        GestureEvent(
+            stage="attempt_completed",
+            serial="127.0.0.1:7555",
+            attempt=1,
+            elapsed_ms=12.0,
+        )
+    ]
 
 
 def test_pre_cancelled_token_prevents_pinch() -> None:

@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from autococ.adb.gestures import GestureObserver
 from autococ.config.models import AppConfig, MainVillageSettings
 from autococ.controller import CancellationToken
 from autococ.deployment.executor import DeploymentExecutor
@@ -64,7 +65,9 @@ class ReplaySession:
         *,
         percent: int = 80,
         steps: int = 10,
+        observer: GestureObserver | None = None,
     ) -> None:
+        del observer
         token.checkpoint()
         self.actions.append(("pinch", percent, steps))
 

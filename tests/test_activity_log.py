@@ -92,6 +92,95 @@ def test_formats_zoom_and_deployment_category_phases_in_vietnamese() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    ("phase", "details", "expected_parts"),
+    [
+        (
+            "u2_connection_starting",
+            {"serial": "127.0.0.1:16384", "attempt": 1},
+            ("Đang kết nối uiautomator2", "127.0.0.1:16384", "lần 1"),
+        ),
+        (
+            "u2_connection_completed",
+            {"serial": "127.0.0.1:16384", "attempt": 1, "elapsed_ms": 18.0},
+            ("Đã kết nối uiautomator2", "127.0.0.1:16384", "lần 1", "18 ms"),
+        ),
+        (
+            "u2_attempt_starting",
+            {"serial": "127.0.0.1:16384", "attempt": 2},
+            ("Bắt đầu thu nhỏ", "127.0.0.1:16384", "lần 2"),
+        ),
+        (
+            "u2_attempt_completed",
+            {"serial": "127.0.0.1:16384", "attempt": 2, "elapsed_ms": 32.5},
+            ("Thu nhỏ thành công", "127.0.0.1:16384", "lần 2", "32.5 ms"),
+        ),
+        (
+            "u2_attempt_failed",
+            {"serial": "127.0.0.1:16384", "attempt": 2, "elapsed_ms": 41.0},
+            ("Thu nhỏ thất bại", "127.0.0.1:16384", "lần 2", "41 ms"),
+        ),
+    ],
+)
+def test_formats_all_structured_u2_stages_with_serial_attempt_and_timing(
+    phase: str,
+    details: dict[str, object],
+    expected_parts: tuple[str, ...],
+) -> None:
+    line = format_activity_event(
+        _event(f"Main Village {phase}", details={"phase": phase, **details}),
+        local_timezone=UTC,
+    )
+
+    assert all(part in line for part in expected_parts)
+
+
+@pytest.mark.parametrize(
+    ("phase", "expected_stage"),
+    [
+        ("final_zoom_failed", "thu nhỏ cuối cùng thất bại"),
+        ("post_zoom_capture_failed", "chụp màn hình sau thu nhỏ thất bại"),
+        ("post_zoom_recognition_failed", "nhận diện sau thu nhỏ thất bại"),
+        ("post_zoom_scene_failed", "xác nhận cảnh sau thu nhỏ thất bại"),
+        ("post_zoom_decode_failed", "giải mã ảnh sau thu nhỏ thất bại"),
+    ],
+)
+def test_formats_post_zoom_failure_stages_in_vietnamese(
+    phase: str,
+    expected_stage: str,
+) -> None:
+    line = format_activity_event(
+        _event(
+            f"Main Village {phase}",
+            state=BotState.ERROR,
+            details={"phase": phase, "serial": "127.0.0.1:16384"},
+        ),
+        local_timezone=UTC,
+    )
+
+    assert line.startswith("[05:41:02] ERROR")
+    assert expected_stage in line
+    assert "127.0.0.1:16384" in line
+
+
+def test_formats_successful_post_zoom_confirmation_with_scene_and_serial() -> None:
+    line = format_activity_event(
+        _event(
+            "Main Village post_zoom_confirmed",
+            details={
+                "phase": "post_zoom_confirmed",
+                "serial": "127.0.0.1:16384",
+                "scene": "opponent",
+            },
+        ),
+        local_timezone=UTC,
+    )
+
+    assert "Đã xác nhận cảnh sau thu nhỏ" in line
+    assert "127.0.0.1:16384" in line
+    assert "opponent" in line
+
+
 def test_formats_skipped_opponents_without_mutating_details() -> None:
     details: dict[str, object] = {
         "skips": 3,

@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from subprocess import TimeoutExpired
 
+from autococ.adb.gestures import GestureObserver
 from autococ.adb.runner import AdbDevice, CommandResult
 from autococ.emulators.mumu import DeviceCandidate, MuMuAdapter
 
@@ -10,7 +11,15 @@ class FakeGestures:
     def __init__(self) -> None:
         self.calls: list[tuple[str, int, int]] = []
 
-    def pinch_in(self, serial: str, *, percent: int = 80, steps: int = 10) -> None:
+    def pinch_in(
+        self,
+        serial: str,
+        *,
+        percent: int = 80,
+        steps: int = 10,
+        observer: GestureObserver | None = None,
+    ) -> None:
+        del observer
         self.calls.append((serial, percent, steps))
 
 

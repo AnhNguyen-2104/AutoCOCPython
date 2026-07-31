@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from autococ.deployment.catalog import DeploymentCatalog
+from autococ.deployment.catalog import DeploymentCatalog, _offset_builtin_points
 from autococ.deployment.models import Direction
 
 ASSET_ROOT = Path(__file__).parents[2] / "assets"
@@ -72,6 +72,26 @@ def test_builtin_offsets_only_boundary_deployment_points(
         )
     assert program.coordinate_sets["@rage"] == tuple(map(tuple, source["rage"]))
     assert program.coordinate_sets["@freeze"] == tuple(map(tuple, source["freeze"]))
+
+
+@pytest.mark.parametrize(
+    ("direction", "expected"),
+    [
+        (Direction.TOP_LEFT, [[0, 0], [1575, 875]]),
+        (Direction.TOP_RIGHT, [[24, 0], [1599, 875]]),
+        (Direction.BOTTOM_LEFT, [[0, 24], [1575, 899]]),
+        (Direction.BOTTOM_RIGHT, [[24, 24], [1599, 899]]),
+    ],
+)
+def test_offset_helper_clamps_both_viewport_corners_in_every_direction(
+    direction: Direction,
+    expected: list[list[int]],
+) -> None:
+    assert _offset_builtin_points(
+        "troops",
+        [[0, 0], [1599, 899]],
+        direction,
+    ) == expected
 
 
 def test_rejects_unknown_builtin_name() -> None:

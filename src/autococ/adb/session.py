@@ -8,6 +8,7 @@ from typing import Protocol
 
 from PIL import Image, UnidentifiedImageError
 
+from autococ.adb.gestures import GestureObserver
 from autococ.adb.runner import CommandResult
 
 
@@ -48,7 +49,14 @@ class GenerationCheckpoint(CancellationCheckpoint, Protocol):
 
 
 class GestureInput(Protocol):
-    def pinch_in(self, serial: str, *, percent: int = 80, steps: int = 10) -> None: ...
+    def pinch_in(
+        self,
+        serial: str,
+        *,
+        percent: int = 80,
+        steps: int = 10,
+        observer: GestureObserver | None = None,
+    ) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,6 +165,7 @@ class DeviceSession:
         *,
         percent: int = 80,
         steps: int = 10,
+        observer: GestureObserver | None = None,
     ) -> None:
         gestures = self._gestures
         if gestures is None:
@@ -167,6 +176,7 @@ class DeviceSession:
                 self.serial,
                 percent=percent,
                 steps=steps,
+                observer=observer,
             ),
         )
 

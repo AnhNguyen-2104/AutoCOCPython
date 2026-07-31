@@ -9,10 +9,12 @@ import cv2
 import numpy as np
 import pytest
 
+from autococ.adb.gestures import GestureEvent, GestureObserver
 from autococ.config.models import MainVillageSettings
+from autococ.controller import CancelledError
 from autococ.deployment.executor import DeploymentSafetyError
 from autococ.deployment.models import DeploymentProgram, Direction
-from autococ.events import EventBus
+from autococ.events import BotState, EventBus
 from autococ.main_village.models import (
     MainObservation,
     MainScene,
@@ -33,7 +35,7 @@ class FakeToken:
 
     def checkpoint(self) -> None:
         if self.cancelled:
-            raise RuntimeError("cancelled")
+            raise CancelledError("cancelled")
 
     def wait(self, seconds: float) -> None:
         self.checkpoint()
@@ -51,15 +53,37 @@ class FakeSession:
     pinches: list[tuple[int, int]] = field(default_factory=list)
     operations: list[str] = field(default_factory=list)
     backs: int = 0
+    capture_errors: deque[BaseException | None] = field(default_factory=deque)
+    pinch_errors: deque[BaseException | None] = field(default_factory=deque)
+    gesture_events: deque[tuple[GestureEvent, ...]] = field(default_factory=deque)
 
     def capture_png(self) -> bytes:
         self.operations.append("capture")
+        if self.capture_errors:
+            error = self.capture_errors.popleft()
+            if error is not None:
+                raise error
         return self.frames.popleft()
 
-    def pinch_in(self, token: FakeToken, *, percent: int = 80, steps: int = 10) -> None:
+    def pinch_in(
+        self,
+        token: FakeToken,
+        *,
+        percent: int = 80,
+        steps: int = 10,
+        observer: GestureObserver | None = None,
+    ) -> None:
         token.checkpoint()
         self.pinches.append((percent, steps))
         self.operations.append("pinch")
+        if self.gesture_events:
+            for event in self.gesture_events.popleft():
+                if observer is not None:
+                    observer(event)
+        if self.pinch_errors:
+            error = self.pinch_errors.popleft()
+            if error is not None:
+                raise error
 
     def tap(self, token: FakeToken, x: int, y: int) -> None:
         token.checkpoint()
@@ -71,10 +95,17 @@ class FakeSession:
 
 
 class FakeVision:
-    def __init__(self, observations: dict[bytes, MainObservation]) -> None:
+    def __init__(
+        self,
+        observations: dict[bytes, MainObservation],
+        errors: dict[bytes, BaseException] | None = None,
+    ) -> None:
         self._observations = observations
+        self._errors = errors or {}
 
     def observe(self, png: bytes) -> MainObservation:
+        if png in self._errors:
+            raise self._errors[png]
         return self._observations[png]
 
 
@@ -157,9 +188,10 @@ def port_for(
     scripted: list[tuple[bytes, MainObservation]],
     *,
     settings: MainVillageSettings | None = None,
+    vision_errors: dict[bytes, BaseException] | None = None,
 ) -> tuple[MainVillageDevicePort, FakeSession, FakeCatalog, FakeExecutor, EventBus]:
     frames = deque(item[0] for item in scripted)
-    vision = FakeVision(dict(scripted))
+    vision = FakeVision(dict(scripted), vision_errors)
     session = FakeSession(frames)
     catalog = FakeCatalog()
     executor = FakeExecutor(session.operations)
@@ -258,6 +290,20 @@ def test_deploy_zooms_twice_settles_recaptures_then_executes() -> None:
         ]
     )
     token = FakeToken()
+    session.gesture_events.extend(
+        (
+            (
+                GestureEvent("attempt_starting", session.serial, 1),
+                GestureEvent("connection_starting", session.serial, 1),
+                GestureEvent("connection_completed", session.serial, 1, 18.0),
+                GestureEvent("attempt_completed", session.serial, 1, 32.0),
+            ),
+            (
+                GestureEvent("attempt_starting", session.serial, 1),
+                GestureEvent("attempt_completed", session.serial, 1, 15.0),
+            ),
+        )
+    )
 
     port.deploy(token)
 
@@ -272,12 +318,29 @@ def test_deploy_zooms_twice_settles_recaptures_then_executes() -> None:
     published = events.drain()
     assert [event.message for event in published] == [
         "Main Village zoom_started",
+        "Main Village u2_attempt_starting",
+        "Main Village u2_connection_starting",
+        "Main Village u2_connection_completed",
+        "Main Village u2_attempt_completed",
+        "Main Village u2_attempt_starting",
+        "Main Village u2_attempt_completed",
         "Main Village zoom_completed",
+        "Main Village post_zoom_confirmed",
         "Main Village deployment_category",
     ]
     assert published[0].details["serial"] == session.serial
-    assert published[1].details["serial"] == session.serial
-    assert published[2].details["category"] == "siege"
+    assert published[3].details == {
+        "phase": "u2_connection_completed",
+        "serial": session.serial,
+        "attempt": 1,
+        "elapsed_ms": 18.0,
+    }
+    assert published[8].details == {
+        "phase": "post_zoom_confirmed",
+        "serial": session.serial,
+        "scene": MainScene.OPPONENT.value,
+    }
+    assert published[9].details["category"] == "siege"
 
 
 def test_active_battle_loads_explicit_direction_and_executes_validated_program() -> None:
@@ -322,19 +385,156 @@ def test_deployment_safety_error_keeps_the_safe_cause_without_device_input() -> 
 def test_untrusted_post_zoom_scene_fails_before_executor_or_map_taps() -> None:
     before = frame(7)
     after = frame(8)
-    port, session, catalog, executor, _events = port_for(
+    port, session, catalog, executor, events = port_for(
         [
             (before, observation(MainScene.OPPONENT)),
             (after, observation(MainScene.HOME)),
         ]
     )
 
-    with pytest.raises(SafetyStop, match="post-zoom"):
+    with pytest.raises(
+        SafetyStop,
+        match=r"xác nhận cảnh sau thu nhỏ.*127\.0\.0\.1:16384",
+    ):
         port.deploy(FakeToken())
 
     assert catalog.builtin_calls == []
     assert executor.calls == []
     assert session.taps == []
+    failure = events.drain()[-1]
+    assert failure.state is BotState.ERROR
+    assert failure.message == "Main Village post_zoom_scene_failed"
+    assert failure.details == {
+        "phase": "post_zoom_scene_failed",
+        "serial": session.serial,
+        "scene": MainScene.HOME.value,
+    }
+
+
+def test_final_zoom_failure_publishes_error_and_raises_serial_specific_safety_stop() -> None:
+    before = frame(70)
+    after = frame(71)
+    port, session, catalog, executor, events = port_for(
+        [
+            (before, observation(MainScene.OPPONENT)),
+            (after, observation(MainScene.OPPONENT)),
+        ]
+    )
+    session.pinch_errors.extend((None, RuntimeError("raw native zoom trace")))
+
+    with pytest.raises(
+        SafetyStop,
+        match=r"thu nhỏ cuối cùng.*127\.0\.0\.1:16384",
+    ):
+        port.deploy(FakeToken())
+
+    failure = events.drain()[-1]
+    assert failure.state is BotState.ERROR
+    assert failure.message == "Main Village final_zoom_failed"
+    assert failure.details == {
+        "phase": "final_zoom_failed",
+        "serial": session.serial,
+    }
+    assert "raw native zoom trace" not in str(failure)
+    assert catalog.builtin_calls == []
+    assert executor.calls == []
+
+
+def test_post_zoom_capture_failure_is_published_and_wrapped_by_stage() -> None:
+    before = frame(72)
+    after = frame(73)
+    port, session, catalog, executor, events = port_for(
+        [
+            (before, observation(MainScene.OPPONENT)),
+            (after, observation(MainScene.OPPONENT)),
+        ]
+    )
+    session.capture_errors.extend((None, RuntimeError("raw capture trace")))
+
+    with pytest.raises(
+        SafetyStop,
+        match=r"chụp màn hình sau thu nhỏ.*127\.0\.0\.1:16384",
+    ):
+        port.deploy(FakeToken())
+
+    failure = events.drain()[-1]
+    assert failure.state is BotState.ERROR
+    assert failure.message == "Main Village post_zoom_capture_failed"
+    assert "raw capture trace" not in str(failure)
+    assert catalog.builtin_calls == []
+    assert executor.calls == []
+
+
+def test_post_zoom_recognition_failure_is_published_and_wrapped_by_stage() -> None:
+    before = frame(74)
+    after = frame(75)
+    port, session, catalog, executor, events = port_for(
+        [
+            (before, observation(MainScene.OPPONENT)),
+            (after, observation(MainScene.OPPONENT)),
+        ],
+        vision_errors={after: RuntimeError("raw recognition trace")},
+    )
+
+    with pytest.raises(
+        SafetyStop,
+        match=r"nhận diện sau thu nhỏ.*127\.0\.0\.1:16384",
+    ):
+        port.deploy(FakeToken())
+
+    failure = events.drain()[-1]
+    assert failure.state is BotState.ERROR
+    assert failure.message == "Main Village post_zoom_recognition_failed"
+    assert "raw recognition trace" not in str(failure)
+    assert catalog.builtin_calls == []
+    assert executor.calls == []
+
+
+def test_post_zoom_decode_failure_is_published_and_wrapped_by_stage() -> None:
+    before = frame(76)
+    undecodable = b"not a decodable image"
+    port, session, catalog, executor, events = port_for(
+        [
+            (before, observation(MainScene.OPPONENT)),
+            (undecodable, observation(MainScene.BATTLE)),
+        ]
+    )
+
+    with pytest.raises(
+        SafetyStop,
+        match=r"giải mã ảnh sau thu nhỏ.*127\.0\.0\.1:16384",
+    ):
+        port.deploy(FakeToken())
+
+    failure = events.drain()[-1]
+    assert failure.state is BotState.ERROR
+    assert failure.message == "Main Village post_zoom_decode_failed"
+    assert failure.details == {
+        "phase": "post_zoom_decode_failed",
+        "serial": session.serial,
+    }
+    assert catalog.builtin_calls == []
+    assert executor.calls == []
+
+
+def test_cancellation_from_zoom_propagates_unchanged_without_failure_event() -> None:
+    before = frame(77)
+    after = frame(78)
+    port, session, _, executor, events = port_for(
+        [
+            (before, observation(MainScene.OPPONENT)),
+            (after, observation(MainScene.OPPONENT)),
+        ]
+    )
+    cancellation = CancelledError("stop now")
+    session.pinch_errors.extend((None, cancellation))
+
+    with pytest.raises(CancelledError) as caught:
+        port.deploy(FakeToken())
+
+    assert caught.value is cancellation
+    assert all(event.state is not BotState.ERROR for event in events.drain())
+    assert executor.calls == []
 
 
 def test_cancellation_after_first_zoom_wait_stops_before_second_pinch() -> None:

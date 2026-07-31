@@ -31,6 +31,13 @@ _DEPLOYMENT_CATEGORIES = {
     "heroes": "Đang thả tướng",
     "spells": "Đang thả phép",
 }
+_POST_ZOOM_FAILURES = {
+    "final_zoom_failed": "thu nhỏ cuối cùng thất bại",
+    "post_zoom_capture_failed": "chụp màn hình sau thu nhỏ thất bại",
+    "post_zoom_recognition_failed": "nhận diện sau thu nhỏ thất bại",
+    "post_zoom_scene_failed": "xác nhận cảnh sau thu nhỏ thất bại",
+    "post_zoom_decode_failed": "giải mã ảnh sau thu nhỏ thất bại",
+}
 _CONTROLLER_MESSAGES = {
     "Paused": "Đã tạm dừng",
     "Resumed": "Đã tiếp tục",
@@ -154,6 +161,18 @@ def _format_event_body(event: BotEvent) -> str:
         return f"{_MAIN_VILLAGE_PHASES['opponent_accepted']}: {_format_resources(event.details)}"
     if message.startswith("Main Village "):
         phase = message.removeprefix("Main Village ")
+        if phase.startswith("u2_"):
+            return _format_u2_stage(phase, event.details)
+        if phase == "post_zoom_confirmed":
+            return (
+                "Đã xác nhận cảnh sau thu nhỏ trên thiết bị "
+                f"{event.details.get('serial', '?')}: {event.details.get('scene', '?')}"
+            )
+        if phase in _POST_ZOOM_FAILURES:
+            return (
+                f"Dừng an toàn: {_POST_ZOOM_FAILURES[phase]} trên thiết bị "
+                f"{event.details.get('serial', '?')}"
+            )
         if phase in _MAIN_VILLAGE_PHASES:
             return _MAIN_VILLAGE_PHASES[phase]
     if message in _CONTROLLER_MESSAGES:
@@ -190,6 +209,39 @@ def _format_deployment(details: dict[str, Any]) -> str:
     combo = details.get("combo", "không xác định")
     direction = details.get("direction", "không xác định")
     return f"Kiểm tra thả quân: combo {combo}, hướng {direction}"
+
+
+def _format_u2_stage(phase: str, details: dict[str, Any]) -> str:
+    serial = details.get("serial", "?")
+    attempt = details.get("attempt", "?")
+    context = f"trên thiết bị {serial}, lần {attempt}"
+    if phase == "u2_connection_starting":
+        return f"Đang kết nối uiautomator2 {context}"
+    if phase == "u2_connection_completed":
+        return (
+            f"Đã kết nối uiautomator2 {context}, "
+            f"{_format_milliseconds(details.get('elapsed_ms'))}"
+        )
+    if phase == "u2_attempt_starting":
+        return f"Bắt đầu thu nhỏ {context}"
+    if phase == "u2_attempt_completed":
+        return (
+            f"Thu nhỏ thành công {context}, "
+            f"{_format_milliseconds(details.get('elapsed_ms'))}"
+        )
+    if phase == "u2_attempt_failed":
+        return (
+            f"Thu nhỏ thất bại {context}, "
+            f"{_format_milliseconds(details.get('elapsed_ms'))}"
+        )
+    return _format_unknown(f"Main Village {phase}", details)
+
+
+def _format_milliseconds(value: object) -> str:
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        rendered = f"{float(value):.3f}".rstrip("0").rstrip(".")
+        return f"{rendered} ms"
+    return "? ms"
 
 
 def _format_unknown(message: str, details: dict[str, Any]) -> str:
