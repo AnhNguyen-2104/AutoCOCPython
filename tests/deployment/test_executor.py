@@ -974,3 +974,71 @@ def test_all_hero_abilities_activate_only_deployed_colored_heroes_after_delay() 
         (106, 396),
     ]
     assert events[-1] == ("hero_ability_completed", {"activated": 1, "skipped": 1})
+
+
+def test_all_hero_abilities_require_an_immediately_preceding_delay() -> None:
+    hero = card_template(110)
+    initial = battle_bar_frame([(100, hero)])
+    session = ScriptedCaptureSession()
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "missing-ability-delay",
+            "actions": [{"type": "use_ability", "hero_name": "all"}],
+        }
+    )
+
+    with pytest.raises(DeploymentSafetyError, match="2000"):
+        DeploymentExecutor(
+            session,
+            DynamicAssets(heroes={"queen.png": hero}),
+        ).execute(program, initial, FakeToken())
+
+    assert session.capture_count == 0
+    assert session.taps == []
+
+
+@pytest.mark.parametrize("time_ms", [1999, 2001])
+def test_all_hero_abilities_reject_an_incorrect_preceding_delay(time_ms: int) -> None:
+    hero = card_template(111)
+    initial = battle_bar_frame([(100, hero)])
+    session = ScriptedCaptureSession()
+    token = FakeToken()
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "incorrect-ability-delay",
+            "actions": [
+                {"type": "delay", "time_ms": time_ms},
+                {"type": "use_ability", "hero_name": "all"},
+            ],
+        }
+    )
+
+    with pytest.raises(DeploymentSafetyError, match="2000"):
+        DeploymentExecutor(
+            session,
+            DynamicAssets(heroes={"queen.png": hero}),
+        ).execute(program, initial, token)
+
+    assert token.waits == []
+    assert session.capture_count == 0
+    assert session.taps == []
+
+
+def test_named_hero_ability_still_executes_without_an_all_ability_delay() -> None:
+    hero = card_template(112)
+    initial = battle_bar_frame([(100, hero)])
+    session = ScriptedCaptureSession()
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "named-ability",
+            "actions": [{"type": "use_ability", "hero_name": "queen.png"}],
+        }
+    )
+
+    DeploymentExecutor(
+        session,
+        DynamicAssets(heroes={"queen.png": hero}),
+    ).execute(program, initial, FakeToken())
+
+    assert session.capture_count == 0
+    assert session.taps == [(106, 396)]

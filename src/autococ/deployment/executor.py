@@ -248,6 +248,20 @@ class DeploymentExecutor:
         frame: NDArray[np.uint8],
         token: CancellationToken,
     ) -> tuple[_PreparedAction, ...]:
+        for index, action in enumerate(program.actions):
+            token.checkpoint()
+            uses_all_abilities = (
+                isinstance(action, UseAbilityAction)
+                and "all" in (action.hero_names or [action.hero_name])
+            )
+            if not uses_all_abilities:
+                continue
+            previous = program.actions[index - 1] if index > 0 else None
+            if not isinstance(previous, DelayAction) or previous.time_ms != 2_000:
+                raise DeploymentSafetyError(
+                    "All-hero ability action requires an immediately preceding 2000 ms delay"
+                )
+
         height, width = frame.shape[:2]
         geometry = ScreenGeometry(REFERENCE_WIDTH, REFERENCE_HEIGHT)
         exclusions = tuple(
