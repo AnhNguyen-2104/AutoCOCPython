@@ -16,7 +16,12 @@ from autococ.adb.session import DeviceSession
 from autococ.config.models import MainVillageSettings
 from autococ.controller import CancellationToken, CancelledError
 from autococ.deployment.catalog import DeploymentCatalog
-from autococ.deployment.executor import DeploymentExecutor
+from autococ.deployment.executor import (
+    BattleFrameProvider,
+    DeploymentExecutor,
+    DeploymentSafetyError,
+)
+from autococ.deployment.executor import CancellationToken as DeploymentCancellationToken
 from autococ.deployment.models import DeploymentProgram, Direction
 from autococ.events import BotEvent, BotState, EventBus
 from autococ.main_village.models import MainObservation, MainScene, ResultResources
@@ -84,6 +89,7 @@ class DeploymentExecutorInput(Protocol):
         token: CancellationToken,
         action_observer: Callable[[str], None] | None = None,
         event_observer: Callable[[str, Mapping[str, object]], None] | None = None,
+        battle_frame_provider: BattleFrameProvider | None = None,
     ) -> None: ...
 
 
@@ -232,12 +238,54 @@ class MainVillageDevicePort:
                     phase,
                     **details,  # type: ignore[arg-type]
                 ),
+                battle_frame_provider=self._capture_battle_frame,
             )
         except CancelledError:
             raise
         except Exception as error:
             detail = str(error).strip() or type(error).__name__
             raise SafetyStop(f"Validated deployment could not be executed: {detail}") from error
+
+    def _capture_battle_frame(
+        self,
+        token: DeploymentCancellationToken,
+        *,
+        allow_opponent: bool,
+    ) -> tuple[NDArray[np.uint8], int]:
+        observation_generation = token.checkpoint_generation()
+        try:
+            png = self._session.capture_png()
+        except CancelledError:
+            raise
+        except Exception as error:
+            raise DeploymentSafetyError("Fresh deployment frame capture failed") from error
+        try:
+            observation = self._vision.observe(png)
+        except CancelledError:
+            raise
+        except Exception as error:
+            raise DeploymentSafetyError(
+                "Fresh deployment frame recognition failed"
+            ) from error
+        allowed_scenes = (
+            (MainScene.BATTLE, MainScene.OPPONENT)
+            if allow_opponent
+            else (MainScene.BATTLE,)
+        )
+        if not self._is_trusted(observation) or observation.scene not in allowed_scenes:
+            raise DeploymentSafetyError(
+                "Fresh deployment frame is not a confirmed battle scene: "
+                f"{observation.scene.value}"
+            )
+        try:
+            frame = self._decode_frame(png)
+        except CancelledError:
+            raise
+        except Exception as error:
+            raise DeploymentSafetyError(
+                "Fresh deployment frame could not be decoded safely"
+            ) from error
+        return frame, observation_generation
 
     def _pinch_or_stop(self, token: CancellationToken) -> None:
         try:

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from autococ.deployment.models import Direction
 from autococ.domain import BotMode, WallResourceMode
@@ -33,6 +33,11 @@ class MainVillageSettings(StrictModel):
     custom_combo_path: str | None = None
     deployment_direction: Direction = Direction.TOP_LEFT
     wall: WallUpgradePolicy = Field(default_factory=lambda: WallUpgradePolicy(enabled=True))
+
+    @field_validator("max_battles_per_run")
+    @classmethod
+    def normalize_binary_run_limit(cls, value: int) -> int:
+        return 1 if value > 0 else 0
 
 
 class BuilderBaseSettings(StrictModel):

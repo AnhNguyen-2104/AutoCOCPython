@@ -202,6 +202,7 @@ def build_main_village_factory(base_dir: Path) -> MainVillageFactory:
         settings: MainVillageSettings,
         events: EventBus,
     ) -> MainVillageEngine:
+        effective_settings = MainVillageSettings.model_validate(settings.model_dump())
         assets = MainVillageAssetRegistry(template_root)
         resource_reader = ResourceDigitReader(template_root / "digits")
         vision = MainVillageVision(
@@ -220,17 +221,18 @@ def build_main_village_factory(base_dir: Path) -> MainVillageFactory:
             vision,
             catalog,
             executor,
-            settings,
-            settings.deployment_direction,
+            effective_settings,
+            effective_settings.deployment_direction,
             events,
         )
-        continuous = settings.max_battles_per_run == 0
+        normalized_run_limit = effective_settings.max_battles_per_run
+        continuous = normalized_run_limit == 0
         return MainVillageEngine(
             port,
-            settings,
+            effective_settings,
             events,
             continuous=continuous,
-            max_battles=None if continuous else settings.max_battles_per_run,
+            max_battles=None if continuous else normalized_run_limit,
         )
 
     return factory

@@ -58,6 +58,8 @@ class DeploymentSafetyError(RuntimeError):
 class CancellationToken(Protocol):
     def checkpoint(self) -> None: ...
 
+    def checkpoint_generation(self) -> int: ...
+
     def wait(self, seconds: float) -> None: ...
 
     def input_dispatch_lease(
@@ -71,6 +73,15 @@ class DeviceInput(Protocol):
     def capture_png(self) -> bytes: ...
 
     def tap(self, token: CancellationToken, x: int, y: int) -> None: ...
+
+    def tap_observed(
+        self,
+        token: CancellationToken,
+        x: int,
+        y: int,
+        *,
+        observation_generation: int,
+    ) -> bool: ...
 
     def swipe(
         self,
@@ -91,6 +102,15 @@ class DeploymentAssets(Protocol):
     def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]: ...
 
     def deployment_spell_templates(self) -> dict[str, NDArray[np.uint8]]: ...
+
+
+class BattleFrameProvider(Protocol):
+    def __call__(
+        self,
+        token: CancellationToken,
+        *,
+        allow_opponent: bool,
+    ) -> tuple[NDArray[np.uint8], int]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +151,7 @@ class DeploymentExecutor:
         token: CancellationToken,
         action_observer: Callable[[str], None] | None = None,
         event_observer: DeploymentEventObserver | None = None,
+        battle_frame_provider: BattleFrameProvider | None = None,
     ) -> None:
         def observe(phase: str, details: Mapping[str, object]) -> None:
             if event_observer is not None:
@@ -143,6 +164,7 @@ class DeploymentExecutor:
                 token,
                 action_observer=action_observer,
                 event_observer=observe,
+                battle_frame_provider=battle_frame_provider,
             )
         except DeploymentSafetyError as error:
             observe("deployment_safety_failed", {"reason": str(error)})
@@ -156,6 +178,7 @@ class DeploymentExecutor:
         *,
         action_observer: Callable[[str], None] | None,
         event_observer: DeploymentEventObserver,
+        battle_frame_provider: BattleFrameProvider | None,
     ) -> None:
         self._validate_frame(frame)
         token.checkpoint()
@@ -174,6 +197,22 @@ class DeploymentExecutor:
             token.checkpoint()
             self._session.tap(token, point.x, point.y)
             has_tapped = True
+
+        def paced_observed_tap(point: Point, observation_generation: int) -> bool:
+            nonlocal has_tapped
+            if has_tapped:
+                token.checkpoint()
+                token.wait(_DEPLOYMENT_INPUT_INTERVAL_S)
+            token.checkpoint()
+            dispatched = self._session.tap_observed(
+                token,
+                point.x,
+                point.y,
+                observation_generation=observation_generation,
+            )
+            if dispatched:
+                has_tapped = True
+            return dispatched
 
         for index, item in enumerate(prepared):
             token.checkpoint()
@@ -202,8 +241,10 @@ class DeploymentExecutor:
                     item.action,
                     program,
                     token,
-                    paced_tap,
+                    paced_observed_tap,
                     event_observer,
+                    battle_frame_provider,
+                    deployment_input_started=lambda: has_tapped,
                 )
                 continue
             if (
@@ -213,8 +254,9 @@ class DeploymentExecutor:
                 self._activate_deployed_heroes(
                     deployed_heroes,
                     token,
-                    paced_tap,
+                    paced_observed_tap,
                     event_observer,
+                    battle_frame_provider,
                 )
                 continue
             deploys_each_detected_slot = (
@@ -487,25 +529,23 @@ class DeploymentExecutor:
             raise DeploymentSafetyError("Hero action requires a detected hero slot")
         return names
 
-    def _capture_frame(self, token: CancellationToken) -> NDArray[np.uint8]:
-        token.checkpoint()
-        try:
-            png = self._session.capture_png()
-            with Image.open(BytesIO(png)) as image:
-                image.verify()
-            decoded = cv2.imdecode(np.frombuffer(png, dtype=np.uint8), cv2.IMREAD_COLOR)
-        except Exception as error:
-            raise DeploymentSafetyError(
-                "Battle frame capture could not be decoded safely"
-            ) from error
-        if decoded is None or decoded.size == 0:
-            raise DeploymentSafetyError("Battle frame capture could not be decoded safely")
-        frame = np.asarray(decoded, dtype=np.uint8)
+    def _fresh_battle_frame(
+        self,
+        provider: BattleFrameProvider | None,
+        token: CancellationToken,
+        *,
+        allow_opponent: bool,
+    ) -> tuple[NDArray[np.uint8], int]:
+        if provider is None:
+            raise DeploymentSafetyError("Trusted battle frame provider is unavailable")
+        frame, generation = provider(token, allow_opponent=allow_opponent)
         self._validate_frame(frame)
         expected = self._latest_discovery_frame
         if expected is not None and frame.shape[:2] != expected.shape[:2]:
             raise DeploymentSafetyError("Battle frame geometry changed during deployment")
-        return frame
+        if isinstance(generation, bool) or not isinstance(generation, int) or generation < 0:
+            raise DeploymentSafetyError("Battle frame observation generation is invalid")
+        return frame, generation
 
     def _active_spell_slots(
         self,
@@ -555,8 +595,10 @@ class DeploymentExecutor:
         action: DropSpellAction,
         program: DeploymentProgram,
         token: CancellationToken,
-        paced_tap: Callable[[Point], None],
+        paced_observed_tap: Callable[[Point, int], bool],
         observer: DeploymentEventObserver,
+        battle_frame_provider: BattleFrameProvider | None,
+        deployment_input_started: Callable[[], bool],
     ) -> None:
         current = self._latest_discovery_frame
         assert current is not None
@@ -586,7 +628,11 @@ class DeploymentExecutor:
         drop_count = 0
         target_indexes = {"rage": 0, "freeze": 0}
         while True:
-            frame = self._capture_frame(token)
+            frame, observation_generation = self._fresh_battle_frame(
+                battle_frame_provider,
+                token,
+                allow_opponent=not deployment_input_started(),
+            )
             slots = self._active_spell_slots(frame, token)
             if not slots:
                 observer("spell_slots_depleted", {"drop_count": drop_count})
@@ -606,14 +652,37 @@ class DeploymentExecutor:
             targets = freeze_points if family == "freeze" else rage_points
             target_index = target_indexes[family]
             target = targets[target_index % len(targets)]
+            if not paced_observed_tap(selected.center, observation_generation):
+                continue
+            frame, observation_generation = self._fresh_battle_frame(
+                battle_frame_provider,
+                token,
+                allow_opponent=False,
+            )
+            self._validate_deployment_point(
+                target,
+                frame.shape[1],
+                frame.shape[0],
+                exclusions,
+            )
+            while not paced_observed_tap(target, observation_generation):
+                frame, observation_generation = self._fresh_battle_frame(
+                    battle_frame_provider,
+                    token,
+                    allow_opponent=False,
+                )
+                self._validate_deployment_point(
+                    target,
+                    frame.shape[1],
+                    frame.shape[0],
+                    exclusions,
+                )
             target_indexes[family] = target_index + 1
             drop_count += 1
             observer(
                 "spell_detected",
                 {"spell_name": selected.name, "drop_number": drop_count},
             )
-            paced_tap(selected.center)
-            paced_tap(target)
             token.checkpoint()
             token.wait(_DEPLOYMENT_INPUT_INTERVAL_S)
 
@@ -621,22 +690,50 @@ class DeploymentExecutor:
         self,
         deployed: Sequence[_IconDetection],
         token: CancellationToken,
-        paced_tap: Callable[[Point], None],
+        paced_observed_tap: Callable[[Point, int], bool],
         observer: DeploymentEventObserver,
+        battle_frame_provider: BattleFrameProvider | None,
     ) -> None:
-        frame = self._capture_frame(token)
         unique: dict[Point, _IconDetection] = {
             detection.center: detection for detection in deployed
         }
+        pending = sorted(unique.values(), key=lambda item: item.center.x)
+        templates = self._load_hero_templates(required=True)
         activated = 0
         skipped = 0
-        for detection in sorted(unique.values(), key=lambda item: item.center.x):
-            token.checkpoint()
-            if not self._is_colored_active_card(frame, detection.rect):
-                skipped += 1
-                continue
-            paced_tap(detection.center)
-            activated += 1
+        first_capture = True
+        while first_capture or pending:
+            first_capture = False
+            frame, observation_generation = self._fresh_battle_frame(
+                battle_frame_provider,
+                token,
+                allow_opponent=False,
+            )
+            if not pending:
+                break
+            retry: list[_IconDetection] = []
+            for index, deployed_detection in enumerate(pending):
+                token.checkpoint()
+                template = templates.get(deployed_detection.name)
+                current = (
+                    self._find_detection_in_bottom_bar(
+                        deployed_detection.name,
+                        frame,
+                        template,
+                    )
+                    if template is not None
+                    else None
+                )
+                if current is None or not self._is_colored_active_card(frame, current.rect):
+                    skipped += 1
+                    continue
+                if paced_observed_tap(current.center, observation_generation):
+                    activated += 1
+                    continue
+                retry.append(deployed_detection)
+                retry.extend(pending[index + 1 :])
+                break
+            pending = retry
         observer(
             "hero_ability_completed",
             {"activated": activated, "skipped": skipped},

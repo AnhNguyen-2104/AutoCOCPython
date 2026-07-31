@@ -5,7 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from autococ.config.models import AppConfig, BotMode, MainVillageSettings, WallResourceMode
+from autococ.config.models import (
+    AppConfig,
+    BotMode,
+    BuilderBaseSettings,
+    MainVillageSettings,
+    WallResourceMode,
+)
 from autococ.config.store import ConfigStore
 
 
@@ -42,6 +48,36 @@ def test_store_round_trips_atomically(tmp_path: Path) -> None:
 
     assert store.load() == config
     assert not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.parametrize(
+    ("persisted", "normalized"),
+    [(0, 0), (1, 1), (7, 1)],
+)
+def test_main_village_run_limit_is_binary_without_changing_builder_base(
+    persisted: int,
+    normalized: int,
+) -> None:
+    assert MainVillageSettings(max_battles_per_run=persisted).max_battles_per_run == normalized
+    assert BuilderBaseSettings(max_battles_per_run=7).max_battles_per_run == 7
+
+
+def test_store_persists_legacy_positive_main_village_run_limit_as_one(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "app.json"
+    payload = AppConfig().model_dump(mode="json")
+    payload["main_village"]["max_battles_per_run"] = 7
+    payload["builder_base"]["max_battles_per_run"] = 7
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    loaded = ConfigStore(path).load()
+    persisted = json.loads(path.read_text(encoding="utf-8"))
+
+    assert loaded.main_village.max_battles_per_run == 1
+    assert persisted["main_village"]["max_battles_per_run"] == 1
+    assert loaded.builder_base.max_battles_per_run == 7
+    assert persisted["builder_base"]["max_battles_per_run"] == 7
 
 
 def test_legacy_config_is_atomically_normalized_without_losing_existing_values(

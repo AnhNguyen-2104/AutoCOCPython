@@ -214,7 +214,7 @@ def test_repository_main_village_factory_accepts_its_digit_assets() -> None:
 
 @pytest.mark.parametrize(
     ("run_limit", "expected_continuous", "expected_max_battles"),
-    [(1, False, 1), (0, True, None)],
+    [(7, False, 1), (1, False, 1), (0, True, None)],
 )
 def test_main_village_factory_maps_persisted_run_limit_to_engine_mode(
     tmp_path: object,
@@ -225,27 +225,42 @@ def test_main_village_factory_maps_persisted_run_limit_to_engine_mode(
 ) -> None:
     base_dir = cast(Path, tmp_path)
     calls: dict[str, object] = {}
+    constructed_settings: list[object] = []
     monkeypatch.setattr(entry_point, "MainVillageAssetRegistry", lambda _root: object())
     monkeypatch.setattr(entry_point, "ResourceDigitReader", lambda _root: object())
     monkeypatch.setattr(entry_point, "ResultResourceReader", lambda *_args: object())
     monkeypatch.setattr(entry_point, "MainVillageVision", lambda _assets, **_kwargs: object())
     monkeypatch.setattr(entry_point, "DeploymentCatalog", lambda *_args: object())
     monkeypatch.setattr(entry_point, "DeploymentExecutor", lambda *_args, **_kwargs: object())
-    monkeypatch.setattr(entry_point, "MainVillageDevicePort", lambda *_args: object())
+    monkeypatch.setattr(
+        entry_point,
+        "MainVillageDevicePort",
+        lambda _session, _vision, _catalog, _executor, settings, *_args: (
+            constructed_settings.append(settings) or object()
+        ),
+    )
     monkeypatch.setattr(
         entry_point,
         "MainVillageEngine",
-        lambda *_args, **kwargs: calls.update(kwargs) or object(),
+        lambda _port, settings, _events, **kwargs: (
+            constructed_settings.append(settings) or calls.update(kwargs) or object()
+        ),
     )
 
-    settings = AppConfig().main_village
-    settings.max_battles_per_run = run_limit
+    settings = AppConfig().main_village.model_copy(
+        update={"max_battles_per_run": run_limit}
+    )
+    assert settings.max_battles_per_run == run_limit
     entry_point.build_main_village_factory(base_dir)(cast(object, object()), settings, EventBus())
 
     assert calls == {
         "continuous": expected_continuous,
         "max_battles": expected_max_battles,
     }
+    assert [settings.max_battles_per_run for settings in constructed_settings] == [
+        0 if expected_continuous else 1,
+        0 if expected_continuous else 1,
+    ]
 
 
 @pytest.mark.parametrize("run_limit", [1, 3, 0])

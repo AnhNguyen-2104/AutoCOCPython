@@ -19,6 +19,7 @@ class FakeToken:
     cancelled: bool = False
     cancel_after_wait: bool = False
     waits: list[float] = field(default_factory=list)
+    generation: int = 0
 
     def checkpoint(self) -> None:
         if self.cancelled:
@@ -29,15 +30,38 @@ class FakeToken:
         self.waits.append(seconds)
         self.cancelled = self.cancel_after_wait
 
+    def checkpoint_generation(self) -> int:
+        self.checkpoint()
+        return self.generation
+
 
 @dataclass
 class FakeSession:
     taps: list[tuple[int, int]] = field(default_factory=list)
     swipes: list[tuple[int, int, int, int, int]] = field(default_factory=list)
+    observed_results: deque[bool] = field(default_factory=deque)
+    observed_attempts: list[tuple[int, int, int]] = field(default_factory=list)
 
     def tap(self, token: FakeToken, x: int, y: int) -> None:
         token.checkpoint()
         self.taps.append((x, y))
+
+    def tap_observed(
+        self,
+        token: FakeToken,
+        x: int,
+        y: int,
+        *,
+        observation_generation: int,
+    ) -> bool:
+        token.checkpoint()
+        self.observed_attempts.append((x, y, observation_generation))
+        authorized = self.observed_results.popleft() if self.observed_results else True
+        if not authorized:
+            token.generation += 1
+            return False
+        self.taps.append((x, y))
+        return True
 
     def swipe(
         self,
@@ -134,10 +158,25 @@ def encode_png(frame: NDArray[np.uint8]) -> bytes:
 class ScriptedCaptureSession(FakeSession):
     frames: deque[bytes] = field(default_factory=deque)
     capture_count: int = 0
+    provider_allow_opponent: list[bool] = field(default_factory=list)
 
     def capture_png(self) -> bytes:
         self.capture_count += 1
         return self.frames.popleft()
+
+    def battle_frame(
+        self,
+        token: FakeToken,
+        *,
+        allow_opponent: bool,
+    ) -> tuple[NDArray[np.uint8], int]:
+        generation = token.checkpoint_generation()
+        payload = self.capture_png()
+        decoded = cv2.imdecode(np.frombuffer(payload, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if decoded is None:
+            raise DeploymentSafetyError("Battle frame capture could not be decoded safely")
+        self.provider_allow_opponent.append(allow_opponent)
+        return np.asarray(decoded, dtype=np.uint8), generation
 
 
 class DynamicAssets(FakeAssets):
@@ -743,7 +782,7 @@ def test_all_spells_rescans_until_only_grey_slots_remain() -> None:
         ]
     )
     session = ScriptedCaptureSession(
-        frames=deque(map(encode_png, (active, active, depleted)))
+        frames=deque(map(encode_png, (active, active, active, active, depleted)))
     )
     events: list[tuple[str, Mapping[str, object]]] = []
 
@@ -761,6 +800,7 @@ def test_all_spells_rescans_until_only_grey_slots_remain() -> None:
         np.zeros_like(active),
         FakeToken(),
         event_observer=lambda phase, details: events.append((phase, details)),
+        battle_frame_provider=session.battle_frame,
     )
 
     assert session.taps == [(106, 396), (400, 150), (106, 396), (500, 150)]
@@ -775,14 +815,21 @@ def test_all_spells_deduplicates_alias_templates_at_one_center() -> None:
     spell = card_template(20)
     active = battle_bar_frame([(100, spell)])
     depleted = battle_bar_frame([])
-    session = ScriptedCaptureSession(frames=deque(map(encode_png, (active, depleted))))
+    session = ScriptedCaptureSession(
+        frames=deque(map(encode_png, (active, active, depleted)))
+    )
 
     DeploymentExecutor(
         session,
         DynamicAssets(
             spells={"haste_spell.png": spell, "clone_spell.png": spell.copy()}
         ),
-    ).execute(all_spell_program(), np.zeros_like(active), FakeToken())
+    ).execute(
+        all_spell_program(),
+        np.zeros_like(active),
+        FakeToken(),
+        battle_frame_provider=session.battle_frame,
+    )
 
     assert session.taps == [(106, 396), (400, 150)]
 
@@ -794,7 +841,7 @@ def test_all_spells_selects_distinct_cards_from_left_to_right() -> None:
     right_only = battle_bar_frame([(300, right_spell)])
     depleted = battle_bar_frame([])
     session = ScriptedCaptureSession(
-        frames=deque(map(encode_png, (both, right_only, depleted)))
+        frames=deque(map(encode_png, (both, both, right_only, right_only, depleted)))
     )
 
     DeploymentExecutor(
@@ -805,7 +852,12 @@ def test_all_spells_selects_distinct_cards_from_left_to_right() -> None:
                 "healing_spell.png": left_spell,
             }
         ),
-    ).execute(all_spell_program(), np.zeros_like(both), FakeToken())
+    ).execute(
+        all_spell_program(),
+        np.zeros_like(both),
+        FakeToken(),
+        battle_frame_provider=session.battle_frame,
+    )
 
     assert session.taps == [(106, 396), (400, 150), (306, 396), (500, 150)]
 
@@ -815,7 +867,7 @@ def test_freeze_family_spells_use_freeze_targets(spell_name: str) -> None:
     spell = card_template(40)
     active = battle_bar_frame([(100, spell)])
     session = ScriptedCaptureSession(
-        frames=deque(map(encode_png, (active, battle_bar_frame([]))))
+        frames=deque(map(encode_png, (active, active, battle_bar_frame([]))))
     )
 
     DeploymentExecutor(
@@ -825,6 +877,7 @@ def test_freeze_family_spells_use_freeze_targets(spell_name: str) -> None:
         all_spell_program(freeze=[[1200, 600]]),
         np.zeros_like(active),
         FakeToken(),
+        battle_frame_provider=session.battle_frame,
     )
 
     assert session.taps == [(106, 396), (600, 300)]
@@ -835,15 +888,57 @@ def test_non_freeze_spell_targets_cycle_through_rage_points() -> None:
     active = battle_bar_frame([(100, spell)])
     depleted = battle_bar_frame([])
     session = ScriptedCaptureSession(
-        frames=deque(map(encode_png, (active, active, active, depleted)))
+        frames=deque(map(encode_png, (*([active] * 6), depleted)))
     )
 
     DeploymentExecutor(
         session,
         DynamicAssets(spells={"jump_spell.png": spell}),
-    ).execute(all_spell_program(), np.zeros_like(active), FakeToken())
+    ).execute(
+        all_spell_program(),
+        np.zeros_like(active),
+        FakeToken(),
+        battle_frame_provider=session.battle_frame,
+    )
 
     assert session.taps[1::2] == [(400, 150), (500, 150), (400, 150)]
+
+
+def test_all_spells_recaptures_after_generation_rejects_the_detected_card() -> None:
+    stale_freeze = card_template(51)
+    fresh_haste = card_template(52)
+    stale = battle_bar_frame([(100, stale_freeze)])
+    fresh = battle_bar_frame([(300, fresh_haste)])
+    target_confirmation = battle_bar_frame([])
+    depleted = battle_bar_frame([])
+    session = ScriptedCaptureSession(
+        frames=deque(map(encode_png, (stale, fresh, target_confirmation, depleted))),
+        observed_results=deque([False, True, True]),
+    )
+    token = FakeToken()
+
+    DeploymentExecutor(
+        session,
+        DynamicAssets(
+            spells={
+                "bang.png": stale_freeze,
+                "haste_spell.png": fresh_haste,
+            }
+        ),
+    ).execute(
+        all_spell_program(rage=[[800, 300]], freeze=[[1200, 600]]),
+        np.zeros_like(stale),
+        token,
+        battle_frame_provider=session.battle_frame,
+    )
+
+    assert session.taps == [(306, 396), (400, 150)]
+    assert session.observed_attempts == [
+        (106, 396, 0),
+        (306, 396, 1),
+        (400, 150, 1),
+    ]
+    assert session.provider_allow_opponent == [True, True, False, False]
 
 
 def test_all_spells_capture_decode_failure_fails_closed_and_reports_event() -> None:
@@ -859,6 +954,7 @@ def test_all_spells_capture_decode_failure_fails_closed_and_reports_event() -> N
             battle_bar_frame([]),
             FakeToken(),
             event_observer=lambda phase, details: events.append((phase, details)),
+            battle_frame_provider=session.battle_frame,
         )
 
     assert session.taps == []
@@ -876,6 +972,7 @@ def test_all_spells_cancellation_before_capture_causes_no_input() -> None:
             all_spell_program(),
             battle_bar_frame([]),
             FakeToken(cancelled=True),
+            battle_frame_provider=session.battle_frame,
         )
 
     assert session.capture_count == 0
@@ -912,7 +1009,12 @@ def test_all_spells_rejects_a_dynamic_slot_inside_a_gem_exclusion() -> None:
     )
 
     with pytest.raises(DeploymentSafetyError, match="gem"):
-        executor.execute(all_spell_program(), np.zeros_like(active), FakeToken())
+        executor.execute(
+            all_spell_program(),
+            np.zeros_like(active),
+            FakeToken(),
+            battle_frame_provider=session.battle_frame,
+        )
 
     assert session.taps == []
 
@@ -921,17 +1023,22 @@ def test_all_spells_fails_if_a_slot_remains_active_after_twenty_drops() -> None:
     spell = card_template(90)
     active = battle_bar_frame([(100, spell)])
     session = ScriptedCaptureSession(
-        frames=deque(encode_png(active) for _ in range(21))
+        frames=deque(encode_png(active) for _ in range(41))
     )
 
     with pytest.raises(DeploymentSafetyError, match="20"):
         DeploymentExecutor(
             session,
             DynamicAssets(spells={"haste_spell.png": spell}),
-        ).execute(all_spell_program(), np.zeros_like(active), FakeToken())
+        ).execute(
+            all_spell_program(),
+            np.zeros_like(active),
+            FakeToken(),
+            battle_frame_provider=session.battle_frame,
+        )
 
     assert len(session.taps) == 40
-    assert session.capture_count == 21
+    assert session.capture_count == 41
 
 
 def test_all_hero_abilities_activate_only_deployed_colored_heroes_after_delay() -> None:
@@ -963,6 +1070,7 @@ def test_all_hero_abilities_activate_only_deployed_colored_heroes_after_delay() 
         initial,
         token,
         event_observer=lambda phase, details: events.append((phase, details)),
+        battle_frame_provider=session.battle_frame,
     )
 
     assert token.waits.count(2.0) == 1
@@ -974,6 +1082,93 @@ def test_all_hero_abilities_activate_only_deployed_colored_heroes_after_delay() 
         (106, 396),
     ]
     assert events[-1] == ("hero_ability_completed", {"activated": 1, "skipped": 1})
+
+
+def test_all_hero_abilities_recapture_and_redetect_after_generation_rejection() -> None:
+    hero = card_template(102)
+    initial = battle_bar_frame([(100, hero)])
+    stale = initial.copy()
+    fresh = battle_bar_frame([(300, hero)])
+    session = ScriptedCaptureSession(
+        frames=deque(map(encode_png, (stale, fresh))),
+        observed_results=deque([False, True]),
+    )
+    token = FakeToken()
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "hero-generation-retry",
+            "coordinate_sets": {"@heroes": [[800, 300]]},
+            "actions": [
+                {"type": "drop_hero", "hero_name": "all", "coords": "@heroes"},
+                {"type": "delay", "time_ms": 2000},
+                {"type": "use_ability", "hero_name": "all"},
+            ],
+        }
+    )
+
+    DeploymentExecutor(
+        session,
+        DynamicAssets(heroes={"queen.png": hero}),
+    ).execute(
+        program,
+        initial,
+        token,
+        battle_frame_provider=session.battle_frame,
+    )
+
+    assert session.taps == [(106, 396), (400, 150), (306, 396)]
+    assert session.observed_attempts == [(106, 396, 0), (306, 396, 1)]
+    assert session.provider_allow_opponent == [False, False]
+
+
+@pytest.mark.parametrize("dynamic_action", ["spells", "hero_abilities"])
+def test_dynamic_battle_frame_safety_failure_reports_and_withholds_dependent_taps(
+    dynamic_action: str,
+) -> None:
+    card = card_template(103)
+    initial = battle_bar_frame([(100, card)])
+    session = ScriptedCaptureSession()
+    events: list[tuple[str, Mapping[str, object]]] = []
+
+    if dynamic_action == "spells":
+        program = all_spell_program()
+        assets = DynamicAssets(spells={"haste_spell.png": card})
+        expected_taps: list[tuple[int, int]] = []
+    else:
+        program = DeploymentProgram.model_validate(
+            {
+                "name": "unsafe-hero-frame",
+                "coordinate_sets": {"@heroes": [[800, 300]]},
+                "actions": [
+                    {"type": "drop_hero", "hero_name": "all", "coords": "@heroes"},
+                    {"type": "delay", "time_ms": 2000},
+                    {"type": "use_ability", "hero_name": "all"},
+                ],
+            }
+        )
+        assets = DynamicAssets(heroes={"queen.png": card})
+        expected_taps = [(106, 396), (400, 150)]
+
+    def reject_frame(
+        _token: FakeToken,
+        *,
+        allow_opponent: bool,
+    ) -> tuple[NDArray[np.uint8], int]:
+        del allow_opponent
+        raise DeploymentSafetyError("Fresh deployment frame is not a confirmed battle scene")
+
+    with pytest.raises(DeploymentSafetyError, match="confirmed battle"):
+        DeploymentExecutor(session, assets).execute(
+            program,
+            initial,
+            token=FakeToken(),
+            event_observer=lambda phase, details: events.append((phase, details)),
+            battle_frame_provider=reject_frame,
+        )
+
+    assert session.taps == expected_taps
+    assert session.observed_attempts == []
+    assert events[-1][0] == "deployment_safety_failed"
 
 
 def test_all_hero_abilities_require_an_immediately_preceding_delay() -> None:

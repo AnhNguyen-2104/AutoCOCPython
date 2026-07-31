@@ -33,6 +33,7 @@ class FakeToken:
     cancel_after_wait: bool = False
     cancel_after_wait_count: int | None = None
     waits: list[float] = field(default_factory=list)
+    generation: int = 0
 
     def checkpoint(self) -> None:
         if self.cancelled:
@@ -44,6 +45,10 @@ class FakeToken:
         self.cancelled = self.cancel_after_wait or (
             self.cancel_after_wait_count == len(self.waits)
         )
+
+    def checkpoint_generation(self) -> int:
+        self.checkpoint()
+        return self.generation
 
 
 @dataclass
@@ -147,6 +152,7 @@ class FakeExecutor:
     observer: Callable[[str], None] | None = None
     event_observer: Callable[[str, Mapping[str, object]], None] | None = None
     error: Exception | None = None
+    dynamic_frame_allow_opponent: bool | None = None
 
     def execute(
         self,
@@ -155,12 +161,24 @@ class FakeExecutor:
         token: FakeToken,
         action_observer: Callable[[str], None] | None = None,
         event_observer: Callable[[str, Mapping[str, object]], None] | None = None,
+        battle_frame_provider: Callable[..., tuple[np.ndarray, int]] | None = None,
     ) -> None:
         token.checkpoint()
         self.operations.append("execute")
         self.observer = action_observer
         self.event_observer = event_observer
         self.calls.append((candidate, (frame.shape[1], frame.shape[0])))
+        if self.dynamic_frame_allow_opponent is not None:
+            assert battle_frame_provider is not None
+            try:
+                battle_frame_provider(
+                    token,
+                    allow_opponent=self.dynamic_frame_allow_opponent,
+                )
+            except DeploymentSafetyError as error:
+                if event_observer is not None:
+                    event_observer("deployment_safety_failed", {"reason": str(error)})
+                raise
         if self.error is not None:
             raise self.error
 
@@ -437,6 +455,39 @@ def test_active_battle_loads_explicit_direction_and_executes_validated_program()
     assert session.taps == []
     assert catalog.builtin_calls == [("electro_dragon", Direction.TOP_RIGHT)]
     assert executor.calls == [(program(), (160, 90))]
+
+
+@pytest.mark.parametrize("scene", [MainScene.RESULT, MainScene.UNKNOWN])
+@pytest.mark.parametrize(
+    ("dynamic_action", "allow_opponent"),
+    [("spells", True), ("hero_abilities", False)],
+)
+def test_dynamic_capture_rejects_same_size_non_battle_frames_without_dependent_taps(
+    scene: MainScene,
+    dynamic_action: str,
+    allow_opponent: bool,
+) -> None:
+    before = frame(80)
+    post_zoom = frame(81)
+    unsafe_fresh = frame(82)
+    port, session, _, executor, events = port_for(
+        [
+            (before, observation(MainScene.OPPONENT)),
+            (post_zoom, observation(MainScene.OPPONENT)),
+            (unsafe_fresh, observation(scene)),
+        ]
+    )
+    executor.dynamic_frame_allow_opponent = allow_opponent
+
+    with pytest.raises(SafetyStop, match="confirmed battle"):
+        port.deploy(FakeToken())
+
+    assert session.taps == [], dynamic_action
+    failure = events.drain()[-1]
+    assert failure.message == "Main Village deployment_safety_failed"
+    assert failure.details["reason"] == (
+        f"Fresh deployment frame is not a confirmed battle scene: {scene.value}"
+    )
 
 
 def test_deployment_safety_error_keeps_the_safe_cause_without_device_input() -> None:
