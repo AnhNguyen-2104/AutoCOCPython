@@ -203,6 +203,66 @@ def test_formats_skipped_opponents_without_mutating_details() -> None:
     assert event.details == details
 
 
+@pytest.mark.parametrize(
+    ("phase", "details", "expected", "forbidden"),
+    [
+        ("run_started", {"one_battle": True}, "Chế độ: 1 trận rồi dừng", ()),
+        ("run_started", {"one_battle": False}, "Chế độ: chạy liên tục", ()),
+        ("spell_rescan_started", {}, "Đang quét lại phép", ()),
+        (
+            "spell_detected",
+            {"spell_name": "haste_spell.png", "drop_number": 2},
+            "Đã nhận diện phép haste_spell.png, lần thả 2",
+            (),
+        ),
+        ("spell_slots_depleted", {"drop_count": 3}, "Đã thả hết 3 phép", ()),
+        ("hero_ability_wait", {"seconds": 2}, "Chờ 2 giây trước khi kích hoạt kỹ năng tướng", ()),
+        (
+            "hero_ability_completed",
+            {"activated": 2, "skipped": 1},
+            "Đã kích hoạt kỹ năng 2 tướng, bỏ qua 1 tướng",
+            (),
+        ),
+        (
+            "deployment_safety_failed",
+            {"reason": "cv2.error: OCR/ADB internals"},
+            "Dừng an toàn khi thả quân",
+            ("cv2.error", "OCR", "ADB"),
+        ),
+        (
+            "session_loot_updated",
+            {
+                "gold": 1_234_567,
+                "elixir": 98_765,
+                "dark_elixir": 432,
+                "completed_battles": 2,
+            },
+            "Tài nguyên phiên: Vàng 1.234.567; Dầu 98.765; Dầu đen 432; hoàn thành 2 trận",
+            (),
+        ),
+        (
+            "result_loot_unreadable",
+            {},
+            "Không đọc được tài nguyên sau trận; không cộng vào phiên",
+            (),
+        ),
+    ],
+)
+def test_formats_new_main_village_phases_in_vietnamese(
+    phase: str,
+    details: dict[str, object],
+    expected: str,
+    forbidden: tuple[str, ...],
+) -> None:
+    line = format_activity_event(
+        _event(f"Main Village {phase}", details={"phase": phase, **details}),
+        local_timezone=UTC,
+    )
+
+    assert expected in line
+    assert all(value not in line for value in forbidden)
+
+
 def test_formats_errors_without_truncation_and_keeps_unknown_messages_visible() -> None:
     error = _event(
         "Missing or low-confidence deployment icon: dragon.png\nRetry manually",

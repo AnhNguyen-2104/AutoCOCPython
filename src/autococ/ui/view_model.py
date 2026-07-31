@@ -185,6 +185,9 @@ class DashboardViewModel:
         self.config.main_village = settings
         self.save()
 
+    def set_one_battle_only(self, checked: bool) -> None:
+        self.set_max_battles_per_run(1 if checked else 0)
+
     def update_builder_base_settings(
         self,
         *,

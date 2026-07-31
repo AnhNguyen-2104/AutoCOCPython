@@ -847,6 +847,91 @@ def test_app_polls_events_without_creating_a_tk_window() -> None:
     assert scheduled == [(250, AutoCOCApp._refresh_status)]
 
 
+def test_one_battle_only_persists_one_or_zero(tmp_path: Path) -> None:
+    view_model = DashboardViewModel(ConfigStore(tmp_path / "app.json"), FakeAdapter())
+
+    view_model.set_one_battle_only(True)
+    assert view_model.config.main_village.max_battles_per_run == 1
+    assert view_model.store.load().main_village.max_battles_per_run == 1
+
+    view_model.set_one_battle_only(False)
+    assert view_model.config.main_village.max_battles_per_run == 0
+    assert view_model.store.load().main_village.max_battles_per_run == 0
+
+
+def test_app_event_drain_resets_and_displays_transient_session_loot() -> None:
+    events = EventBus()
+
+    class Variable:
+        def __init__(self, value: str) -> None:
+            self.value = value
+
+        def set(self, value: str) -> None:
+            self.value = value
+
+    totals = {name: Variable("9.999") for name in ("gold", "elixir", "dark_elixir")}
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            _closed=False,
+            _after_id=None,
+            event_bus=events,
+            activity_journal=RecordingJournal(()),
+            _activity_lines=deque(maxlen=500),
+            activity_textbox=RecordingActivityBox(),
+            session_loot_variables=totals,
+            view_model=SimpleNamespace(
+                status="Đã kết nối",
+                endpoint="127.0.0.1:7555",
+                resolution="1600 × 900",
+            ),
+            status_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            endpoint_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            resolution_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            event_label=SimpleNamespace(configure=lambda **_kwargs: None),
+            after=lambda _delay, _callback: None,
+            _poll_device_scan=lambda: None,
+            _refresh_status=AutoCOCApp._refresh_status,
+            _schedule_refresh=lambda: AutoCOCApp._schedule_refresh(app),
+        ),
+    )
+
+    events.publish(
+        BotEvent(
+            state=BotState.RUNNING,
+            message="Main Village run_started",
+            details={"phase": "run_started", "one_battle": False},
+        )
+    )
+    AutoCOCApp._refresh_status(app)
+    assert {name: item.value for name, item in totals.items()} == {
+        "gold": "0",
+        "elixir": "0",
+        "dark_elixir": "0",
+    }
+
+    events.publish(
+        BotEvent(
+            state=BotState.RUNNING,
+            message="Main Village session_loot_updated",
+            details={
+                "phase": "session_loot_updated",
+                "gold": 1_234_567,
+                "elixir": 98_765,
+                "dark_elixir": 432,
+                "completed_battles": 2,
+            },
+        )
+    )
+    AutoCOCApp._refresh_status(app)
+
+    assert {name: item.value for name, item in totals.items()} == {
+        "gold": "1.234.567",
+        "elixir": "98.765",
+        "dark_elixir": "432",
+    }
+
+
 def test_app_refresh_bounds_displayed_event_message_without_mutating_event() -> None:
     message = "x" * 41
     event = BotEvent(state=BotState.ERROR, message=message)

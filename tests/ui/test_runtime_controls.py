@@ -2,6 +2,8 @@ from collections import deque
 from types import SimpleNamespace
 from typing import cast
 
+import pytest
+
 from autococ.domain import BotMode
 from autococ.events import BotEvent, BotState, EventBus
 from autococ.ui.app import AutoCOCApp
@@ -24,6 +26,48 @@ class RecordingActivityBox(RecordingButton):
 
     def see(self, _position: str) -> None:
         pass
+
+
+class RecordingVariable:
+    def __init__(self, value: object) -> None:
+        self.value = value
+
+    def get(self) -> object:
+        return self.value
+
+    def set(self, value: object) -> None:
+        self.value = value
+
+
+class BuildWidget:
+    created: list["BuildWidget"] = []
+
+    def __init__(self, *_args: object, **kwargs: object) -> None:
+        self.kwargs = kwargs
+        self.bindings: list[str] = []
+        BuildWidget.created.append(self)
+
+    def bind(self, event: str, _callback: object) -> None:
+        self.bindings.append(event)
+
+    def pack(self, **_kwargs: object) -> None:
+        pass
+
+
+class BuildEntry(BuildWidget):
+    pass
+
+
+def fake_ctk() -> SimpleNamespace:
+    return SimpleNamespace(
+        BooleanVar=RecordingVariable,
+        CTkCheckBox=BuildWidget,
+        CTkEntry=BuildEntry,
+        CTkFrame=BuildWidget,
+        CTkLabel=BuildWidget,
+        CTkOptionMenu=BuildWidget,
+        StringVar=RecordingVariable,
+    )
 
 
 class RecordingController:
@@ -141,19 +185,75 @@ def test_start_uses_the_connected_session_snapshot_and_selected_runtime_worker()
     assert controller.calls == [("start", BotMode.MAIN_VILLAGE, expected_worker)]
 
 
-def test_run_limit_control_saves_zero_as_continuous() -> None:
-    saved: list[int] = []
+def test_one_battle_checkbox_saves_unchecked_as_continuous() -> None:
+    saved: list[bool] = []
     app = cast(
         AutoCOCApp,
         SimpleNamespace(
-            max_battles_per_run=SimpleNamespace(get=lambda: "0"),
-            view_model=SimpleNamespace(set_max_battles_per_run=saved.append),
+            one_battle_only=SimpleNamespace(get=lambda: False),
+            view_model=SimpleNamespace(set_one_battle_only=saved.append),
         ),
     )
 
-    AutoCOCApp._save_max_battles_per_run(app)
+    AutoCOCApp._save_one_battle_only(app)
 
-    assert saved == [0]
+    assert saved == [False]
+
+
+def test_main_village_uses_one_battle_checkbox_and_normalizes_saved_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import autococ.ui.app as app_module
+
+    BuildWidget.created.clear()
+    monkeypatch.setattr(app_module, "ctk", fake_ctk())
+    saved: list[bool] = []
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            resource_variables={},
+            view_model=SimpleNamespace(
+                config=SimpleNamespace(
+                    main_village=SimpleNamespace(
+                        min_gold=1,
+                        min_elixir=2,
+                        min_dark_elixir=3,
+                        min_gold_elixir_sum=4,
+                        max_battles_per_run=7,
+                    )
+                ),
+                set_one_battle_only=saved.append,
+            ),
+            _save_main_settings=lambda: None,
+            _save_one_battle_only=AutoCOCApp._save_one_battle_only,
+            _save_deployment_direction=lambda _value: None,
+        ),
+    )
+
+    AutoCOCApp._build_resource_settings(app, BuildWidget())
+
+    labels = [widget.kwargs.get("text") for widget in BuildWidget.created]
+    assert "Chỉ chạy 1 trận rồi dừng" in labels
+    assert "Số trận mỗi lần chạy (0 = liên tục)" not in labels
+    assert len([widget for widget in BuildWidget.created if isinstance(widget, BuildEntry)]) == 4
+    assert app.one_battle_only.get() is True
+
+    AutoCOCApp._save_one_battle_only(app)
+    assert saved == [True]
+
+
+def test_successful_main_village_start_resets_session_loot() -> None:
+    app, _controller = app_for(verified_session=object(), allow_live_input=True)
+    variables = {name: RecordingVariable("999") for name in ("gold", "elixir", "dark_elixir")}
+    app.session_loot_variables = variables
+
+    AutoCOCApp._start(app)
+
+    assert {name: variable.get() for name, variable in variables.items()} == {
+        "gold": "0",
+        "elixir": "0",
+        "dark_elixir": "0",
+    }
 
 
 def test_pause_control_resumes_when_controller_is_paused() -> None:

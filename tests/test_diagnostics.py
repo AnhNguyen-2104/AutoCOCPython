@@ -505,7 +505,7 @@ def test_app_builds_dashboard_sections_without_a_tk_window(monkeypatch: pytest.M
             _capture=AutoCOCApp._capture,
             _mode_changed=AutoCOCApp._mode_changed,
             _save_main_settings=AutoCOCApp._save_main_settings,
-            _save_max_battles_per_run=AutoCOCApp._save_max_battles_per_run,
+            _save_one_battle_only=AutoCOCApp._save_one_battle_only,
             _save_wall_settings=AutoCOCApp._save_wall_settings,
         ),
     )
@@ -603,6 +603,7 @@ def test_monitor_builds_a_read_only_activity_log_and_its_controls(
             "scrollable", *args, **kwargs
         ),
         CTkTextbox=lambda *args, **kwargs: MonitorWidget("textbox", *args, **kwargs),
+        StringVar=FakeVariable,
     )
     monkeypatch.setattr(app_module, "ctk", controls)
     app = cast(
@@ -625,11 +626,15 @@ def test_monitor_builds_a_read_only_activity_log_and_its_controls(
 
     AutoCOCApp._render_mode_page(app)
 
-    assert [kwargs["text"] for kind, kwargs in created if kind == "label"][-3:] == [
-        "Giám sát",
-        "Kết nối MuMuPlayer để xem màn hình",
-        "Nhật ký hoạt động",
+    labels = [
+        kwargs["text"]
+        for kind, kwargs in created
+        if kind == "label" and "text" in kwargs
     ]
+    assert all(
+        label in labels
+        for label in ("Giám sát", "Kết nối MuMuPlayer để xem màn hình", "Nhật ký hoạt động")
+    )
     assert len([kind for kind, _kwargs in created if kind == "textbox"]) == 1
     assert app.activity_textbox.configurations[-1] == {"state": "disabled"}
     assert [kwargs["text"] for kind, kwargs in created if kind == "button"] == [

@@ -16,7 +16,7 @@ from autococ.config.models import AppConfig
 from autococ.controller import BotController
 from autococ.deployment.models import Direction
 from autococ.domain import BotMode, WallResourceMode
-from autococ.events import BotState, EventBus
+from autococ.events import BotEvent, BotState, EventBus
 from autococ.runtime import AutomationRuntime
 from autococ.ui.device_scan import DeviceScanCoordinator, DeviceScanResult
 from autococ.ui.view_model import DashboardViewModel
@@ -67,6 +67,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self._device_endpoints: tuple[str, ...] = ()
         self._device_scan = DeviceScanCoordinator(self.view_model.refresh_online_devices)
         self.resource_variables: dict[str, ctk.StringVar] = {}
+        self.session_loot_variables: dict[str, ctk.StringVar] = {}
         self.title("COC Auto Python")
         self.geometry("1500x880")
         self.minsize(1200, 760)
@@ -226,6 +227,22 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         ctk.CTkLabel(monitor, text="Giám sát", font=("", 18, "bold")).pack(
             anchor="w", padx=12, pady=10
         )
+        session_loot = ctk.CTkFrame(monitor)
+        session_loot.pack(fill="x", padx=12, pady=(0, 8))
+        ctk.CTkLabel(session_loot, text="Tài nguyên phiên", font=("", 16, "bold")).pack(
+            anchor="w", padx=10, pady=(8, 4)
+        )
+        self.session_loot_variables = {
+            name: ctk.StringVar(value="0")
+            for name in ("gold", "elixir", "dark_elixir")
+        }
+        for label, name in (("Vàng", "gold"), ("Dầu", "elixir"), ("Dầu đen", "dark_elixir")):
+            row = ctk.CTkFrame(session_loot, fg_color="transparent")
+            row.pack(fill="x", padx=10, pady=2)
+            ctk.CTkLabel(row, text=label, width=110, anchor="w").pack(side="left")
+            ctk.CTkLabel(row, textvariable=self.session_loot_variables[name]).pack(
+                side="left"
+            )
         self.preview = ctk.CTkLabel(
             monitor,
             text="Kết nối MuMuPlayer để xem màn hình",
@@ -310,20 +327,15 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             entry = ctk.CTkEntry(row, textvariable=variable)
             entry.pack(side="left", fill="x", expand=True)
             entry.bind("<FocusOut>", self._save_main_settings)
-        run_limit_row = ctk.CTkFrame(section, fg_color="transparent")
-        run_limit_row.pack(fill="x", padx=12, pady=4)
-        ctk.CTkLabel(
-            run_limit_row,
-            text="Số trận mỗi lần chạy (0 = liên tục)",
-            width=180,
-            anchor="w",
-        ).pack(side="left")
-        self.max_battles_per_run = ctk.StringVar(
-            value=str(self.view_model.config.main_village.max_battles_per_run)
+        self.one_battle_only = ctk.BooleanVar(
+            value=self.view_model.config.main_village.max_battles_per_run > 0
         )
-        run_limit_entry = ctk.CTkEntry(run_limit_row, textvariable=self.max_battles_per_run)
-        run_limit_entry.pack(side="left", fill="x", expand=True)
-        run_limit_entry.bind("<FocusOut>", self._save_max_battles_per_run)
+        ctk.CTkCheckBox(
+            section,
+            text="Chỉ chạy 1 trận rồi dừng",
+            variable=self.one_battle_only,
+            command=lambda: AutoCOCApp._save_one_battle_only(self),
+        ).pack(anchor="w", padx=12, pady=6)
         direction_row = ctk.CTkFrame(section, fg_color="transparent")
         direction_row.pack(fill="x", padx=12, pady=4)
         ctk.CTkLabel(direction_row, text="Hướng thả quân", width=180, anchor="w").pack(
@@ -472,15 +484,8 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self.view_model.set_allow_live_input(self.live_input.get())
         AutoCOCApp._sync_runtime_controls(self)
 
-    def _save_max_battles_per_run(self, event: object | None = None) -> None:
-        del event
-        try:
-            self.view_model.set_max_battles_per_run(int(self.max_battles_per_run.get()))
-        except (ValidationError, ValueError):
-            messagebox.showerror(
-                "Cấu hình không hợp lệ",
-                "Số trận phải là số nguyên không âm (0 = liên tục).",
-            )
+    def _save_one_battle_only(self) -> None:
+        self.view_model.set_one_battle_only(self.one_battle_only.get())
 
     def _save_deployment_direction(self, value: str) -> None:
         try:
@@ -538,6 +543,8 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             self.view_model.snapshot_config(),
             self.event_bus,
         )
+        if self.view_model.config.selected_mode is BotMode.MAIN_VILLAGE:
+            AutoCOCApp._reset_session_loot(self)
         self.controller.start(self.view_model.config.selected_mode, runtime.worker)
         self._start_requested = True
         AutoCOCApp._sync_runtime_controls(self)
@@ -687,6 +694,8 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self.resolution_label.configure(text=self.view_model.resolution)
         events = self.event_bus.drain(limit=MAX_EVENTS_PER_TICK)
         if events:
+            for candidate in events:
+                AutoCOCApp._apply_session_loot_event(self, candidate)
             AutoCOCApp._append_activity_lines(
                 self,
                 self.activity_journal.record(events),
@@ -715,6 +724,24 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             )
         AutoCOCApp._sync_runtime_controls(self)
         self._schedule_refresh()
+
+    def _reset_session_loot(self) -> None:
+        for variable in getattr(self, "session_loot_variables", {}).values():
+            variable.set("0")
+
+    def _apply_session_loot_event(self, event: BotEvent) -> None:
+        phase = event.details.get("phase")
+        if phase == "run_started":
+            AutoCOCApp._reset_session_loot(self)
+            return
+        if phase != "session_loot_updated":
+            return
+        for name in ("gold", "elixir", "dark_elixir"):
+            value = event.details.get(name)
+            if isinstance(value, int) and not isinstance(value, bool):
+                variable = getattr(self, "session_loot_variables", {}).get(name)
+                if variable is not None:
+                    variable.set(f"{value:,}".replace(",", "."))
 
     @staticmethod
     def _format_event_message(message: str) -> str:

@@ -161,6 +161,47 @@ def _format_event_body(event: BotEvent) -> str:
         return f"{_MAIN_VILLAGE_PHASES['opponent_accepted']}: {_format_resources(event.details)}"
     if message.startswith("Main Village "):
         phase = message.removeprefix("Main Village ")
+        if phase == "run_started":
+            return (
+                "Chế độ: 1 trận rồi dừng"
+                if event.details.get("one_battle") is True
+                else "Chế độ: chạy liên tục"
+            )
+        if phase == "spell_rescan_started":
+            return "Đang quét lại phép"
+        if phase == "spell_detected":
+            return (
+                "Đã nhận diện phép "
+                f"{event.details.get('spell_name', '?')}, lần thả "
+                f"{_format_resource(event.details.get('drop_number'))}"
+            )
+        if phase == "spell_slots_depleted":
+            return f"Đã thả hết {_format_resource(event.details.get('drop_count'))} phép"
+        if phase == "hero_ability_wait":
+            return (
+                "Chờ "
+                f"{_format_seconds(event.details.get('seconds'))} "
+                "trước khi kích hoạt kỹ năng tướng"
+            )
+        if phase == "hero_ability_completed":
+            return (
+                "Đã kích hoạt kỹ năng "
+                f"{_format_resource(event.details.get('activated'))} tướng, bỏ qua "
+                f"{_format_resource(event.details.get('skipped'))} tướng"
+            )
+        if phase == "deployment_safety_failed":
+            return "Dừng an toàn khi thả quân"
+        if phase == "session_loot_updated":
+            return (
+                "Tài nguyên phiên: "
+                f"Vàng {_format_resource(event.details.get('gold'))}; "
+                f"Dầu {_format_resource(event.details.get('elixir'))}; "
+                f"Dầu đen {_format_resource(event.details.get('dark_elixir'))}; "
+                "hoàn thành "
+                f"{_format_resource(event.details.get('completed_battles'))} trận"
+            )
+        if phase == "result_loot_unreadable":
+            return "Không đọc được tài nguyên sau trận; không cộng vào phiên"
         if phase.startswith("u2_"):
             return _format_u2_stage(phase, event.details)
         if phase == "post_zoom_confirmed":
@@ -265,6 +306,12 @@ def _format_resource(value: object) -> str:
     if isinstance(value, int):
         return f"{value:,}".replace(",", ".")
     return str(value)
+
+
+def _format_seconds(value: object) -> str:
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return f"{value:g} giây"
+    return "? giây"
 
 
 def _sum_resources(first: object, second: object) -> int | None:

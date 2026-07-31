@@ -28,7 +28,7 @@ class MainVillageSettings(StrictModel):
     min_elixir: int = Field(default=500_000, ge=0)
     min_dark_elixir: int = Field(default=100, ge=0)
     min_gold_elixir_sum: int = Field(default=1_000_000, ge=0)
-    max_battles_per_run: int = Field(default=1, ge=0)
+    max_battles_per_run: int = Field(default=0, ge=0)
     combo_name: str = "electro_dragon"
     custom_combo_path: str | None = None
     deployment_direction: Direction = Direction.TOP_LEFT
