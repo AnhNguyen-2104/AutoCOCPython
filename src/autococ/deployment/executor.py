@@ -184,6 +184,8 @@ class DeploymentExecutor:
             points = points[: action.count]
         if not points:
             raise DeploymentSafetyError(f"No deployment points for {action.coords}")
+        if isinstance(action, DropSiegeAction) and len(points) != 1:
+            raise DeploymentSafetyError("Siege action requires exactly one deployment point")
         return points
 
     def _icon_centers(

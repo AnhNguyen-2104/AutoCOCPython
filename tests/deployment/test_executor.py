@@ -450,6 +450,62 @@ def test_named_siege_selects_allowlisted_detected_slot_before_deployment_point()
     assert session.taps == [(101, 401), (400, 225)]
 
 
+def test_all_siege_rejects_multiple_custom_points_before_any_tap() -> None:
+    frame, siege_icon = icon_frame()
+
+    class SiegeAssets(FakeAssets):
+        def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {"wall-wrecker.png": siege_icon}
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "all-siege-multiple-points",
+            "actions": [
+                {
+                    "type": "drop_siege",
+                    "siege_name": "all",
+                    "coords": "@custom",
+                    "custom_points": [[800, 450], [1000, 600]],
+                }
+            ],
+        }
+    )
+    session = FakeSession()
+
+    with pytest.raises(DeploymentSafetyError, match="exactly one"):
+        DeploymentExecutor(session, SiegeAssets({})).execute(program, frame, FakeToken())
+
+    assert session.taps == []
+
+
+def test_named_siege_rejects_multiple_custom_points_before_any_tap() -> None:
+    frame, siege_icon = icon_frame()
+
+    class SiegeAssets(FakeAssets):
+        def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {"wall-wrecker.png": siege_icon}
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "named-siege-multiple-points",
+            "actions": [
+                {
+                    "type": "drop_siege",
+                    "siege_name": "wall-wrecker.png",
+                    "coords": "@custom",
+                    "custom_points": [[800, 450], [1000, 600]],
+                }
+            ],
+        }
+    )
+    session = FakeSession()
+
+    with pytest.raises(DeploymentSafetyError, match="exactly one"):
+        DeploymentExecutor(session, SiegeAssets({})).execute(program, frame, FakeToken())
+
+    assert session.taps == []
+
+
 def test_all_siege_deduplicates_templates_detected_at_same_center() -> None:
     frame, siege_icon = icon_frame()
 
