@@ -73,6 +73,26 @@ class ResultResources:
 
 
 @dataclass(frozen=True, slots=True)
+class SessionLoot:
+    gold: int = 0
+    elixir: int = 0
+    dark_elixir: int = 0
+    completed_battles: int = 0
+
+    def add(self, result: ResultResources) -> "SessionLoot":
+        if not result.is_readable:
+            return self
+        assert result.gold is not None and result.elixir is not None
+        assert result.dark_elixir is not None
+        return SessionLoot(
+            gold=self.gold + result.gold,
+            elixir=self.elixir + result.elixir,
+            dark_elixir=self.dark_elixir + result.dark_elixir,
+            completed_battles=self.completed_battles + 1,
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class Viewport:
     width: int
     height: int

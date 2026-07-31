@@ -41,7 +41,11 @@ from autococ.events import EventBus
 from autococ.main_village.assets import MainVillageAssetRegistry
 from autococ.main_village.engine import MainVillageEngine
 from autococ.main_village.port import MAIN_VILLAGE_GEM_EXCLUSIONS, MainVillageDevicePort
-from autococ.main_village.vision import MainVillageVision, ResourceDigitReader
+from autococ.main_village.vision import (
+    MainVillageVision,
+    ResourceDigitReader,
+    ResultResourceReader,
+)
 from autococ.runtime import AutomationRuntime, BuilderBaseFactory, MainVillageFactory
 from autococ.ui.app import AutoCOCApp
 from autococ.ui.view_model import DashboardViewModel
@@ -199,9 +203,11 @@ def build_main_village_factory(base_dir: Path) -> MainVillageFactory:
         events: EventBus,
     ) -> MainVillageEngine:
         assets = MainVillageAssetRegistry(template_root)
+        resource_reader = ResourceDigitReader(template_root / "digits")
         vision = MainVillageVision(
             assets,
-            resource_reader=ResourceDigitReader(template_root / "digits"),
+            resource_reader=resource_reader,
+            result_resource_reader=ResultResourceReader(assets, resource_reader),
         )
         catalog = DeploymentCatalog(defaults_root, template_root)
         executor = DeploymentExecutor(

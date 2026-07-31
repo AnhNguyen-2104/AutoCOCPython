@@ -22,6 +22,7 @@ from autococ.main_village.models import (
     MainObservation,
     MainScene,
     OpponentResources,
+    ResultResources,
     SceneObservation,
     Viewport,
 )
@@ -90,6 +91,9 @@ class ReplayVision:
 
     def observe(self, _png: bytes) -> MainObservation:
         return self.observations.popleft()
+
+    def read_result_resources(self, _png: bytes) -> ResultResources:
+        return ResultResources.unreadable()
 
 
 class FakeAssets:
@@ -171,6 +175,7 @@ def test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home() -> 
                 blank,
                 blank,
                 blank,
+                blank,
             )
         )
     )
@@ -201,6 +206,7 @@ def test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home() -> 
                 ),
                 observation(MainScene.OPPONENT),
                 observation(MainScene.BATTLE),
+                observation(MainScene.RESULT),
                 observation(MainScene.RESULT),
                 observation(MainScene.RESULT, centers={"result_return": Point(750, 100)}),
                 observation(MainScene.HOME),
@@ -287,6 +293,7 @@ def test_offline_runtime_confirms_army_before_replaying_main_village_battle() ->
                 blank,
                 blank,
                 blank,
+                blank,
             )
         )
     )
@@ -314,6 +321,7 @@ def test_offline_runtime_confirms_army_before_replaying_main_village_battle() ->
                 ),
                 observation(MainScene.BATTLE),
                 observation(MainScene.BATTLE),
+                observation(MainScene.RESULT),
                 observation(MainScene.RESULT),
                 observation(MainScene.RESULT, centers={"result_return": Point(750, 100)}),
                 observation(MainScene.HOME),

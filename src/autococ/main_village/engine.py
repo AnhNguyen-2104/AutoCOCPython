@@ -8,7 +8,12 @@ from typing import Protocol, TypeVar, cast
 from autococ.config.models import MainVillageSettings
 from autococ.controller import CancellationToken
 from autococ.events import BotEvent, BotState, EventBus
-from autococ.main_village.models import MainObservation, MainScene
+from autococ.main_village.models import (
+    MainObservation,
+    MainScene,
+    ResultResources,
+    SessionLoot,
+)
 from autococ.main_village.policy import meets_resource_thresholds
 from autococ.main_village.port import (
     ARMY_RECHECK_S,
@@ -59,6 +64,8 @@ class MainVillagePort(Protocol):
 
     def deploy(self, token: CancellationToken) -> None: ...
 
+    def read_result_resources(self, token: CancellationToken) -> ResultResources: ...
+
     def return_home(self, token: CancellationToken) -> None: ...
 
 
@@ -100,6 +107,8 @@ class MainVillageEngine:
         returned_home: MainObservation | None = None
         army_wait_remaining = self._army_wait_timeout_s
         battles = 0
+        session_loot = SessionLoot()
+        self._publish("run_started", one_battle=self._max_battles == 1)
 
         while True:
             home = returned_home or self._wait_for(token, MainScene.HOME, NAVIGATION_TIMEOUT_S)
@@ -145,6 +154,18 @@ class MainVillageEngine:
             self._publish("battle_wait")
             result = self._wait_for(token, MainScene.RESULT, BATTLE_RESULT_TIMEOUT_S)
             self._require_scene(result, MainScene.RESULT)
+            result_resources = self._transition(token, self._port.read_result_resources)
+            if result_resources.is_readable:
+                session_loot = session_loot.add(result_resources)
+                self._publish(
+                    "session_loot_updated",
+                    gold=session_loot.gold,
+                    elixir=session_loot.elixir,
+                    dark_elixir=session_loot.dark_elixir,
+                    completed_battles=session_loot.completed_battles,
+                )
+            else:
+                self._publish("result_loot_unreadable")
             self._transition(token, self._port.return_home)
             returned_home = self._wait_for(token, MainScene.HOME, NAVIGATION_TIMEOUT_S)
             self._require_scene(returned_home, MainScene.HOME)

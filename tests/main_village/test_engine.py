@@ -12,6 +12,7 @@ from autococ.main_village.models import (
     MainObservation,
     MainScene,
     OpponentResources,
+    ResultResources,
     SceneObservation,
     Viewport,
 )
@@ -37,6 +38,7 @@ class FakeToken:
 class FakePort:
     observations: deque[MainObservation]
     find_results: deque[bool] = field(default_factory=deque)
+    result_resources: deque[ResultResources] = field(default_factory=deque)
     deploy_error: Exception | None = None
     confirmed: bool | None = None
     calls: list[str] = field(default_factory=list)
@@ -95,6 +97,12 @@ class FakePort:
         if self.deploy_error is not None:
             raise self.deploy_error
 
+    def read_result_resources(self, token: FakeToken) -> ResultResources:
+        self.calls.append("read_result_resources")
+        if self.result_resources:
+            return self.result_resources.popleft()
+        return ResultResources.unreadable()
+
     def return_home(self, token: FakeToken) -> None:
         self.calls.append("return_home")
 
@@ -148,6 +156,163 @@ def event_for_phase(events: list[BotEvent], phase: str) -> BotEvent:
     return next(event for event in events if event.details["phase"] == phase)
 
 
+def completed_battle_observations(count: int) -> deque[MainObservation]:
+    observations = [observation(MainScene.HOME)]
+    observations.extend(
+        observation(scene) if scene is not MainScene.OPPONENT else accepted_opponent()
+        for _ in range(count)
+        for scene in (
+            MainScene.MATCH_MENU,
+            MainScene.OPPONENT,
+            MainScene.RESULT,
+            MainScene.HOME,
+        )
+    )
+    return deque(observations)
+
+
+def test_reads_confirmed_result_resources_before_returning_home() -> None:
+    port = FakePort(
+        completed_battle_observations(1),
+        deque([True]),
+        deque([ResultResources(100, 200, 3, confidence=0.85)]),
+    )
+    events = EventBus()
+
+    engine(port, events, max_battles=1).run(FakeToken())
+
+    result_index = port.calls.index("wait:result:240.0")
+    assert port.calls[result_index + 1 : result_index + 3] == [
+        "read_result_resources",
+        "return_home",
+    ]
+    published = events.drain()
+    assert event_for_phase(published, "run_started").details == {
+        "phase": "run_started",
+        "one_battle": True,
+    }
+    assert event_for_phase(published, "session_loot_updated").details == {
+        "phase": "session_loot_updated",
+        "gold": 100,
+        "elixir": 200,
+        "dark_elixir": 3,
+        "completed_battles": 1,
+    }
+
+
+def test_accumulates_readable_result_loot_for_a_run() -> None:
+    port = FakePort(
+        completed_battle_observations(2),
+        deque([True, True]),
+        deque(
+            [
+                ResultResources(100, 200, 3, confidence=0.90),
+                ResultResources(50, 25, 1, confidence=0.90),
+            ]
+        ),
+    )
+    events = EventBus()
+
+    engine(port, events, continuous=True, max_battles=2).run(FakeToken())
+
+    totals = [
+        event.details
+        for event in events.drain()
+        if event.details["phase"] == "session_loot_updated"
+    ]
+    assert totals == [
+        {
+            "phase": "session_loot_updated",
+            "gold": 100,
+            "elixir": 200,
+            "dark_elixir": 3,
+            "completed_battles": 1,
+        },
+        {
+            "phase": "session_loot_updated",
+            "gold": 150,
+            "elixir": 225,
+            "dark_elixir": 4,
+            "completed_battles": 2,
+        },
+    ]
+
+
+def test_unreadable_result_loot_does_not_change_the_session_total() -> None:
+    port = FakePort(
+        completed_battle_observations(1),
+        deque([True]),
+        deque([ResultResources.unreadable(confidence=0.84)]),
+    )
+    events = EventBus()
+
+    engine(port, events, max_battles=1).run(FakeToken())
+
+    published = events.drain()
+    assert [event.details["phase"] for event in published].count("session_loot_updated") == 0
+    assert event_for_phase(published, "result_loot_unreadable").details == {
+        "phase": "result_loot_unreadable"
+    }
+
+
+def test_each_run_starts_with_a_fresh_session_loot_total() -> None:
+    observations = list(completed_battle_observations(1))
+    observations.extend(completed_battle_observations(1))
+    port = FakePort(
+        deque(observations),
+        deque([True, True]),
+        deque(
+            [
+                ResultResources(100, 200, 3, confidence=0.90),
+                ResultResources(50, 25, 1, confidence=0.90),
+            ]
+        ),
+    )
+    events = EventBus()
+    subject = engine(port, events, max_battles=1)
+
+    subject.run(FakeToken())
+    subject.run(FakeToken())
+
+    totals = [
+        event.details
+        for event in events.drain()
+        if event.details["phase"] == "session_loot_updated"
+    ]
+    assert totals == [
+        {
+            "phase": "session_loot_updated",
+            "gold": 100,
+            "elixir": 200,
+            "dark_elixir": 3,
+            "completed_battles": 1,
+        },
+        {
+            "phase": "session_loot_updated",
+            "gold": 50,
+            "elixir": 25,
+            "dark_elixir": 1,
+            "completed_battles": 1,
+        },
+    ]
+
+
+def test_continuous_mode_starts_the_next_home_match_cycle_until_cancelled() -> None:
+    observations = completed_battle_observations(1)
+    observations.append(observation(MainScene.MATCH_MENU))
+    port = FakePort(
+        observations,
+        deque([True, True]),
+        deque([ResultResources(100, 200, 3, confidence=0.90)]),
+    )
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        engine(port, EventBus(), continuous=True).run(FakeToken(stop_at_checkpoint=12))
+
+    assert port.calls.count("open_attack") == 2
+    assert port.calls[-1] == "open_attack"
+
+
 def test_legacy_direct_opponent_is_reused_without_a_second_capture() -> None:
     port = FakePort(
         deque(
@@ -173,15 +338,18 @@ def test_legacy_direct_opponent_is_reused_without_a_second_capture() -> None:
         "wait_any:army_review,opponent:45.0",
         "deploy",
         "wait:result:240.0",
+        "read_result_resources",
         "return_home",
         "wait:home:30.0",
     ]
     assert phases(events) == [
+        "run_started",
         "home_verified",
         "matchmaking",
         "opponent_accepted",
         "deployment_started",
         "battle_wait",
+        "result_loot_unreadable",
         "returned_home",
     ]
 
@@ -208,11 +376,13 @@ def test_accepted_opponent_event_explains_resources_and_deployment() -> None:
     accepted = event_for_phase(published, "opponent_accepted")
     deployment = event_for_phase(published, "deployment_started")
     assert [event.details["phase"] for event in published] == [
+        "run_started",
         "home_verified",
         "matchmaking",
         "opponent_accepted",
         "deployment_started",
         "battle_wait",
+        "result_loot_unreadable",
         "returned_home",
     ]
     assert accepted.details == {
@@ -261,10 +431,12 @@ def test_confirms_army_review_before_searching_for_the_first_opponent() -> None:
         "wait:opponent:45.0",
         "deploy",
         "wait:result:240.0",
+        "read_result_resources",
         "return_home",
         "wait:home:30.0",
     ]
     assert phases(events) == [
+        "run_started",
         "home_verified",
         "matchmaking",
         "army_review_confirmed",
@@ -272,6 +444,7 @@ def test_confirms_army_review_before_searching_for_the_first_opponent() -> None:
         "opponent_accepted",
         "deployment_started",
         "battle_wait",
+        "result_loot_unreadable",
         "returned_home",
     ]
 
@@ -299,7 +472,7 @@ def test_skips_rejected_opponents_until_one_is_accepted() -> None:
     skipped = event_for_phase(published, "opponent_skipped")
 
     assert port.calls.count("skip_opponent") == 1
-    assert [event.details["phase"] for event in published][2:4] == [
+    assert [event.details["phase"] for event in published][3:5] == [
         "opponent_skipped",
         "opponent_accepted",
     ]
@@ -346,6 +519,7 @@ def test_skip_waits_for_opponent_departure_before_requesting_next_opponent() -> 
         "wait:opponent:45.0",
         "deploy",
         "wait:result:240.0",
+        "read_result_resources",
         "return_home",
         "wait:home:30.0",
     ]
@@ -466,7 +640,13 @@ def test_disabled_army_wait_rechecks_then_stops_at_the_bounded_timeout() -> None
         engine(port, events, army_wait_timeout_s=10.0, army_recheck_s=5.0).run(token)
 
     assert token.waits == [5.0, 5.0]
-    assert phases(events) == ["home_verified", "waiting_army", "home_verified", "waiting_army"]
+    assert phases(events) == [
+        "run_started",
+        "home_verified",
+        "waiting_army",
+        "home_verified",
+        "waiting_army",
+    ]
 
 
 def test_cancellation_checkpoint_prevents_later_transition_actions() -> None:

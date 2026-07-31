@@ -122,6 +122,7 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
         "ResourceDigitReader",
         lambda root: calls.update(digits=root) or object(),
     )
+    monkeypatch.setattr(entry_point, "ResultResourceReader", lambda *_args: object())
     monkeypatch.setattr(entry_point, "MainVillageVision", lambda _assets, **_kwargs: object())
     monkeypatch.setattr(entry_point, "DeploymentCatalog", lambda *_args: object())
     monkeypatch.setattr(
@@ -165,6 +166,39 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
     assert calls["port_events"] is events
 
 
+def test_main_village_factory_wires_the_result_resource_reader(
+    tmp_path: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base_dir = cast(Path, tmp_path)
+    calls: dict[str, object] = {}
+    monkeypatch.setattr(entry_point, "MainVillageAssetRegistry", lambda _root: "assets")
+    monkeypatch.setattr(entry_point, "ResourceDigitReader", lambda _root: "digits")
+    monkeypatch.setattr(
+        entry_point,
+        "ResultResourceReader",
+        lambda assets, digits: calls.update(result_reader=(assets, digits)) or "results",
+    )
+    monkeypatch.setattr(
+        entry_point,
+        "MainVillageVision",
+        lambda _assets, **kwargs: calls.update(vision=kwargs) or "vision",
+    )
+    monkeypatch.setattr(entry_point, "DeploymentCatalog", lambda *_args: "catalog")
+    monkeypatch.setattr(entry_point, "DeploymentExecutor", lambda *_args, **_kwargs: "executor")
+    monkeypatch.setattr(entry_point, "MainVillageDevicePort", lambda *_args: "port")
+    monkeypatch.setattr(entry_point, "MainVillageEngine", lambda *_args, **_kwargs: object())
+
+    entry_point.build_main_village_factory(base_dir)(
+        cast(DeviceSession, object()), AppConfig().main_village, EventBus()
+    )
+
+    assert calls["result_reader"] == ("assets", "digits")
+    assert calls["vision"] == {
+        "resource_reader": "digits",
+        "result_resource_reader": "results",
+    }
+
+
 def test_repository_main_village_factory_accepts_its_digit_assets() -> None:
     project_root = Path(__file__).parents[1]
     session = cast(DeviceSession, object())
@@ -193,6 +227,7 @@ def test_main_village_factory_maps_persisted_run_limit_to_engine_mode(
     calls: dict[str, object] = {}
     monkeypatch.setattr(entry_point, "MainVillageAssetRegistry", lambda _root: object())
     monkeypatch.setattr(entry_point, "ResourceDigitReader", lambda _root: object())
+    monkeypatch.setattr(entry_point, "ResultResourceReader", lambda *_args: object())
     monkeypatch.setattr(entry_point, "MainVillageVision", lambda _assets, **_kwargs: object())
     monkeypatch.setattr(entry_point, "DeploymentCatalog", lambda *_args: object())
     monkeypatch.setattr(entry_point, "DeploymentExecutor", lambda *_args, **_kwargs: object())

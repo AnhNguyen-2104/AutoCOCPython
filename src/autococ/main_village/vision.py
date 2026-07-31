@@ -347,12 +347,15 @@ class MainVillageVision:
         assets: MainVillageAssetRegistry,
         *,
         resource_reader: ResourceDigitReader,
+        result_resource_reader: ResultResourceReader | None = None,
         threshold: float = 0.85,
         matcher: TemplateMatcher | None = None,
     ) -> None:
         self._templates = assets.validate()
         self._resource_reader = resource_reader
-        self._result_resource_reader = ResultResourceReader(assets, resource_reader)
+        self._result_resource_reader = result_resource_reader or ResultResourceReader(
+            assets, resource_reader
+        )
         self._threshold = threshold
         self._matcher = matcher or TemplateMatcher()
 
