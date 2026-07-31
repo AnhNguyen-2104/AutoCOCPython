@@ -3,7 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from autococ.deployment.catalog import DeploymentCatalog, _offset_builtin_points
+from autococ.deployment.catalog import (
+    BUILTIN_ICONS,
+    DeploymentCatalog,
+    _offset_builtin_points,
+)
 from autococ.deployment.models import (
     DelayAction,
     Direction,
@@ -47,6 +51,24 @@ def test_builtin_ends_with_dynamic_spell_and_ability_pass() -> None:
     assert spell.coords == "@rage"
     assert isinstance(delay, DelayAction) and delay.time_ms == 2_000
     assert isinstance(ability, UseAbilityAction) and ability.hero_name == "all"
+
+
+@pytest.mark.parametrize("name", BUILTIN_ICONS)
+@pytest.mark.parametrize("direction", Direction)
+def test_all_builtin_spell_actions_have_non_empty_target_sets(
+    name: str,
+    direction: Direction,
+) -> None:
+    catalog = DeploymentCatalog(ASSET_ROOT / "defaults", ASSET_ROOT / "templates")
+
+    program = catalog.load_builtin(name, direction)
+
+    spell = next(
+        action
+        for action in program.actions
+        if isinstance(action, DropSpellAction) and action.spell_name == "all"
+    )
+    assert program.coordinate_sets.get(spell.coords), f"{name}/{direction.value}"
 
 
 @pytest.mark.parametrize(
