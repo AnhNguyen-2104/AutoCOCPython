@@ -106,6 +106,92 @@ def test_selects_bottom_bar_icon_before_scaled_deployment_points() -> None:
     assert all(0 <= x < 800 and 0 <= y < 450 for x, y in session.taps)
 
 
+def test_executor_waits_120_ms_between_consecutive_deployment_inputs() -> None:
+    frame, icon = icon_frame()
+    session = FakeSession()
+    token = FakeToken()
+
+    DeploymentExecutor(session, FakeAssets({"dragon.png": icon})).execute(
+        troop_program(), frame, token
+    )
+
+    assert token.waits == [0.12] * (len(session.taps) - 1)
+
+
+def test_executor_reports_each_category_once_in_execution_order() -> None:
+    frame = np.zeros((450, 800, 3), dtype=np.uint8)
+    rng = np.random.default_rng(1234)
+    templates = {
+        name: rng.integers(0, 256, size=(5, 5, 3), dtype=np.uint8)
+        for name in ("balloon.png", "dragon.png", "siege.png", "queen.png", "rage.png")
+    }
+    for index, template in enumerate(templates.values()):
+        left = 100 + index * 50
+        frame[400:405, left : left + 5] = template
+
+    class CategoryAssets(FakeAssets):
+        def deployment_hero_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {"queen.png": templates["queen.png"]}
+
+        def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {"siege.png": templates["siege.png"]}
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "categories",
+            "actions": [
+                {
+                    "type": "drop_troop",
+                    "troop_name": "balloon.png",
+                    "count": 1,
+                    "coords": "@custom",
+                    "custom_points": [[600, 300]],
+                },
+                {
+                    "type": "drop_troop",
+                    "troop_name": "dragon.png",
+                    "count": 1,
+                    "coords": "@custom",
+                    "custom_points": [[650, 350]],
+                },
+                {"type": "delay", "time_ms": 10},
+                {
+                    "type": "drop_siege",
+                    "siege_name": "all",
+                    "coords": "@custom",
+                    "custom_points": [[700, 400]],
+                },
+                {
+                    "type": "drop_hero",
+                    "hero_name": "all",
+                    "coords": "@custom",
+                    "custom_points": [[750, 450]],
+                },
+                {
+                    "type": "drop_spell",
+                    "spell_name": "rage.png",
+                    "coords": "@custom",
+                    "custom_points": [[800, 500]],
+                },
+            ],
+        }
+    )
+    categories: list[str] = []
+
+    DeploymentExecutor(
+        FakeSession(),
+        CategoryAssets(
+            {
+                "balloon.png": templates["balloon.png"],
+                "dragon.png": templates["dragon.png"],
+                "rage.png": templates["rage.png"],
+            }
+        ),
+    ).execute(program, frame, FakeToken(), action_observer=categories.append)
+
+    assert categories == ["troops", "siege", "heroes", "spells"]
+
+
 def test_missing_or_low_confidence_icon_fails_before_any_deployment_click() -> None:
     frame, icon = icon_frame()
     session = FakeSession()

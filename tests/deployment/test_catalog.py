@@ -25,24 +25,53 @@ def test_loads_each_supported_builtin_from_project_owned_defaults() -> None:
     assert programs[2].actions[0].troop_name == "ballon.png"
 
 
-def test_builtin_heroes_are_immediately_followed_by_all_siege() -> None:
+def test_builtin_order_is_troops_siege_heroes_spells() -> None:
     catalog = DeploymentCatalog(ASSET_ROOT / "defaults", ASSET_ROOT / "templates")
 
-    programs = [
-        catalog.load_builtin(name, Direction.TOP_RIGHT)
-        for name in ("dragon", "super_dragon", "electro_dragon")
+    program = catalog.load_builtin("electro_dragon", Direction.TOP_LEFT)
+
+    assert [action.type for action in program.actions] == [
+        "drop_troop",
+        "drop_troop",
+        "drop_siege",
+        "drop_hero",
+        "drop_spell",
+        "drop_spell",
     ]
 
-    for program in programs:
-        hero_index = next(
-            index
-            for index, action in enumerate(program.actions)
-            if action.type == "drop_hero" and action.coords == "@heroes"
+
+@pytest.mark.parametrize(
+    ("direction", "dx", "dy"),
+    [
+        (Direction.TOP_LEFT, -24, -24),
+        (Direction.TOP_RIGHT, 24, -24),
+        (Direction.BOTTOM_LEFT, -24, 24),
+        (Direction.BOTTOM_RIGHT, 24, 24),
+    ],
+)
+def test_builtin_offsets_only_boundary_deployment_points(
+    direction: Direction,
+    dx: int,
+    dy: int,
+) -> None:
+    raw = json.loads((ASSET_ROOT / "defaults" / "coords.json").read_text())
+    source = raw["CUSTOM_COORDS"]["electro_dragon"][direction.value]
+    catalog = DeploymentCatalog(ASSET_ROOT / "defaults", ASSET_ROOT / "templates")
+
+    program = catalog.load_builtin("electro_dragon", direction)
+
+    for role in ("balloons", "troops", "heroes"):
+        expected = tuple(
+            (min(max(x + dx, 0), 1599), min(max(y + dy, 0), 899))
+            for x, y in source[role]
         )
-        siege = program.actions[hero_index + 1]
-        assert siege.type == "drop_siege"
-        assert siege.siege_name == "all"
-        assert siege.coords == "@heroes"
+        assert program.coordinate_sets[f"@{role}"] == expected
+        assert all(
+            0 <= x <= 1599 and 0 <= y <= 899
+            for x, y in program.coordinate_sets[f"@{role}"]
+        )
+    assert program.coordinate_sets["@rage"] == tuple(map(tuple, source["rage"]))
+    assert program.coordinate_sets["@freeze"] == tuple(map(tuple, source["freeze"]))
 
 
 def test_rejects_unknown_builtin_name() -> None:
@@ -113,3 +142,10 @@ def test_shipped_custom_combo_requires_explicit_coordinate_context() -> None:
 
     assert program.coordinate_sets["@troops"]
     assert program.coordinate_sets["@heroes"]
+    custom_actions = [
+        action for action in program.actions if getattr(action, "coords", None) == "@custom"
+    ]
+    assert [action.custom_points for action in custom_actions] == [
+        ((800, 450),),
+        ((800, 450),),
+    ]
