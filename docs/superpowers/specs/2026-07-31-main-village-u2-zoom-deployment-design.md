@@ -68,10 +68,11 @@ Built-in programs will use explicit role ordering instead of JSON key order:
 3. Every detected available hero.
 4. Spells in their existing profile order.
 
-Before scaling to the device frame, built-in deployment points will be shifted 24 reference
-pixels outward from the base according to direction: top-left `(-24, -24)`, top-right
-`(+24, -24)`, bottom-left `(-24, +24)`, and bottom-right `(+24, +24)`. Points remain
-bounded to the 1600x900 reference viewport. Custom `@custom` points are not modified.
+Before scaling to the device frame, built-in troop, siege, and hero deployment points will
+be shifted 24 reference pixels outward from the base according to direction: top-left
+`(-24, -24)`, top-right `(+24, -24)`, bottom-left `(-24, +24)`, and bottom-right
+`(+24, +24)`. Spell targets remain unchanged because they belong inside the base. Points
+remain bounded to the 1600x900 reference viewport. Custom `@custom` points are not modified.
 
 The executor will wait 120 ms between every selected-icon tap and map tap. Existing
 cancellation checkpoints, gem exclusions, bottom-bar-only icon search, and fail-closed
@@ -94,7 +95,7 @@ emulator. Tests must prove:
 - Cancellation or revoked input authority blocks a gesture.
 - Deployment always recaptures after zoom and rejects an untrusted post-zoom scene.
 - Built-in order is troops, siege, heroes, spells independent of JSON key order.
-- Directional offsets are correct, bounded, and never alter custom points.
+- Directional offsets are correct, bounded, and never alter spell or custom points.
 - The executor waits 120 ms between consecutive input events.
 - Existing Main Village, Builder Base, device discovery, pause, stop, lint, type, and full
   test suites continue to pass.
