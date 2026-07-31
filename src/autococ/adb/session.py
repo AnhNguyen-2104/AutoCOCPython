@@ -8,6 +8,7 @@ from typing import Protocol
 
 from PIL import Image, UnidentifiedImageError
 
+from autococ.adb.gestures import GestureObserver
 from autococ.adb.runner import CommandResult
 
 
@@ -47,6 +48,17 @@ class GenerationCheckpoint(CancellationCheckpoint, Protocol):
     def checkpoint_generation(self) -> int: ...
 
 
+class GestureInput(Protocol):
+    def pinch_in(
+        self,
+        serial: str,
+        *,
+        percent: int = 80,
+        steps: int = 10,
+        observer: GestureObserver | None = None,
+    ) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class ScreenSize:
     width: int
@@ -54,9 +66,16 @@ class ScreenSize:
 
 
 class DeviceSession:
-    def __init__(self, runner: SessionRunner, serial: str) -> None:
+    def __init__(
+        self,
+        runner: SessionRunner,
+        serial: str,
+        *,
+        gestures: GestureInput | None = None,
+    ) -> None:
         self.runner = runner
         self.serial = serial
+        self._gestures = gestures
         self._latest_frame_size: ScreenSize | None = None
         self._input_authority = Lock()
         self._input_revoked = False
@@ -138,6 +157,27 @@ class DeviceSession:
         self._dispatch_input(
             token,
             lambda: self.runner.launch_clash_of_clans(self.serial),
+        )
+
+    def pinch_in(
+        self,
+        token: CancellationCheckpoint,
+        *,
+        percent: int = 80,
+        steps: int = 10,
+        observer: GestureObserver | None = None,
+    ) -> None:
+        gestures = self._gestures
+        if gestures is None:
+            raise RuntimeError("uiautomator2 gestures are unavailable")
+        self._dispatch_input(
+            token,
+            lambda: gestures.pinch_in(
+                self.serial,
+                percent=percent,
+                steps=steps,
+                observer=observer,
+            ),
         )
 
     def revoke_input(self) -> None:

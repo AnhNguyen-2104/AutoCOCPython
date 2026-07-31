@@ -42,6 +42,30 @@ BUILTIN_ICONS: Mapping[str, Mapping[str, str]] = MappingProxyType(
         ),
     }
 )
+_BOUNDARY_ROLES = frozenset({"troops", "balloons", "heroes"})
+_OUTWARD_OFFSETS = {
+    Direction.TOP_LEFT: (-24, -24),
+    Direction.TOP_RIGHT: (24, -24),
+    Direction.BOTTOM_LEFT: (-24, 24),
+    Direction.BOTTOM_RIGHT: (24, 24),
+}
+
+
+def _offset_builtin_points(
+    role: str,
+    points: list[list[int]],
+    direction: Direction,
+) -> list[list[int]]:
+    if role not in _BOUNDARY_ROLES:
+        return points
+    dx, dy = _OUTWARD_OFFSETS[direction]
+    return [
+        [
+            min(max(x + dx, 0), REFERENCE_WIDTH - 1),
+            min(max(y + dy, 0), REFERENCE_HEIGHT - 1),
+        ]
+        for x, y in points
+    ]
 
 
 class _StrictModel(BaseModel):
@@ -85,33 +109,32 @@ class DeploymentCatalog:
             | DelayAction
             | UseAbilityAction
         ] = []
-        for role, points in coordinates.items():
+        for role in ("balloons", "troops"):
+            points = coordinates.get(role)
             if not points:
                 continue
-            if role in {"troops", "balloons"}:
-                actions.append(
-                    DropTroopAction(
-                        type="drop_troop",
-                        troop_name=icons[role],
-                        count=-1,
-                        coords=references[role],
-                    )
+            actions.append(
+                DropTroopAction(
+                    type="drop_troop",
+                    troop_name=icons[role],
+                    count=-1,
+                    coords=references[role],
                 )
-            elif role == "heroes":
-                actions.append(DropHeroAction(type="drop_hero", hero_name="all", coords="@heroes"))
-                actions.append(
-                    DropSiegeAction(type="drop_siege", siege_name="all", coords="@heroes")
+            )
+        if coordinates.get("heroes"):
+            actions.append(DropSiegeAction(type="drop_siege", siege_name="all", coords="@heroes"))
+            actions.append(DropHeroAction(type="drop_hero", hero_name="all", coords="@heroes"))
+        for role in ("rage", "freeze"):
+            points = coordinates.get(role)
+            if not points:
+                continue
+            actions.append(
+                DropSpellAction(
+                    type="drop_spell",
+                    spell_name=icons[role],
+                    coords=references[role],
                 )
-            elif role in {"rage", "freeze"}:
-                actions.append(
-                    DropSpellAction(
-                        type="drop_spell",
-                        spell_name=icons[role],
-                        coords=references[role],
-                    )
-                )
-            else:
-                raise ValueError(f"Unsupported built-in coordinate role: {role}")
+            )
         coordinate_sets: dict[CoordinateReference, list[list[int]]] = {
             references[role]: points for role, points in coordinates.items() if points
         }
@@ -201,7 +224,11 @@ class DeploymentCatalog:
             raise ValueError(f"Invalid coordinate roles for {name}/{direction.value}")
         validated: dict[str, list[list[int]]] = {}
         for role, points in values.items():
-            validated[role] = self._validate_reference_points(points, role)
+            validated[role] = _offset_builtin_points(
+                role,
+                self._validate_reference_points(points, role),
+                direction,
+            )
         return validated
 
     @staticmethod

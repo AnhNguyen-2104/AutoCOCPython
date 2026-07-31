@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol, cast
+from typing import NoReturn, Protocol, cast
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from autococ.adb.gestures import GestureEvent, GestureObserver
 from autococ.adb.session import DeviceSession
 from autococ.config.models import MainVillageSettings
 from autococ.controller import CancellationToken, CancelledError
 from autococ.deployment.catalog import DeploymentCatalog
 from autococ.deployment.executor import DeploymentExecutor
 from autococ.deployment.models import DeploymentProgram, Direction
+from autococ.events import BotEvent, BotState, EventBus
 from autococ.main_village.models import MainObservation, MainScene
 from autococ.main_village.vision import MainVillageVision
 from autococ.vision.geometry import Point, Rect
@@ -36,9 +39,20 @@ class SafetyStop(RuntimeError):
 
 
 class DeviceInput(Protocol):
+    serial: str
+
     def capture_png(self) -> bytes: ...
 
     def tap(self, token: CancellationToken, x: int, y: int) -> None: ...
+
+    def pinch_in(
+        self,
+        token: CancellationToken,
+        *,
+        percent: int = 80,
+        steps: int = 10,
+        observer: GestureObserver | None = None,
+    ) -> None: ...
 
     def press_back(self, token: CancellationToken) -> None: ...
 
@@ -66,6 +80,7 @@ class DeploymentExecutorInput(Protocol):
         program: DeploymentProgram,
         frame: NDArray[np.uint8],
         token: CancellationToken,
+        action_observer: Callable[[str], None] | None = None,
     ) -> None: ...
 
 
@@ -80,6 +95,7 @@ class MainVillageDevicePort:
         executor: DeploymentExecutor,
         settings: MainVillageSettings,
         direction: Direction,
+        events: EventBus,
         *,
         coordinate_profile: str | None = None,
         min_scene_confidence: float = MIN_SCENE_CONFIDENCE,
@@ -92,6 +108,7 @@ class MainVillageDevicePort:
         self._executor = cast(DeploymentExecutorInput, executor)
         self._settings = settings
         self._direction = direction
+        self._events = events
         self._coordinate_profile = coordinate_profile
         self._min_scene_confidence = min_scene_confidence
 
@@ -126,22 +143,149 @@ class MainVillageDevicePort:
 
     def deploy(self, token: CancellationToken) -> None:
         token.checkpoint()
-        png = self._session.capture_png()
-        observation = self._vision.observe(png)
+        initial_png = self._session.capture_png()
+        observation = self._vision.observe(initial_png)
         if (
             not self._is_trusted(observation)
             or observation.scene not in (MainScene.OPPONENT, MainScene.BATTLE)
         ):
             raise SafetyStop("Expected confirmed opponent or battle scene")
-        frame = self._decode_frame(png)
+
+        self._publish("zoom_started", serial=self._session.serial)
+        self._pinch_or_stop(token)
+        token.wait(0.35)
+        self._pinch_or_stop(token)
+        token.wait(1.0)
+        token.checkpoint()
+
+        try:
+            post_zoom_png = self._session.capture_png()
+        except CancelledError:
+            raise
+        except Exception as error:
+            self._raise_stage_failure(
+                "post_zoom_capture_failed",
+                "chụp màn hình sau thu nhỏ thất bại",
+                cause=error,
+            )
+        try:
+            post_zoom_observation = self._vision.observe(post_zoom_png)
+        except CancelledError:
+            raise
+        except Exception as error:
+            self._raise_stage_failure(
+                "post_zoom_recognition_failed",
+                "nhận diện sau thu nhỏ thất bại",
+                cause=error,
+            )
+        if (
+            not self._is_trusted(post_zoom_observation)
+            or post_zoom_observation.scene not in (MainScene.OPPONENT, MainScene.BATTLE)
+        ):
+            self._raise_stage_failure(
+                "post_zoom_scene_failed",
+                "xác nhận cảnh sau thu nhỏ thất bại",
+                scene=post_zoom_observation.scene.value,
+            )
+        self._publish(
+            "zoom_completed",
+            serial=self._session.serial,
+            scene=post_zoom_observation.scene.value,
+        )
+        self._publish(
+            "post_zoom_confirmed",
+            serial=self._session.serial,
+            scene=post_zoom_observation.scene.value,
+        )
+
+        try:
+            frame = self._decode_frame(post_zoom_png)
+        except CancelledError:
+            raise
+        except Exception as error:
+            self._raise_stage_failure(
+                "post_zoom_decode_failed",
+                "giải mã ảnh sau thu nhỏ thất bại",
+                cause=error,
+            )
         try:
             program = self._load_program()
-            self._executor.execute(program, frame, token)
+            self._executor.execute(
+                program,
+                frame,
+                token,
+                action_observer=lambda category: self._publish(
+                    "deployment_category",
+                    category=category,
+                ),
+            )
         except CancelledError:
             raise
         except Exception as error:
             detail = str(error).strip() or type(error).__name__
             raise SafetyStop(f"Validated deployment could not be executed: {detail}") from error
+
+    def _pinch_or_stop(self, token: CancellationToken) -> None:
+        try:
+            self._session.pinch_in(
+                token,
+                percent=80,
+                steps=10,
+                observer=self._publish_gesture_event,
+            )
+        except CancelledError:
+            raise
+        except Exception as error:
+            self._raise_stage_failure(
+                "final_zoom_failed",
+                "thu nhỏ cuối cùng thất bại",
+                cause=error,
+            )
+
+    def _publish_gesture_event(self, event: GestureEvent) -> None:
+        if event.elapsed_ms is None:
+            self._publish(
+                f"u2_{event.stage}",
+                serial=event.serial,
+                attempt=event.attempt,
+            )
+            return
+        self._publish(
+            f"u2_{event.stage}",
+            serial=event.serial,
+            attempt=event.attempt,
+            elapsed_ms=event.elapsed_ms,
+        )
+
+    def _raise_stage_failure(
+        self,
+        phase: str,
+        vietnamese_stage: str,
+        *,
+        cause: BaseException | None = None,
+        **details: object,
+    ) -> NoReturn:
+        serial = self._session.serial
+        self._publish(phase, state=BotState.ERROR, serial=serial, **details)
+        failure = SafetyStop(f"Dừng an toàn: {vietnamese_stage} trên thiết bị {serial}")
+        if cause is None:
+            raise failure
+        raise failure from cause
+
+    def _publish(
+        self,
+        phase: str,
+        *,
+        state: BotState = BotState.RUNNING,
+        **details: object,
+    ) -> None:
+        self._events.publish(
+            BotEvent(
+                state=state,
+                message=f"Main Village {phase}",
+                details={"phase": phase, **details},
+            )
+        )
 
     def return_home(self, token: CancellationToken) -> None:
         self._tap_for_scene(token, MainScene.RESULT, "result_return")

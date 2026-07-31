@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from io import BytesIO
@@ -30,6 +30,19 @@ from autococ.vision.geometry import Point, Rect, ScreenGeometry
 _ICON_THRESHOLD = 0.85
 _BOTTOM_BAR_FRACTION = 0.28
 _ICON_AMBIGUITY_MARGIN = 0.03
+_DEPLOYMENT_INPUT_INTERVAL_S = 0.12
+
+
+def _action_category(action: DeploymentAction) -> str | None:
+    if isinstance(action, DropTroopAction):
+        return "troops"
+    if isinstance(action, DropSiegeAction):
+        return "siege"
+    if isinstance(action, DropHeroAction | UseAbilityAction):
+        return "heroes"
+    if isinstance(action, DropSpellAction):
+        return "spells"
+    return None
 
 
 class DeploymentSafetyError(RuntimeError):
@@ -98,17 +111,33 @@ class DeploymentExecutor:
         program: DeploymentProgram,
         frame: NDArray[np.uint8],
         token: CancellationToken,
+        action_observer: Callable[[str], None] | None = None,
     ) -> None:
         self._validate_frame(frame)
         token.checkpoint()
         self._discovery_swipes = 0
         self._latest_discovery_frame = frame
         prepared = self._prepare(program, frame, token)
+        has_tapped = False
+        current_category: str | None = None
+
+        def paced_tap(point: Point) -> None:
+            nonlocal has_tapped
+            if has_tapped:
+                token.wait(_DEPLOYMENT_INPUT_INTERVAL_S)
+            self._session.tap(token, point.x, point.y)
+            has_tapped = True
+
         for item in prepared:
             token.checkpoint()
             if isinstance(item.action, DelayAction):
                 token.wait(item.action.time_ms / 1000)
                 continue
+            category = _action_category(item.action)
+            if category is not None and category != current_category:
+                if action_observer is not None:
+                    action_observer(category)
+                current_category = category
             deploys_each_detected_slot = (
                 isinstance(item.action, DropHeroAction)
                 and item.action.hero_name == "all"
@@ -117,14 +146,14 @@ class DeploymentExecutor:
             )
             if deploys_each_detected_slot:
                 for icon_center in item.icon_centers:
-                    self._session.tap(token, icon_center.x, icon_center.y)
+                    paced_tap(icon_center)
                     for point in item.points:
-                        self._session.tap(token, point.x, point.y)
+                        paced_tap(point)
             else:
                 for icon_center in item.icon_centers:
-                    self._session.tap(token, icon_center.x, icon_center.y)
+                    paced_tap(icon_center)
                 for point in item.points:
-                    self._session.tap(token, point.x, point.y)
+                    paced_tap(point)
 
     def _prepare(
         self,

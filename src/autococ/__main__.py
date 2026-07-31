@@ -216,6 +216,7 @@ def build_main_village_factory(base_dir: Path) -> MainVillageFactory:
             executor,
             settings,
             settings.deployment_direction,
+            events,
         )
         continuous = settings.max_battles_per_run == 0
         return MainVillageEngine(

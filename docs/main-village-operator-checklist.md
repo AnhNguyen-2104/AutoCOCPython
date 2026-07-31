@@ -31,6 +31,16 @@ Before a live run, a read-only preflight is available:
 Check that the output PNG is `1600x900` and that diagnostics sent no tap,
 swipe, or package-launch command.
 
+## U2 live verification
+
+1. Select the verified MuMu endpoint and connect.
+2. Open Clash of Clans at the Main Village home screen.
+3. Start one Main Village battle with direct control enabled.
+4. Confirm the log order: zoom started, zoom completed, troops, siege, heroes, spells.
+5. Confirm the camera is fully zoomed out before the first troop leaves the battle bar.
+6. Confirm troops, siege and available heroes leave the bar; spell targets remain inside the base.
+7. Press Stop during a later run and confirm no new pinch or tap is sent.
+
 ## Not enabled in this milestone
 
 - Builder Base automation

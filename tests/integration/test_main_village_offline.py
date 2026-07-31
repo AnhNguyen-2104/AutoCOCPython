@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from autococ.adb.gestures import GestureObserver
 from autococ.config.models import AppConfig, MainVillageSettings
 from autococ.controller import CancellationToken
 from autococ.deployment.executor import DeploymentExecutor
@@ -44,6 +45,7 @@ class FakeToken:
 @dataclass
 class ReplaySession:
     frames: deque[bytes]
+    serial: str = "127.0.0.1:16384"
     actions: list[tuple[object, ...]] = field(default_factory=list)
 
     def capture_png(self) -> bytes:
@@ -56,6 +58,18 @@ class ReplaySession:
     def press_back(self, token: FakeToken) -> None:
         token.checkpoint()
         self.actions.append(("back",))
+
+    def pinch_in(
+        self,
+        token: FakeToken,
+        *,
+        percent: int = 80,
+        steps: int = 10,
+        observer: GestureObserver | None = None,
+    ) -> None:
+        del observer
+        token.checkpoint()
+        self.actions.append(("pinch", percent, steps))
 
     def swipe(
         self,
@@ -152,8 +166,8 @@ def test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home() -> 
                 blank,
                 blank,
                 blank,
-                battle,
                 blank,
+                battle,
                 blank,
                 blank,
                 blank,
@@ -208,6 +222,7 @@ def test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home() -> 
         }
     )
     settings = MainVillageSettings(combo_name="offline")
+    events = EventBus()
     port = MainVillageDevicePort(
         cast(object, session),
         cast(object, vision),
@@ -219,8 +234,8 @@ def test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home() -> 
         ),
         settings,
         Direction.TOP_LEFT,
+        events,
     )
-    events = EventBus()
     runtime = AutomationRuntime(
         cast(object, session),
         AppConfig(main_village=settings),
@@ -237,12 +252,14 @@ def test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home() -> 
         ("tap", 30, 40),
         ("tap", 300, 400),
         ("tap", 700, 400),
+        ("pinch", 80, 10),
+        ("pinch", 80, 10),
         ("tap", 101, 401),
         ("tap", 400, 225),
         ("tap", 500, 300),
         ("tap", 750, 100),
     ]
-    assert token.waits == [2.0]
+    assert token.waits == [0.35, 1.0, 0.12, 0.12]
     gem = Rect(750, 0, 800, 50)
     assert all(
         not (gem.left <= action[1] < gem.right and gem.top <= action[2] < gem.bottom)
@@ -265,8 +282,8 @@ def test_offline_runtime_confirms_army_before_replaying_main_village_battle() ->
                 blank,
                 blank,
                 blank,
-                battle,
                 blank,
+                battle,
                 blank,
                 blank,
                 blank,
@@ -318,6 +335,7 @@ def test_offline_runtime_confirms_army_before_replaying_main_village_battle() ->
         }
     )
     settings = MainVillageSettings(combo_name="offline")
+    events = EventBus()
     port = MainVillageDevicePort(
         cast(object, session),
         cast(object, vision),
@@ -329,8 +347,8 @@ def test_offline_runtime_confirms_army_before_replaying_main_village_battle() ->
         ),
         settings,
         Direction.TOP_LEFT,
+        events,
     )
-    events = EventBus()
     runtime = AutomationRuntime(
         cast(object, session),
         AppConfig(main_village=settings),
@@ -346,6 +364,8 @@ def test_offline_runtime_confirms_army_before_replaying_main_village_battle() ->
         ("tap", 30, 40),
         ("tap", 300, 400),
         ("tap", 350, 410),
+        ("pinch", 80, 10),
+        ("pinch", 80, 10),
         ("tap", 101, 401),
         ("tap", 400, 225),
         ("tap", 500, 300),

@@ -133,14 +133,19 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
         )
         or object(),
     )
+
+    def make_port(received_session: object, *args: object) -> object:
+        calls.update(
+            port_session=received_session,
+            direction=args[-2],
+            port_events=args[-1],
+        )
+        return object()
+
     monkeypatch.setattr(
         entry_point,
         "MainVillageDevicePort",
-        lambda received_session, *_args: calls.update(
-            port_session=received_session,
-            direction=_args[-1],
-        )
-        or object(),
+        make_port,
     )
     monkeypatch.setattr(entry_point, "MainVillageEngine", lambda *_args, **_kwargs: object())
 
@@ -148,7 +153,8 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
 
     settings = AppConfig().main_village
     settings.deployment_direction = "bottom_right"
-    factory(cast(object, session), settings, EventBus())
+    events = EventBus()
+    factory(cast(object, session), settings, events)
 
     assert calls["templates"] == base_dir / "assets" / "templates"
     assert calls["digits"] == base_dir / "assets" / "templates" / "digits"
@@ -156,6 +162,7 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
     assert calls["gem_exclusions"] == (Rect(1500, 0, 1600, 100),)
     assert calls["port_session"] is session
     assert calls["direction"] == "bottom_right"
+    assert calls["port_events"] is events
 
 
 def test_repository_main_village_factory_accepts_its_digit_assets() -> None:
