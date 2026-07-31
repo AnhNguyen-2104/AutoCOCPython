@@ -95,6 +95,16 @@ class DropHeroAction(_PointAction):
         return value if value == "all" else _validate_template_name(value)
 
 
+class DropSiegeAction(_PointAction):
+    type: Literal["drop_siege"]
+    siege_name: str
+
+    @field_validator("siege_name")
+    @classmethod
+    def validate_siege_name(cls, value: str) -> str:
+        return value if value == "all" else _validate_template_name(value)
+
+
 class DropSpellAction(_PointAction):
     type: Literal["drop_spell"]
     spell_name: str
@@ -133,7 +143,12 @@ class UseAbilityAction(_StrictModel):
 
 
 type DeploymentAction = Annotated[
-    DropTroopAction | DropHeroAction | DropSpellAction | DelayAction | UseAbilityAction,
+    DropTroopAction
+    | DropHeroAction
+    | DropSiegeAction
+    | DropSpellAction
+    | DelayAction
+    | UseAbilityAction,
     Field(discriminator="type"),
 ]
 

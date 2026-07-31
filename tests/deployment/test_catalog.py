@@ -25,6 +25,26 @@ def test_loads_each_supported_builtin_from_project_owned_defaults() -> None:
     assert programs[2].actions[0].troop_name == "ballon.png"
 
 
+def test_builtin_heroes_are_immediately_followed_by_all_siege() -> None:
+    catalog = DeploymentCatalog(ASSET_ROOT / "defaults", ASSET_ROOT / "templates")
+
+    programs = [
+        catalog.load_builtin(name, Direction.TOP_RIGHT)
+        for name in ("dragon", "super_dragon", "electro_dragon")
+    ]
+
+    for program in programs:
+        hero_index = next(
+            index
+            for index, action in enumerate(program.actions)
+            if action.type == "drop_hero" and action.coords == "@heroes"
+        )
+        siege = program.actions[hero_index + 1]
+        assert siege.type == "drop_siege"
+        assert siege.siege_name == "all"
+        assert siege.coords == "@heroes"
+
+
 def test_rejects_unknown_builtin_name() -> None:
     catalog = DeploymentCatalog(ASSET_ROOT / "defaults", ASSET_ROOT / "templates")
 
