@@ -1,0 +1,195 @@
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from autococ.activity_log import ActivityJournal, format_activity_event
+from autococ.events import BotEvent, BotState
+
+VIETNAM = timezone(timedelta(hours=7))
+
+
+def _event(
+    message: str,
+    *,
+    created_at: datetime = datetime(2026, 7, 31, 5, 41, 2, tzinfo=UTC),
+    state: BotState = BotState.RUNNING,
+    details: dict[str, object] | None = None,
+) -> BotEvent:
+    return BotEvent(
+        state=state,
+        message=message,
+        details={} if details is None else details,
+        created_at=created_at,
+    )
+
+
+def test_formats_known_main_village_resource_and_deployment_events_in_vietnamese() -> None:
+    accepted = _event(
+        "Main Village opponent_accepted",
+        details={
+            "gold": 1_573_444,
+            "elixir": 1_245_197,
+            "dark_elixir": 20_329,
+            "min_gold": 500_000,
+            "min_elixir": 500_000,
+            "min_dark_elixir": 100,
+            "min_gold_elixir_sum": 1_000_000,
+            "resource_confidence": 0.96,
+        },
+    )
+
+    line = format_activity_event(accepted, local_timezone=VIETNAM)
+
+    assert line.startswith("[12:41:02] INFO")
+    assert "Đối thủ đạt ngưỡng" in line
+    assert "1.573.444/500.000" in line
+    assert "20.329/100" in line
+
+    deployment = _event(
+        "Main Village deployment_started",
+        details={"combo": "electro_dragon", "direction": "top_left"},
+    )
+    deployment_line = format_activity_event(deployment, local_timezone=VIETNAM)
+    assert "combo electro_dragon" in deployment_line
+    assert "hướng top_left" in deployment_line
+
+
+def test_formats_skipped_opponents_without_mutating_details() -> None:
+    details: dict[str, object] = {
+        "skips": 3,
+        "gold": 400_000,
+        "elixir": None,
+        "dark_elixir": 50,
+        "min_gold": 500_000,
+        "min_elixir": 500_000,
+        "min_dark_elixir": 100,
+    }
+    event = _event("Main Village opponent_skipped", details=details)
+
+    line = format_activity_event(event, local_timezone=VIETNAM)
+
+    assert "lần 3" in line
+    assert "400.000/500.000" in line
+    assert "không đọc được/500.000" in line
+    assert "50/100" in line
+    assert details["elixir"] is None
+    assert event.details == details
+
+
+def test_formats_errors_without_truncation_and_keeps_unknown_messages_visible() -> None:
+    error = _event(
+        "Missing or low-confidence deployment icon: dragon.png\nRetry manually",
+        state=BotState.ERROR,
+    )
+    error_line = format_activity_event(error, local_timezone=VIETNAM)
+
+    assert error_line.startswith("[12:41:02] ERROR")
+    assert (
+        "Không thể thả quân: không nhận diện được biểu tượng dragon.png Retry manually"
+        in error_line
+    )
+    assert len(error_line) > 40
+    assert "\n" not in error_line
+
+    unknown = _event("Future event", details={"zeta": 2, "alpha": "one"})
+    assert format_activity_event(unknown, local_timezone=VIETNAM).endswith(
+        "Future event: alpha=one; zeta=2"
+    )
+
+
+def test_record_appends_daily_utf8_lines_in_event_order(tmp_path: Path) -> None:
+    journal = ActivityJournal(tmp_path, local_timezone=VIETNAM)
+    first = _event("Started main_village")
+    second = _event("Paused", created_at=datetime(2026, 7, 31, 6, 0, tzinfo=UTC))
+
+    lines = journal.record([first, second])
+
+    log_file = tmp_path / "logs" / "autococ-2026-07-31.log"
+    assert lines == tuple(log_file.read_text(encoding="utf-8").splitlines())
+    assert "Đã bắt đầu main_village" in lines[0]
+    assert "Đã tạm dừng" in lines[1]
+
+
+def test_record_splits_events_across_local_dates(tmp_path: Path) -> None:
+    journal = ActivityJournal(tmp_path, local_timezone=VIETNAM)
+    first = _event("first", created_at=datetime(2026, 7, 31, 16, 59, 59, tzinfo=UTC))
+    second = _event("second", created_at=datetime(2026, 7, 31, 17, 0, tzinfo=UTC))
+
+    journal.record([first, second])
+
+    assert (tmp_path / "logs" / "autococ-2026-07-31.log").read_text(encoding="utf-8").endswith(
+        "first\n"
+    )
+    assert (tmp_path / "logs" / "autococ-2026-08-01.log").read_text(encoding="utf-8").endswith(
+        "second\n"
+    )
+
+
+def test_record_keeps_only_recent_matching_regular_files(tmp_path: Path) -> None:
+    journal = ActivityJournal(tmp_path, local_timezone=VIETNAM)
+    journal.log_dir.mkdir(parents=True)
+    today = datetime.now(VIETNAM).date()
+    dated_files = [
+        journal.log_dir / f"autococ-{today - timedelta(days=offset):%Y-%m-%d}.log"
+        for offset in range(8)
+    ]
+    for path in dated_files:
+        path.write_text("old\n", encoding="utf-8")
+    unrelated = journal.log_dir / "keep.txt"
+    unrelated.write_text("keep", encoding="utf-8")
+    malformed = journal.log_dir / "autococ-not-a-date.log"
+    malformed.write_text("keep", encoding="utf-8")
+    directory = journal.log_dir / "autococ-2000-01-01.log"
+    directory.mkdir()
+    symlink = journal.log_dir / "autococ-2000-01-02.log"
+    try:
+        symlink.symlink_to(unrelated)
+    except OSError:
+        symlink = None
+
+    journal.record([_event("current")])
+
+    assert not dated_files[-1].exists()
+    assert all(path.exists() for path in dated_files[:-1])
+    assert unrelated.exists()
+    assert malformed.exists()
+    assert directory.is_dir()
+    if symlink is not None:
+        assert symlink.is_symlink()
+
+
+def test_rejects_non_positive_retention(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="retain_days"):
+        ActivityJournal(tmp_path, retain_days=0)
+
+
+def test_defaults_to_a_zone_aware_vietnam_timezone(tmp_path: Path) -> None:
+    journal = ActivityJournal(tmp_path)
+
+    line = journal.record([_event("default timezone")])[0]
+
+    assert line.startswith("[12:41:02] INFO")
+    assert journal._local_timezone.tzname(None) == "Asia/Ho_Chi_Minh"
+
+
+def test_record_reports_new_filesystem_errors_once_and_resets_after_success(tmp_path: Path) -> None:
+    journal = ActivityJournal(tmp_path, local_timezone=VIETNAM)
+    journal.log_dir.write_text("not a directory", encoding="utf-8")
+    event = _event("still visible")
+
+    first = journal.record([event])
+    second = journal.record([event])
+
+    assert len(first) == 2
+    assert "Cảnh báo nhật ký hoạt động" in first[-1]
+    assert second == (first[0],)
+
+    journal.log_dir.unlink()
+    assert journal.record([event]) == (first[0],)
+    log_file = next(journal.log_dir.glob("autococ-*.log"))
+    log_file.unlink()
+    journal.log_dir.rmdir()
+    journal.log_dir.write_text("not a directory", encoding="utf-8")
+
+    assert len(journal.record([event])) == 2

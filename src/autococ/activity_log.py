@@ -1,0 +1,186 @@
+"""Human-readable activity formatting and persistent daily journals."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable
+from datetime import date, datetime, timedelta, timezone, tzinfo
+from pathlib import Path
+from re import fullmatch
+from typing import Any
+
+from autococ.events import BotEvent, BotState
+
+MAX_ACTIVITY_LINES = 500
+
+_MAIN_VILLAGE_PHASES = {
+    "home_verified": "Đã xác nhận làng chính",
+    "waiting_army": "Đang chờ quân sẵn sàng",
+    "matchmaking": "Đang tìm đối thủ",
+    "army_review_confirmed": "Đã xác nhận quân đội",
+    "opponent_accepted": "Đối thủ đạt ngưỡng, chuẩn bị thả quân",
+    "battle_wait": "Đang chờ kết quả trận đấu",
+    "returned_home": "Đã trở về làng",
+}
+_CONTROLLER_MESSAGES = {
+    "Paused": "Đã tạm dừng",
+    "Resumed": "Đã tiếp tục",
+    "Stopping": "Đang dừng",
+    "Stopped": "Đã dừng",
+}
+_LOG_FILE_PATTERN = r"autococ-(\d{4}-\d{2}-\d{2})\.log"
+_DEPLOYMENT_ICON_PREFIX = "Missing or low-confidence deployment icon: "
+
+
+def format_activity_event(
+    event: BotEvent,
+    *,
+    local_timezone: tzinfo,
+) -> str:
+    """Format an immutable bot event as one complete, local-time display line."""
+    local_time = event.created_at.astimezone(local_timezone)
+    level = "ERROR" if event.state is BotState.ERROR else "INFO"
+    body = _format_event_body(event).replace("\r", " ").replace("\n", " ")
+    return f"[{local_time:%H:%M:%S}] {level:<5} {body}"
+
+
+class ActivityJournal:
+    """Append bot events to local-date UTF-8 files without interrupting the bot."""
+
+    def __init__(
+        self,
+        base_dir: Path,
+        *,
+        retain_days: int = 7,
+        local_timezone: tzinfo | None = None,
+    ) -> None:
+        if retain_days < 1:
+            raise ValueError("retain_days must be positive")
+        self.log_dir = base_dir / "logs"
+        self._retain_days = retain_days
+        self._local_timezone = local_timezone or timezone(
+            timedelta(hours=7), "Asia/Ho_Chi_Minh"
+        )
+        self._last_error: str | None = None
+
+    def record(self, events: Iterable[BotEvent]) -> tuple[str, ...]:
+        """Format and append events, returning a non-fatal warning on a new I/O error."""
+        materialized_events = tuple(events)
+        lines = tuple(
+            format_activity_event(event, local_timezone=self._local_timezone)
+            for event in materialized_events
+        )
+        grouped_lines: defaultdict[date, list[str]] = defaultdict(list)
+        for event, line in zip(materialized_events, lines, strict=True):
+            grouped_lines[event.created_at.astimezone(self._local_timezone).date()].append(line)
+
+        try:
+            self.log_dir.mkdir(parents=True, exist_ok=True)
+            for local_date, date_lines in grouped_lines.items():
+                path = self.log_dir / f"autococ-{local_date:%Y-%m-%d}.log"
+                with path.open("a", encoding="utf-8", newline="\n") as log_file:
+                    log_file.write("\n".join(date_lines) + "\n")
+            self._remove_expired_files()
+        except OSError as error:
+            fingerprint = str(error)
+            if fingerprint != self._last_error:
+                self._last_error = fingerprint
+                return (*lines, f"Cảnh báo nhật ký hoạt động: {fingerprint}")
+            return lines
+
+        self._last_error = None
+        return lines
+
+    def _remove_expired_files(self) -> None:
+        oldest_kept_date = datetime.now(self._local_timezone).date() - timedelta(
+            days=self._retain_days - 1
+        )
+        for path in self.log_dir.iterdir():
+            if path.is_symlink() or not path.is_file():
+                continue
+            match = fullmatch(_LOG_FILE_PATTERN, path.name)
+            if match is None:
+                continue
+            try:
+                file_date = date.fromisoformat(match.group(1))
+            except ValueError:
+                continue
+            if file_date < oldest_kept_date:
+                path.unlink()
+
+
+def _format_event_body(event: BotEvent) -> str:
+    message = event.message
+    if message.startswith(_DEPLOYMENT_ICON_PREFIX):
+        return "Không thể thả quân: không nhận diện được biểu tượng " + message.removeprefix(
+            _DEPLOYMENT_ICON_PREFIX
+        )
+    if message == "Main Village deployment_started":
+        return _format_deployment(event.details)
+    if message == "Main Village opponent_skipped":
+        skips = event.details.get("skips", "?")
+        return f"Bỏ qua đối thủ lần {skips}: {_format_resources(event.details)}"
+    if message == "Main Village opponent_accepted":
+        return f"{_MAIN_VILLAGE_PHASES['opponent_accepted']}: {_format_resources(event.details)}"
+    if message.startswith("Main Village "):
+        phase = message.removeprefix("Main Village ")
+        if phase in _MAIN_VILLAGE_PHASES:
+            return _MAIN_VILLAGE_PHASES[phase]
+    if message in _CONTROLLER_MESSAGES:
+        return _CONTROLLER_MESSAGES[message]
+    if message.startswith("Started "):
+        return "Đã bắt đầu " + message.removeprefix("Started ")
+    return _format_unknown(message, event.details)
+
+
+def _format_resources(details: dict[str, Any]) -> str:
+    resources = (
+        ("Vàng", "gold", "min_gold"),
+        ("Dầu", "elixir", "min_elixir"),
+        ("Dầu đen", "dark_elixir", "min_dark_elixir"),
+    )
+    values = [
+        f"{label} {_format_resource(details.get(value))}/{_format_resource(details.get(minimum))}"
+        for label, value, minimum in resources
+    ]
+    if "min_gold_elixir_sum" in details:
+        total = _sum_resources(details.get("gold"), details.get("elixir"))
+        values.append(
+            "Tổng vàng+dầu "
+            f"{_format_resource(total)}/{_format_resource(details.get('min_gold_elixir_sum'))}"
+        )
+    if "resource_confidence" in details:
+        confidence = details["resource_confidence"]
+        if isinstance(confidence, (float, int)):
+            values.append(f"độ tin cậy {confidence:.0%}")
+    return "; ".join(values)
+
+
+def _format_deployment(details: dict[str, Any]) -> str:
+    combo = details.get("combo", "không xác định")
+    direction = details.get("direction", "không xác định")
+    return f"Kiểm tra thả quân: combo {combo}, hướng {direction}"
+
+
+def _format_unknown(message: str, details: dict[str, Any]) -> str:
+    if not details:
+        return message
+    fields = "; ".join(f"{key}={details[key]}" for key in sorted(details))
+    return f"{message}: {fields}"
+
+
+def _format_resource(value: object) -> str:
+    if value is None:
+        return "không đọc được"
+    if isinstance(value, int):
+        return f"{value:,}".replace(",", ".")
+    return str(value)
+
+
+def _sum_resources(first: object, second: object) -> int | None:
+    if isinstance(first, int) and isinstance(second, int):
+        return first + second
+    return None
+
+
+__all__ = ["ActivityJournal", "MAX_ACTIVITY_LINES", "format_activity_event"]
