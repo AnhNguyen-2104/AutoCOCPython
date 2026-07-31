@@ -329,6 +329,28 @@ def test_controller_error_keeps_safe_non_technical_message_visible() -> None:
     assert line.endswith("Không tìm thấy làng chính")
 
 
+@pytest.mark.parametrize(
+    "raw_message",
+    [
+        "ADB connection exception: SECRET",
+        "adb command failed: SECRET",
+        "AdB transport timeout: SECRET",
+        "aDb daemon unavailable: SECRET",
+    ],
+)
+def test_controller_errors_redact_every_adb_variant_without_raw_suffix(
+    raw_message: str,
+) -> None:
+    line = format_activity_event(
+        _event(raw_message, state=BotState.ERROR),
+        local_timezone=VIETNAM,
+    )
+
+    assert line.endswith("Lệnh ADB thất bại")
+    assert raw_message not in line
+    assert "SECRET" not in line
+
+
 def test_formats_wrapped_deployment_safety_cause_without_truncation() -> None:
     message = (
         "Validated deployment could not be executed: "

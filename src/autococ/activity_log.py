@@ -305,8 +305,12 @@ def _redact_adb_output(body: str) -> str:
 
 def _redact_technical_error(body: str) -> str:
     normalized = body.casefold()
-    if normalized.startswith("adb command failed:"):
-        return body
+    if "adb" in normalized:
+        if any(
+            marker in normalized for marker in ("screencap", "capture", "screenshot", "png data")
+        ):
+            return "Không thể chụp màn hình thiết bị; bot đã dừng an toàn"
+        return "Lệnh ADB thất bại"
     if any(marker in normalized for marker in ("ocr", "digit recognition", "template recognition")):
         return "Không thể đọc thông tin trên màn hình; bot đã dừng an toàn"
     if "cv2.error" in normalized or "opencv" in normalized:
