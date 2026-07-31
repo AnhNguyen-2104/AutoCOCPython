@@ -10,6 +10,7 @@ from numpy.typing import NDArray
 
 from autococ.main_village.assets import MainVillageAssetRegistry
 from autococ.main_village.models import (
+    RESULT_RESOURCE_MIN_CONFIDENCE,
     MainObservation,
     MainScene,
     OpponentResources,
@@ -34,7 +35,6 @@ RESULT_ICON_WIDTH = 48
 RESULT_NUMBER_GAP = 8
 RESULT_NUMBER_WIDTH = 180
 RESULT_NUMBER_HALF_HEIGHT = 20
-RESULT_ANCHOR_MIN_CONFIDENCE = 0.85
 
 
 class ResourceDigitReader:
@@ -231,7 +231,7 @@ class ResultResourceReader:
         assets: MainVillageAssetRegistry,
         digit_reader: ResourceDigitReader,
         *,
-        min_confidence: float = 0.85,
+        min_confidence: float = RESULT_RESOURCE_MIN_CONFIDENCE,
     ) -> None:
         if not math.isfinite(min_confidence) or not 0.0 <= min_confidence <= 1.0:
             raise ValueError("min_confidence must be finite and between 0.0 and 1.0")
@@ -288,6 +288,11 @@ class ResultResourceReader:
                 number_left + round(RESULT_NUMBER_WIDTH * width_scale),
                 center_y + round(RESULT_NUMBER_HALF_HEIGHT * height_scale),
             )
+            if not (
+                panel.left <= number_rect.left < number_rect.right <= panel.right
+                and panel.top <= number_rect.top < number_rect.bottom <= panel.bottom
+            ):
+                return ResultResources.unreadable(confidence=anchor.score)
             reading = self._digit_reader.read_roi(frame, number_rect)
             if reading is None:
                 return ResultResources.unreadable(confidence=anchor.score)
@@ -318,7 +323,7 @@ class ResultResourceReader:
         anchors: list[Detection] = []
         while len(anchors) < 2:
             _, score, _, location = cv2.minMaxLoc(scores)
-            if score < RESULT_ANCHOR_MIN_CONFIDENCE:
+            if score < self._min_confidence:
                 break
             left, top = location
             anchors.append(

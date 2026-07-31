@@ -2,6 +2,7 @@ import hashlib
 import shutil
 from dataclasses import FrozenInstanceError
 from pathlib import Path
+from typing import cast
 
 import cv2
 import numpy as np
@@ -23,6 +24,8 @@ from autococ.main_village.vision import (
     ResourceDigitReader,
     ResultResourceReader,
 )
+from autococ.vision.geometry import Point, Rect
+from autococ.vision.templates import Detection
 
 PROJECT_ROOT = Path(__file__).parents[2]
 TEMPLATE_ROOT = PROJECT_ROOT / "assets" / "templates"
@@ -32,6 +35,35 @@ FIXTURE_HASHES = {
     "home_1600x900.png": "6909542793ef36132887c6b18d4b9fdddaaeaeaa06fcd137dabf98d76a4d50a9",
     "opponent_1600x900.png": "a063662a9fa2cf59b1ffc8484d3c52cd58eca885c4a154cbc56f5a8619e43d19",
 }
+
+
+class _RecordingDigitReader:
+    def __init__(self) -> None:
+        self.rois: list[Rect] = []
+
+    def read_roi(
+        self,
+        frame: np.ndarray,
+        rect: Rect,
+    ) -> tuple[int, list[float]]:
+        self.rois.append(rect)
+        return 1, [1.0]
+
+
+class _ScriptedAnchorResultReader(ResultResourceReader):
+    def __init__(self, digit_reader: _RecordingDigitReader, anchor: Detection) -> None:
+        super().__init__(
+            MainVillageAssetRegistry(TEMPLATE_ROOT),
+            cast(ResourceDigitReader, digit_reader),
+        )
+        self._scripted_anchor = anchor
+
+    def _find_anchors(
+        self,
+        panel: np.ndarray,
+        icon: np.ndarray,
+    ) -> list[Detection]:
+        return [self._scripted_anchor]
 
 
 def _png(frame: np.ndarray) -> bytes:
@@ -286,6 +318,29 @@ def test_result_reader_rejects_values_below_its_confidence_gate() -> None:
     assert candidates.is_readable
     assert 0.85 <= candidates.confidence < 0.9
     assert not reader.read(frame).is_readable
+
+
+@pytest.mark.parametrize(
+    "bounds",
+    [
+        Rect(-260, 100, -212, 150),
+        Rect(960, 100, 1008, 150),
+        Rect(100, -30, 148, 20),
+        Rect(100, 520, 148, 570),
+    ],
+    ids=["left", "right", "top", "bottom"],
+)
+def test_result_reader_rejects_numeric_roi_outside_result_panel_before_ocr(
+    bounds: Rect,
+) -> None:
+    digit_reader = _RecordingDigitReader()
+    anchor = Detection(score=1.0, center=Point(0, 0), bounds=bounds)
+    reader = _ScriptedAnchorResultReader(digit_reader, anchor)
+
+    result = reader.read(np.zeros((900, 1600, 3), dtype=np.uint8))
+
+    assert not result.is_readable
+    assert digit_reader.rois == []
 
 
 def test_result_reader_never_reuses_opponent_available_loot() -> None:

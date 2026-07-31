@@ -1,9 +1,12 @@
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from types import MappingProxyType
 
 from autococ.vision.geometry import Point
+
+RESULT_RESOURCE_MIN_CONFIDENCE = 0.85
 
 
 class MainScene(StrEnum):
@@ -64,6 +67,8 @@ class ResultResources:
             and self.elixir >= 0
             and self.dark_elixir is not None
             and self.dark_elixir >= 0
+            and math.isfinite(self.confidence)
+            and self.confidence >= RESULT_RESOURCE_MIN_CONFIDENCE
         )
 
 
