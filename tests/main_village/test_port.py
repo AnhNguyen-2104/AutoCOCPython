@@ -430,6 +430,66 @@ def test_wait_for_scene_departure_ignores_stale_scene_until_trusted_transition()
     assert token.waits == [2.0]
 
 
+def test_wait_for_scene_departure_ignores_low_confidence_non_opponent() -> None:
+    untrusted = frame(70)
+    transition = frame(71)
+    port, _, _, _ = port_for(
+        [
+            (untrusted, observation(MainScene.BATTLE, confidence=0.84)),
+            (transition, observation(MainScene.MATCH_MENU)),
+        ]
+    )
+    token = FakeToken()
+
+    matched = port.wait_for_scene_departure(
+        token,
+        MainScene.OPPONENT,
+        timeout_s=2.5,
+    )
+
+    assert matched.scene is MainScene.MATCH_MENU
+    assert token.waits == [2.0]
+
+
+def test_wait_for_scene_departure_cancellation_stops_before_the_next_capture() -> None:
+    stale = frame(72)
+    port, session, _, _ = port_for([(stale, observation(MainScene.OPPONENT))])
+    token = FakeToken(cancel_after_wait=True)
+
+    with pytest.raises(RuntimeError, match="cancelled"):
+        port.wait_for_scene_departure(
+            token,
+            MainScene.OPPONENT,
+            timeout_s=2.5,
+        )
+
+    assert token.waits == [2.0]
+    assert list(session.frames) == []
+
+
+def test_wait_for_scene_departure_timeout_has_bounded_waits() -> None:
+    first = frame(73)
+    second = frame(74)
+    third = frame(75)
+    port, _, _, _ = port_for(
+        [
+            (first, observation(MainScene.OPPONENT)),
+            (second, observation(MainScene.OPPONENT)),
+            (third, observation(MainScene.OPPONENT)),
+        ]
+    )
+    token = FakeToken()
+
+    with pytest.raises(SafetyStop, match="Timed out waiting for departure"):
+        port.wait_for_scene_departure(
+            token,
+            MainScene.OPPONENT,
+            timeout_s=3.0,
+        )
+
+    assert token.waits == [2.0, 1.0]
+
+
 def test_polling_cancellation_stops_before_the_next_capture() -> None:
     first = frame(33)
     port, session, _, _ = port_for([(first, observation(MainScene.MATCH_MENU))])
