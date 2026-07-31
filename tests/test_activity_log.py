@@ -284,6 +284,51 @@ def test_formats_errors_without_truncation_and_keeps_unknown_messages_visible() 
     )
 
 
+@pytest.mark.parametrize(
+    ("raw_message", "safe_message"),
+    [
+        (
+            "ADB screencap did not return PNG data",
+            "Không thể chụp màn hình thiết bị; bot đã dừng an toàn",
+        ),
+        (
+            "ADB capture exception: SECRET",
+            "Không thể chụp màn hình thiết bị; bot đã dừng an toàn",
+        ),
+        ("cv2.error: assertion failed SECRET", "Không thể xử lý hình ảnh; bot đã dừng an toàn"),
+        (
+            "OpenCV image decode exception: SECRET",
+            "Không thể xử lý hình ảnh; bot đã dừng an toàn",
+        ),
+        (
+            "OCR digit/template recognition exception: SECRET",
+            "Không thể đọc thông tin trên màn hình; bot đã dừng an toàn",
+        ),
+    ],
+)
+def test_controller_errors_redact_raw_capture_cv_and_ocr_exceptions(
+    raw_message: str,
+    safe_message: str,
+) -> None:
+    line = format_activity_event(
+        _event(raw_message, state=BotState.ERROR),
+        local_timezone=VIETNAM,
+    )
+
+    assert safe_message in line
+    assert raw_message not in line
+    assert "SECRET" not in line
+
+
+def test_controller_error_keeps_safe_non_technical_message_visible() -> None:
+    line = format_activity_event(
+        _event("Không tìm thấy làng chính", state=BotState.ERROR),
+        local_timezone=VIETNAM,
+    )
+
+    assert line.endswith("Không tìm thấy làng chính")
+
+
 def test_formats_wrapped_deployment_safety_cause_without_truncation() -> None:
     message = (
         "Validated deployment could not be executed: "

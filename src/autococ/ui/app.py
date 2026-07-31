@@ -36,6 +36,7 @@ MAX_EVENTS_PER_TICK = 25
 MAX_EVENT_MESSAGE_CHARS = 40
 DEVICE_SCAN_HEARTBEAT_MS = 5000
 DEPLOYMENT_DIRECTIONS = tuple(direction.value for direction in Direction)
+SESSION_LOOT_FIELDS = ("gold", "elixir", "dark_elixir")
 RuntimeFactory = Callable[[DeviceSession, AppConfig, EventBus], AutomationRuntime]
 SCANNING_LABEL = "Đang quét…"
 NO_DEVICES_LABEL = "Không tìm thấy MuMu online"
@@ -67,6 +68,7 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self._device_endpoints: tuple[str, ...] = ()
         self._device_scan = DeviceScanCoordinator(self.view_model.refresh_online_devices)
         self.resource_variables: dict[str, ctk.StringVar] = {}
+        self.session_loot = {name: 0 for name in SESSION_LOOT_FIELDS}
         self.session_loot_variables: dict[str, ctk.StringVar] = {}
         self.title("COC Auto Python")
         self.geometry("1500x880")
@@ -233,8 +235,8 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             anchor="w", padx=10, pady=(8, 4)
         )
         self.session_loot_variables = {
-            name: ctk.StringVar(value="0")
-            for name in ("gold", "elixir", "dark_elixir")
+            name: ctk.StringVar(value=AutoCOCApp._format_session_loot(self.session_loot[name]))
+            for name in SESSION_LOOT_FIELDS
         }
         for label, name in (("Vàng", "gold"), ("Dầu", "elixir"), ("Dầu đen", "dark_elixir")):
             row = ctk.CTkFrame(session_loot, fg_color="transparent")
@@ -543,9 +545,9 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             self.view_model.snapshot_config(),
             self.event_bus,
         )
+        self.controller.start(self.view_model.config.selected_mode, runtime.worker)
         if self.view_model.config.selected_mode is BotMode.MAIN_VILLAGE:
             AutoCOCApp._reset_session_loot(self)
-        self.controller.start(self.view_model.config.selected_mode, runtime.worker)
         self._start_requested = True
         AutoCOCApp._sync_runtime_controls(self)
 
@@ -726,8 +728,9 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
         self._schedule_refresh()
 
     def _reset_session_loot(self) -> None:
-        for variable in getattr(self, "session_loot_variables", {}).values():
-            variable.set("0")
+        for name in SESSION_LOOT_FIELDS:
+            self.session_loot[name] = 0
+        AutoCOCApp._render_session_loot(self)
 
     def _apply_session_loot_event(self, event: BotEvent) -> None:
         phase = event.details.get("phase")
@@ -736,12 +739,22 @@ class AutoCOCApp(ctk.CTk):  # type: ignore[misc]
             return
         if phase != "session_loot_updated":
             return
-        for name in ("gold", "elixir", "dark_elixir"):
+        for name in SESSION_LOOT_FIELDS:
             value = event.details.get(name)
             if isinstance(value, int) and not isinstance(value, bool):
-                variable = getattr(self, "session_loot_variables", {}).get(name)
-                if variable is not None:
-                    variable.set(f"{value:,}".replace(",", "."))
+                self.session_loot[name] = value
+        AutoCOCApp._render_session_loot(self)
+
+    def _render_session_loot(self) -> None:
+        variables = getattr(self, "session_loot_variables", {})
+        for name in SESSION_LOOT_FIELDS:
+            variable = variables.get(name)
+            if variable is not None:
+                variable.set(AutoCOCApp._format_session_loot(self.session_loot[name]))
+
+    @staticmethod
+    def _format_session_loot(value: int) -> str:
+        return f"{value:,}".replace(",", ".")
 
     @staticmethod
     def _format_event_message(message: str) -> str:

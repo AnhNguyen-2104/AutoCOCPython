@@ -125,6 +125,8 @@ def app_for(
             _bot_state=state,
             _start_requested=False,
             _stop_requested=False,
+            session_loot={"gold": 0, "elixir": 0, "dark_elixir": 0},
+            session_loot_variables={},
             _closed=False,
             _device_scan=SimpleNamespace(close=lambda: None),
             _cancel_refresh=lambda: None,
@@ -245,6 +247,7 @@ def test_main_village_uses_one_battle_checkbox_and_normalizes_saved_value(
 def test_successful_main_village_start_resets_session_loot() -> None:
     app, _controller = app_for(verified_session=object(), allow_live_input=True)
     variables = {name: RecordingVariable("999") for name in ("gold", "elixir", "dark_elixir")}
+    app.session_loot = {"gold": 999, "elixir": 999, "dark_elixir": 999}
     app.session_loot_variables = variables
 
     AutoCOCApp._start(app)
@@ -254,6 +257,25 @@ def test_successful_main_village_start_resets_session_loot() -> None:
         "elixir": "0",
         "dark_elixir": "0",
     }
+    assert app.session_loot == {"gold": 0, "elixir": 0, "dark_elixir": 0}
+
+
+def test_failed_main_village_start_preserves_session_loot() -> None:
+    app, _controller = app_for(verified_session=object(), allow_live_input=True)
+    app.session_loot = {"gold": 10, "elixir": 20, "dark_elixir": 3}
+    app.session_loot_variables = {
+        name: RecordingVariable(str(value)) for name, value in app.session_loot.items()
+    }
+
+    def fail_start(_mode: BotMode, _worker: object) -> None:
+        raise RuntimeError("start failed")
+
+    app.controller.start = fail_start
+
+    with pytest.raises(RuntimeError, match="start failed"):
+        AutoCOCApp._start(app)
+
+    assert app.session_loot == {"gold": 10, "elixir": 20, "dark_elixir": 3}
 
 
 def test_pause_control_resumes_when_controller_is_paused() -> None:

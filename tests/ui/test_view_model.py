@@ -879,6 +879,7 @@ def test_app_event_drain_resets_and_displays_transient_session_loot() -> None:
             activity_journal=RecordingJournal(()),
             _activity_lines=deque(maxlen=500),
             activity_textbox=RecordingActivityBox(),
+            session_loot={"gold": 9_999, "elixir": 9_999, "dark_elixir": 9_999},
             session_loot_variables=totals,
             view_model=SimpleNamespace(
                 status="Đã kết nối",
@@ -909,6 +910,7 @@ def test_app_event_drain_resets_and_displays_transient_session_loot() -> None:
         "elixir": "0",
         "dark_elixir": "0",
     }
+    assert app.session_loot == {"gold": 0, "elixir": 0, "dark_elixir": 0}
 
     events.publish(
         BotEvent(
@@ -929,6 +931,140 @@ def test_app_event_drain_resets_and_displays_transient_session_loot() -> None:
         "gold": "1.234.567",
         "elixir": "98.765",
         "dark_elixir": "432",
+    }
+    assert app.session_loot == {
+        "gold": 1_234_567,
+        "elixir": 98_765,
+        "dark_elixir": 432,
+    }
+
+
+def test_session_loot_survives_mode_page_rebuild_until_run_started(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import autococ.ui.app as app_module
+
+    class Variable:
+        def __init__(self, value: object) -> None:
+            self.value = value
+
+        def get(self) -> object:
+            return self.value
+
+        def set(self, value: object) -> None:
+            self.value = value
+
+    class Widget:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            self.contents = ""
+
+        def configure(self, **_kwargs: object) -> None:
+            pass
+
+        def delete(self, _start: str, _end: str) -> None:
+            self.contents = ""
+
+        def destroy(self) -> None:
+            pass
+
+        def grid(self, **_kwargs: object) -> None:
+            pass
+
+        def grid_columnconfigure(self, *_args: object, **_kwargs: object) -> None:
+            pass
+
+        def grid_rowconfigure(self, *_args: object, **_kwargs: object) -> None:
+            pass
+
+        def insert(self, _position: str, text: str) -> None:
+            self.contents += text
+
+        def pack(self, **_kwargs: object) -> None:
+            pass
+
+        def see(self, _position: str) -> None:
+            pass
+
+        def winfo_children(self) -> list["Widget"]:
+            return []
+
+    controls = SimpleNamespace(
+        CTkButton=Widget,
+        CTkFrame=Widget,
+        CTkLabel=Widget,
+        CTkScrollableFrame=Widget,
+        CTkTextbox=Widget,
+        StringVar=Variable,
+    )
+    monkeypatch.setattr(app_module, "ctk", controls)
+    config = SimpleNamespace(selected_mode=BotMode.MAIN_VILLAGE)
+    app = cast(
+        AutoCOCApp,
+        SimpleNamespace(
+            page=Widget(),
+            view_model=SimpleNamespace(config=config),
+            _activity_lines=deque(maxlen=500),
+            session_loot={"gold": 0, "elixir": 0, "dark_elixir": 0},
+            session_loot_variables={},
+            _capture=lambda: None,
+            _clear_activity_display=lambda: None,
+            _open_log_directory=lambda: None,
+            _label_for_mode=AutoCOCApp._label_for_mode,
+            _mode_message=AutoCOCApp._mode_message,
+            _build_connection_settings=lambda _parent: None,
+            _build_resource_settings=lambda _parent: None,
+            _build_builder_base_settings=lambda _parent: None,
+            _build_wall_settings=lambda _parent, _mode: None,
+            _build_monitor=lambda: AutoCOCApp._build_monitor(app),
+        ),
+    )
+
+    AutoCOCApp._render_mode_page(app)
+    AutoCOCApp._apply_session_loot_event(
+        app,
+        BotEvent(
+            state=BotState.RUNNING,
+            message="Main Village session_loot_updated",
+            details={
+                "phase": "session_loot_updated",
+                "gold": 1_234,
+                "elixir": 5_678,
+                "dark_elixir": 90,
+                "completed_battles": 1,
+            },
+        ),
+    )
+    assert app.session_loot == {"gold": 1_234, "elixir": 5_678, "dark_elixir": 90}
+
+    config.selected_mode = BotMode.CLAN_GAMES
+    AutoCOCApp._render_mode_page(app)
+    config.selected_mode = BotMode.MAIN_VILLAGE
+    AutoCOCApp._render_mode_page(app)
+
+    assert {name: variable.get() for name, variable in app.session_loot_variables.items()} == {
+        "gold": "1.234",
+        "elixir": "5.678",
+        "dark_elixir": "90",
+    }
+
+    AutoCOCApp._apply_session_loot_event(
+        app,
+        BotEvent(
+            state=BotState.RUNNING,
+            message="Main Village run_started",
+            details={"phase": "run_started", "one_battle": False},
+        ),
+    )
+    config.selected_mode = BotMode.CLAN_GAMES
+    AutoCOCApp._render_mode_page(app)
+    config.selected_mode = BotMode.MAIN_VILLAGE
+    AutoCOCApp._render_mode_page(app)
+
+    assert app.session_loot == {"gold": 0, "elixir": 0, "dark_elixir": 0}
+    assert {name: variable.get() for name, variable in app.session_loot_variables.items()} == {
+        "gold": "0",
+        "elixir": "0",
+        "dark_elixir": "0",
     }
 
 

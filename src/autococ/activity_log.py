@@ -59,7 +59,10 @@ def format_activity_event(
     """Format an immutable bot event as one complete, local-time display line."""
     local_time = event.created_at.astimezone(local_timezone)
     level = "ERROR" if event.state is BotState.ERROR else "INFO"
-    body = _redact_adb_output(_format_event_body(event)).replace("\r", " ").replace("\n", " ")
+    body = _format_event_body(event)
+    if event.state is BotState.ERROR:
+        body = _redact_technical_error(body)
+    body = _redact_adb_output(body).replace("\r", " ").replace("\n", " ")
     return f"[{local_time:%H:%M:%S}] {level:<5} {body}"
 
 
@@ -298,6 +301,29 @@ def _redact_adb_output(body: str) -> str:
         return body
     prefix, _, _raw_output = body.partition(marker)
     return f"{prefix}Lệnh ADB thất bại"
+
+
+def _redact_technical_error(body: str) -> str:
+    normalized = body.casefold()
+    if normalized.startswith("adb command failed:"):
+        return body
+    if any(marker in normalized for marker in ("ocr", "digit recognition", "template recognition")):
+        return "Không thể đọc thông tin trên màn hình; bot đã dừng an toàn"
+    if "cv2.error" in normalized or "opencv" in normalized:
+        return "Không thể xử lý hình ảnh; bot đã dừng an toàn"
+    if any(
+        marker in normalized
+        for marker in (
+            "adb screencap",
+            "screencap",
+            "screen capture",
+            "capture",
+            "screenshot",
+            "png data",
+        )
+    ):
+        return "Không thể chụp màn hình thiết bị; bot đã dừng an toàn"
+    return body
 
 
 def _format_resource(value: object) -> str:

@@ -614,6 +614,7 @@ def test_monitor_builds_a_read_only_activity_log_and_its_controls(
                 config=SimpleNamespace(selected_mode=BotMode.CLAN_GAMES)
             ),
             _activity_lines=deque(("restored line",), maxlen=500),
+            session_loot={"gold": 0, "elixir": 0, "dark_elixir": 0},
             _capture=lambda: None,
             _clear_activity_display=lambda: None,
             _open_log_directory=lambda: None,
