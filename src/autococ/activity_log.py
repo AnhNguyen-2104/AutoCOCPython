@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import stat
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta, timezone, tzinfo
@@ -30,6 +31,9 @@ _CONTROLLER_MESSAGES = {
 }
 _LOG_FILE_PATTERN = r"autococ-(\d{4}-\d{2}-\d{2})\.log"
 _DEPLOYMENT_ICON_PREFIX = "Missing or low-confidence deployment icon: "
+_WRAPPED_DEPLOYMENT_ICON_PREFIX = (
+    "Validated deployment could not be executed: " + _DEPLOYMENT_ICON_PREFIX
+)
 
 
 def format_activity_event(
@@ -40,7 +44,7 @@ def format_activity_event(
     """Format an immutable bot event as one complete, local-time display line."""
     local_time = event.created_at.astimezone(local_timezone)
     level = "ERROR" if event.state is BotState.ERROR else "INFO"
-    body = _format_event_body(event).replace("\r", " ").replace("\n", " ")
+    body = _redact_adb_output(_format_event_body(event)).replace("\r", " ").replace("\n", " ")
     return f"[{local_time:%H:%M:%S}] {level:<5} {body}"
 
 
@@ -75,7 +79,9 @@ class ActivityJournal:
             grouped_lines[event.created_at.astimezone(self._local_timezone).date()].append(line)
 
         try:
+            self._reject_linked_log_root()
             self.log_dir.mkdir(parents=True, exist_ok=True)
+            self._reject_linked_log_root()
             for local_date, date_lines in grouped_lines.items():
                 path = self.log_dir / f"autococ-{local_date:%Y-%m-%d}.log"
                 with path.open("a", encoding="utf-8", newline="\n") as log_file:
@@ -90,6 +96,17 @@ class ActivityJournal:
 
         self._last_error = None
         return lines
+
+    def _reject_linked_log_root(self) -> None:
+        if self.log_dir.is_symlink() or self.log_dir.is_junction():
+            raise OSError("Linked or reparse-point log directory is not allowed")
+        try:
+            attributes = getattr(self.log_dir.lstat(), "st_file_attributes", 0)
+        except FileNotFoundError:
+            return
+        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        if attributes & reparse_flag:
+            raise OSError("Linked or reparse-point log directory is not allowed")
 
     def _remove_expired_files(self) -> None:
         oldest_kept_date = datetime.now(self._local_timezone).date() - timedelta(
@@ -111,10 +128,11 @@ class ActivityJournal:
 
 def _format_event_body(event: BotEvent) -> str:
     message = event.message
-    if message.startswith(_DEPLOYMENT_ICON_PREFIX):
-        return "Không thể thả quân: không nhận diện được biểu tượng " + message.removeprefix(
-            _DEPLOYMENT_ICON_PREFIX
-        )
+    for prefix in (_WRAPPED_DEPLOYMENT_ICON_PREFIX, _DEPLOYMENT_ICON_PREFIX):
+        if message.startswith(prefix):
+            return "Không thể thả quân: không nhận diện được biểu tượng " + message.removeprefix(
+                prefix
+            )
     if message == "Main Village deployment_started":
         return _format_deployment(event.details)
     if message == "Main Village opponent_skipped":
@@ -167,6 +185,14 @@ def _format_unknown(message: str, details: dict[str, Any]) -> str:
         return message
     fields = "; ".join(f"{key}={details[key]}" for key in sorted(details))
     return f"{message}: {fields}"
+
+
+def _redact_adb_output(body: str) -> str:
+    marker = "ADB command failed:"
+    if marker not in body:
+        return body
+    prefix, _, _raw_output = body.partition(marker)
+    return f"{prefix}Lệnh ADB thất bại"
 
 
 def _format_resource(value: object) -> str:

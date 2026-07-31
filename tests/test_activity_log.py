@@ -1,10 +1,15 @@
+import os
+import subprocess
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from autococ.activity_log import ActivityJournal, format_activity_event
-from autococ.events import BotEvent, BotState
+from autococ.adb.runner import AdbRunner, CommandResult
+from autococ.controller import BotController
+from autococ.domain import BotMode
+from autococ.events import BotEvent, BotState, EventBus
 
 VIETNAM = timezone(timedelta(hours=7))
 
@@ -101,13 +106,54 @@ def test_formats_errors_without_truncation_and_keeps_unknown_messages_visible() 
 def test_formats_wrapped_deployment_safety_cause_without_truncation() -> None:
     message = (
         "Validated deployment could not be executed: "
-        "Missing or low-confidence deployment icon: dragon.png"
+        "Missing or low-confidence deployment icon: dragon.png\nRetry manually"
     )
 
     line = format_activity_event(_event(message, state=BotState.ERROR), local_timezone=VIETNAM)
 
-    assert line.endswith(message)
+    assert line == (
+        "[12:41:02] ERROR Không thể thả quân: "
+        "không nhận diện được biểu tượng dragon.png Retry manually"
+    )
+    assert "Validated deployment could not be executed" not in line
     assert "..." not in line
+
+
+@pytest.mark.parametrize("raw_channel", ["stdout", "stderr"])
+def test_journal_redacts_raw_adb_output_without_changing_controller_event(
+    tmp_path: Path,
+    raw_channel: str,
+) -> None:
+    secret = f"{raw_channel.upper()}_SECRET"
+    raw_output = f"{secret}\nraw second line"
+
+    def execute(_args: list[str], _timeout: float) -> CommandResult:
+        return CommandResult(
+            returncode=1,
+            stdout=raw_output if raw_channel == "stdout" else "",
+            stderr=raw_output if raw_channel == "stderr" else "",
+        )
+
+    events = EventBus()
+    controller = BotController(events)
+    runner = AdbRunner(Path("fake-adb"), execute=execute)
+    controller.start(
+        BotMode.MAIN_VILLAGE,
+        lambda _mode, _token: runner.connect("127.0.0.1:7555"),
+    )
+    controller.join(timeout=1)
+    recorded_events = events.drain()
+    controller_error = next(event for event in recorded_events if event.state is BotState.ERROR)
+    assert controller_error.message == f"ADB command failed: {raw_output}"
+
+    journal = ActivityJournal(tmp_path, local_timezone=VIETNAM)
+    lines = journal.record(recorded_events)
+    persisted = next(journal.log_dir.glob("autococ-*.log")).read_text(encoding="utf-8")
+
+    for output in (secret, "raw second line"):
+        assert output not in "\n".join(lines)
+        assert output not in persisted
+    assert any("ADB" in line and "thất bại" in line for line in lines)
 
 
 def test_record_appends_daily_utf8_lines_in_event_order(tmp_path: Path) -> None:
@@ -169,6 +215,41 @@ def test_record_keeps_only_recent_matching_regular_files(tmp_path: Path) -> None
     assert directory.is_dir()
     if symlink is not None:
         assert symlink.is_symlink()
+
+
+def test_record_rejects_linked_log_root_without_touching_external_files(tmp_path: Path) -> None:
+    base_dir = tmp_path / "base"
+    external_dir = tmp_path / "external"
+    base_dir.mkdir()
+    external_dir.mkdir()
+    external_log = external_dir / "autococ-2000-01-01.log"
+    external_log.write_text("must remain\n", encoding="utf-8")
+    linked_log_dir = base_dir / "logs"
+    if os.name == "nt":
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(linked_log_dir), str(external_dir)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        assert linked_log_dir.is_junction()
+    else:
+        linked_log_dir.symlink_to(external_dir, target_is_directory=True)
+        assert linked_log_dir.is_symlink()
+
+    try:
+        journal = ActivityJournal(base_dir, local_timezone=VIETNAM)
+        lines = journal.record([_event("must stay visible")])
+
+        assert len(lines) == 2
+        assert "Cảnh báo nhật ký hoạt động" in lines[-1]
+        assert external_log.read_text(encoding="utf-8") == "must remain\n"
+        assert list(external_dir.iterdir()) == [external_log]
+    finally:
+        if os.name == "nt":
+            linked_log_dir.rmdir()
+        else:
+            linked_log_dir.unlink()
 
 
 def test_rejects_non_positive_retention(tmp_path: Path) -> None:
