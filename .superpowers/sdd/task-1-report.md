@@ -94,7 +94,7 @@ Result: exit `0`; `36 passed in 0.45s`.
 
 ## Trusted Home Deployment Stop Coverage
 
-Added `test_trusted_home_causes_zero_deployment_input` to verify a trusted, above-threshold `HOME` observation is rejected by `deploy()` with the `opponent or battle` diagnostic before any input or deployment work. The regression asserts zero taps, zero Back actions, zero catalog calls, and zero executor calls.
+Added `test_trusted_home_causes_zero_deployment_input` to verify a trusted, above-threshold `HOME` observation is rejected by `deploy()` with the `opponent or battle` diagnostic before any input or deployment work. The regression asserts zero taps, zero Back actions, zero builtin/custom catalog calls, and zero executor calls.
 
 Ran:
 
