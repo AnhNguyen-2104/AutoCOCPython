@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
@@ -11,6 +12,7 @@ import pytest
 from autococ.config.models import MainVillageSettings
 from autococ.deployment.executor import DeploymentSafetyError
 from autococ.deployment.models import DeploymentProgram, Direction
+from autococ.events import EventBus
 from autococ.main_village.models import (
     MainObservation,
     MainScene,
@@ -26,6 +28,7 @@ from autococ.vision.geometry import Point
 class FakeToken:
     cancelled: bool = False
     cancel_after_wait: bool = False
+    cancel_after_wait_count: int | None = None
     waits: list[float] = field(default_factory=list)
 
     def checkpoint(self) -> None:
@@ -35,17 +38,28 @@ class FakeToken:
     def wait(self, seconds: float) -> None:
         self.checkpoint()
         self.waits.append(seconds)
-        self.cancelled = self.cancel_after_wait
+        self.cancelled = self.cancel_after_wait or (
+            self.cancel_after_wait_count == len(self.waits)
+        )
 
 
 @dataclass
 class FakeSession:
     frames: deque[bytes]
+    serial: str = "127.0.0.1:16384"
     taps: list[tuple[int, int]] = field(default_factory=list)
+    pinches: list[tuple[int, int]] = field(default_factory=list)
+    operations: list[str] = field(default_factory=list)
     backs: int = 0
 
     def capture_png(self) -> bytes:
+        self.operations.append("capture")
         return self.frames.popleft()
+
+    def pinch_in(self, token: FakeToken, *, percent: int = 80, steps: int = 10) -> None:
+        token.checkpoint()
+        self.pinches.append((percent, steps))
+        self.operations.append("pinch")
 
     def tap(self, token: FakeToken, x: int, y: int) -> None:
         token.checkpoint()
@@ -87,11 +101,21 @@ class FakeCatalog:
 
 @dataclass
 class FakeExecutor:
+    operations: list[str]
     calls: list[tuple[DeploymentProgram, tuple[int, int]]] = field(default_factory=list)
+    observer: Callable[[str], None] | None = None
     error: Exception | None = None
 
-    def execute(self, candidate: DeploymentProgram, frame: np.ndarray, token: FakeToken) -> None:
+    def execute(
+        self,
+        candidate: DeploymentProgram,
+        frame: np.ndarray,
+        token: FakeToken,
+        action_observer: Callable[[str], None] | None = None,
+    ) -> None:
         token.checkpoint()
+        self.operations.append("execute")
+        self.observer = action_observer
         self.calls.append((candidate, (frame.shape[1], frame.shape[0])))
         if self.error is not None:
             raise self.error
@@ -133,12 +157,13 @@ def port_for(
     scripted: list[tuple[bytes, MainObservation]],
     *,
     settings: MainVillageSettings | None = None,
-) -> tuple[MainVillageDevicePort, FakeSession, FakeCatalog, FakeExecutor]:
+) -> tuple[MainVillageDevicePort, FakeSession, FakeCatalog, FakeExecutor, EventBus]:
     frames = deque(item[0] for item in scripted)
     vision = FakeVision(dict(scripted))
     session = FakeSession(frames)
     catalog = FakeCatalog()
-    executor = FakeExecutor()
+    executor = FakeExecutor(session.operations)
+    events = EventBus()
     return (
         MainVillageDevicePort(
             session,
@@ -147,16 +172,18 @@ def port_for(
             executor,
             settings or MainVillageSettings(),
             Direction.TOP_RIGHT,
+            events,
         ),
         session,
         catalog,
         executor,
+        events,
     )
 
 
 def test_home_clicks_only_its_matched_attack_center() -> None:
     png = frame(1)
-    port, session, _, _ = port_for(
+    port, session, _, _, _ = port_for(
         [(png, observation(MainScene.HOME, centers={"home_attack": Point(31, 41)}))]
     )
 
@@ -167,7 +194,7 @@ def test_home_clicks_only_its_matched_attack_center() -> None:
 
 def test_match_menu_clicks_only_its_matched_find_center() -> None:
     png = frame(2)
-    port, session, _, _ = port_for(
+    port, session, _, _, _ = port_for(
         [(png, observation(MainScene.MATCH_MENU, centers={"match_find": Point(32, 42)}))]
     )
 
@@ -178,7 +205,7 @@ def test_match_menu_clicks_only_its_matched_find_center() -> None:
 
 def test_confirmed_disabled_find_uses_typed_back_only_from_match_menu() -> None:
     png = frame(3)
-    port, session, _, _ = port_for(
+    port, session, _, _, _ = port_for(
         [
             (
                 png,
@@ -199,7 +226,7 @@ def test_confirmed_disabled_find_uses_typed_back_only_from_match_menu() -> None:
 
 def test_match_menu_without_a_confirmed_find_state_fails_closed_without_back() -> None:
     png = frame(31)
-    port, session, _, _ = port_for(
+    port, session, _, _, _ = port_for(
         [(png, observation(MainScene.MATCH_MENU, centers={}, find_match_available=False))]
     )
 
@@ -212,7 +239,7 @@ def test_match_menu_without_a_confirmed_find_state_fails_closed_without_back() -
 
 def test_rejected_opponent_clicks_only_its_matched_next_center() -> None:
     png = frame(4)
-    port, session, _, _ = port_for(
+    port, session, _, _, _ = port_for(
         [(png, observation(MainScene.OPPONENT, centers={"opponent_next": Point(33, 43)}))]
     )
 
@@ -221,23 +248,46 @@ def test_rejected_opponent_clicks_only_its_matched_next_center() -> None:
     assert session.taps == [(33, 43)]
 
 
-def test_accepted_opponent_loads_explicit_direction_and_executes_validated_program() -> None:
-    png = frame(5)
-    port, session, catalog, executor = port_for(
-        [(png, observation(MainScene.OPPONENT, centers={"opponent_next": Point(34, 44)}))]
+def test_deploy_zooms_twice_settles_recaptures_then_executes() -> None:
+    before = frame(5)
+    after = frame(6)
+    port, session, catalog, executor, events = port_for(
+        [
+            (before, observation(MainScene.OPPONENT)),
+            (after, observation(MainScene.OPPONENT)),
+        ]
     )
+    token = FakeToken()
 
-    port.deploy(FakeToken())
+    port.deploy(token)
 
+    assert session.pinches == [(80, 10), (80, 10)]
+    assert token.waits[:2] == [0.35, 1.0]
+    assert session.operations == ["capture", "pinch", "pinch", "capture", "execute"]
     assert session.taps == []
     assert catalog.builtin_calls == [("electro_dragon", Direction.TOP_RIGHT)]
     assert executor.calls == [(program(), (160, 90))]
+    assert executor.observer is not None
+    executor.observer("siege")
+    published = events.drain()
+    assert [event.message for event in published] == [
+        "Main Village zoom_started",
+        "Main Village zoom_completed",
+        "Main Village deployment_category",
+    ]
+    assert published[0].details["serial"] == session.serial
+    assert published[1].details["serial"] == session.serial
+    assert published[2].details["category"] == "siege"
 
 
 def test_active_battle_loads_explicit_direction_and_executes_validated_program() -> None:
-    png = frame(55)
-    port, session, catalog, executor = port_for(
-        [(png, observation(MainScene.BATTLE))]
+    before = frame(55)
+    after = frame(56)
+    port, session, catalog, executor, _ = port_for(
+        [
+            (before, observation(MainScene.BATTLE)),
+            (after, observation(MainScene.BATTLE)),
+        ]
     )
 
     port.deploy(FakeToken())
@@ -248,8 +298,14 @@ def test_active_battle_loads_explicit_direction_and_executes_validated_program()
 
 
 def test_deployment_safety_error_keeps_the_safe_cause_without_device_input() -> None:
-    png = frame(58)
-    port, session, _, executor = port_for([(png, observation(MainScene.OPPONENT))])
+    before = frame(58)
+    after = frame(59)
+    port, session, _, executor, _ = port_for(
+        [
+            (before, observation(MainScene.OPPONENT)),
+            (after, observation(MainScene.OPPONENT)),
+        ]
+    )
     executor.error = DeploymentSafetyError("Missing or low-confidence deployment icon: dragon.png")
 
     with pytest.raises(
@@ -263,9 +319,69 @@ def test_deployment_safety_error_keeps_the_safe_cause_without_device_input() -> 
     assert session.backs == 0
 
 
+def test_untrusted_post_zoom_scene_fails_before_executor_or_map_taps() -> None:
+    before = frame(7)
+    after = frame(8)
+    port, session, catalog, executor, _events = port_for(
+        [
+            (before, observation(MainScene.OPPONENT)),
+            (after, observation(MainScene.HOME)),
+        ]
+    )
+
+    with pytest.raises(SafetyStop, match="post-zoom"):
+        port.deploy(FakeToken())
+
+    assert catalog.builtin_calls == []
+    assert executor.calls == []
+    assert session.taps == []
+
+
+def test_cancellation_after_first_zoom_wait_stops_before_second_pinch() -> None:
+    before = frame(9)
+    after = frame(10)
+    port, session, catalog, executor, _ = port_for(
+        [
+            (before, observation(MainScene.OPPONENT)),
+            (after, observation(MainScene.OPPONENT)),
+        ]
+    )
+    token = FakeToken(cancel_after_wait=True)
+
+    with pytest.raises(RuntimeError, match="cancelled"):
+        port.deploy(token)
+
+    assert session.operations == ["capture", "pinch"]
+    assert list(session.frames) == [after]
+    assert catalog.builtin_calls == []
+    assert executor.calls == []
+    assert session.taps == []
+
+
+def test_cancellation_after_final_zoom_wait_stops_before_post_zoom_capture() -> None:
+    before = frame(11)
+    after = frame(12)
+    port, session, catalog, executor, _ = port_for(
+        [
+            (before, observation(MainScene.OPPONENT)),
+            (after, observation(MainScene.OPPONENT)),
+        ]
+    )
+    token = FakeToken(cancel_after_wait_count=2)
+
+    with pytest.raises(RuntimeError, match="cancelled"):
+        port.deploy(token)
+
+    assert session.operations == ["capture", "pinch", "pinch"]
+    assert list(session.frames) == [after]
+    assert catalog.builtin_calls == []
+    assert executor.calls == []
+    assert session.taps == []
+
+
 def test_low_confidence_active_battle_causes_zero_deployment_input() -> None:
     png = frame(56)
-    port, session, catalog, executor = port_for(
+    port, session, catalog, executor, _ = port_for(
         [(png, observation(MainScene.BATTLE, confidence=0.84))]
     )
 
@@ -273,6 +389,7 @@ def test_low_confidence_active_battle_causes_zero_deployment_input() -> None:
         port.deploy(FakeToken())
 
     assert session.taps == []
+    assert session.pinches == []
     assert session.backs == 0
     assert catalog.builtin_calls == []
     assert executor.calls == []
@@ -280,12 +397,13 @@ def test_low_confidence_active_battle_causes_zero_deployment_input() -> None:
 
 def test_trusted_home_causes_zero_deployment_input() -> None:
     png = frame(57)
-    port, session, catalog, executor = port_for([(png, observation(MainScene.HOME))])
+    port, session, catalog, executor, _ = port_for([(png, observation(MainScene.HOME))])
 
     with pytest.raises(SafetyStop, match="opponent or battle"):
         port.deploy(FakeToken())
 
     assert session.taps == []
+    assert session.pinches == []
     assert session.backs == 0
     assert catalog.builtin_calls == []
     assert catalog.custom_calls == []
@@ -294,7 +412,7 @@ def test_trusted_home_causes_zero_deployment_input() -> None:
 
 def test_result_clicks_only_its_matched_return_home_center() -> None:
     png = frame(6)
-    port, session, _, _ = port_for(
+    port, session, _, _, _ = port_for(
         [(png, observation(MainScene.RESULT, centers={"result_return": Point(35, 45)}))]
     )
 
@@ -305,7 +423,7 @@ def test_result_clicks_only_its_matched_return_home_center() -> None:
 
 def test_army_review_clicks_only_its_matched_attack_center() -> None:
     png = frame(61)
-    port, session, _, _ = port_for(
+    port, session, _, _, _ = port_for(
         [
             (
                 png,
@@ -341,7 +459,7 @@ def test_army_review_without_a_safe_attack_center_causes_zero_input(
     candidate: MainObservation,
 ) -> None:
     png = frame(62)
-    port, session, _, executor = port_for([(png, candidate)])
+    port, session, _, executor, _ = port_for([(png, candidate)])
 
     with pytest.raises(SafetyStop):
         port.confirm_army_attack(FakeToken())
@@ -357,7 +475,7 @@ def test_army_review_without_a_safe_attack_center_causes_zero_input(
 )
 def test_unknown_or_low_confidence_scene_causes_zero_input(method: str) -> None:
     png = frame(7)
-    port, session, _, executor = port_for(
+    port, session, _, executor, _ = port_for(
         [(png, observation(MainScene.UNKNOWN, confidence=0.0))]
     )
 
@@ -371,7 +489,7 @@ def test_unknown_or_low_confidence_scene_causes_zero_input(method: str) -> None:
 
 def test_recognized_low_confidence_home_with_center_causes_zero_input() -> None:
     png = frame(32)
-    port, session, _, executor = port_for(
+    port, session, _, executor, _ = port_for(
         [
             (
                 png,
@@ -395,7 +513,7 @@ def test_recognized_low_confidence_home_with_center_causes_zero_input() -> None:
 def test_polling_wait_is_cancellation_aware_and_bounded() -> None:
     first = frame(8)
     second = frame(9)
-    port, _, _, _ = port_for(
+    port, _, _, _, _ = port_for(
         [
             (first, observation(MainScene.MATCH_MENU)),
             (second, observation(MainScene.HOME, centers={"home_attack": Point(1, 1)})),
@@ -412,7 +530,7 @@ def test_polling_wait_is_cancellation_aware_and_bounded() -> None:
 def test_wait_for_scene_departure_ignores_stale_scene_until_trusted_transition() -> None:
     stale = frame(68)
     transition = frame(69)
-    port, _, _, _ = port_for(
+    port, _, _, _, _ = port_for(
         [
             (stale, observation(MainScene.OPPONENT)),
             (transition, observation(MainScene.BATTLE)),
@@ -433,7 +551,7 @@ def test_wait_for_scene_departure_ignores_stale_scene_until_trusted_transition()
 def test_wait_for_scene_departure_ignores_low_confidence_non_opponent() -> None:
     untrusted = frame(70)
     transition = frame(71)
-    port, _, _, _ = port_for(
+    port, _, _, _, _ = port_for(
         [
             (untrusted, observation(MainScene.BATTLE, confidence=0.84)),
             (transition, observation(MainScene.MATCH_MENU)),
@@ -453,7 +571,7 @@ def test_wait_for_scene_departure_ignores_low_confidence_non_opponent() -> None:
 
 def test_wait_for_scene_departure_cancellation_stops_before_the_next_capture() -> None:
     stale = frame(72)
-    port, session, _, _ = port_for([(stale, observation(MainScene.OPPONENT))])
+    port, session, _, _, _ = port_for([(stale, observation(MainScene.OPPONENT))])
     token = FakeToken(cancel_after_wait=True)
 
     with pytest.raises(RuntimeError, match="cancelled"):
@@ -471,7 +589,7 @@ def test_wait_for_scene_departure_timeout_has_bounded_waits() -> None:
     first = frame(73)
     second = frame(74)
     third = frame(75)
-    port, _, _, _ = port_for(
+    port, _, _, _, _ = port_for(
         [
             (first, observation(MainScene.OPPONENT)),
             (second, observation(MainScene.OPPONENT)),
@@ -492,7 +610,7 @@ def test_wait_for_scene_departure_timeout_has_bounded_waits() -> None:
 
 def test_polling_cancellation_stops_before_the_next_capture() -> None:
     first = frame(33)
-    port, session, _, _ = port_for([(first, observation(MainScene.MATCH_MENU))])
+    port, session, _, _, _ = port_for([(first, observation(MainScene.MATCH_MENU))])
     token = FakeToken(cancel_after_wait=True)
 
     with pytest.raises(RuntimeError, match="cancelled"):
@@ -511,7 +629,7 @@ def test_polling_timeout_is_a_safety_stop_with_bounded_waits() -> None:
     first = frame(10)
     second = frame(11)
     third = frame(12)
-    port, _, _, _ = port_for(
+    port, _, _, _, _ = port_for(
         [
             (first, observation(MainScene.MATCH_MENU)),
             (second, observation(MainScene.MATCH_MENU)),
@@ -529,7 +647,7 @@ def test_polling_timeout_is_a_safety_stop_with_bounded_waits() -> None:
 @pytest.mark.parametrize("scene", [MainScene.ARMY_REVIEW, MainScene.OPPONENT])
 def test_polling_returns_each_trusted_expected_scene(scene: MainScene) -> None:
     png = frame(63 if scene is MainScene.ARMY_REVIEW else 64)
-    port, session, _, _ = port_for([(png, observation(scene))])
+    port, session, _, _, _ = port_for([(png, observation(scene))])
 
     matched = port.wait_for_any_scene(
         FakeToken(),
@@ -545,7 +663,7 @@ def test_polling_unknown_frames_times_out_with_bounded_waits_and_no_input() -> N
     first = frame(65)
     second = frame(66)
     third = frame(67)
-    port, session, _, _ = port_for(
+    port, session, _, _, _ = port_for(
         [
             (first, observation(MainScene.UNKNOWN, confidence=0.0)),
             (second, observation(MainScene.UNKNOWN, confidence=0.0)),
@@ -572,7 +690,7 @@ def test_polling_unknown_frames_times_out_with_bounded_waits_and_no_input() -> N
 def test_polling_rejects_empty_or_unknown_expected_scenes(
     expected: frozenset[MainScene],
 ) -> None:
-    port, _, _, _ = port_for([])
+    port, _, _, _, _ = port_for([])
 
     with pytest.raises(ValueError, match="Expected scenes"):
         port.wait_for_any_scene(FakeToken(), expected, timeout_s=2.5)
@@ -593,7 +711,7 @@ def test_polling_rejects_non_finite_wait_bounds(
     timeout_s: float,
     interval_s: float,
 ) -> None:
-    port, _, _, _ = port_for([])
+    port, _, _, _, _ = port_for([])
 
     with pytest.raises(
         ValueError,

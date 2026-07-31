@@ -20,8 +20,16 @@ _MAIN_VILLAGE_PHASES = {
     "matchmaking": "Đang tìm đối thủ",
     "army_review_confirmed": "Đã xác nhận quân đội",
     "opponent_accepted": "Đối thủ đạt ngưỡng, chuẩn bị thả quân",
+    "zoom_started": "Đang thu nhỏ bản đồ",
+    "zoom_completed": "Đã thu nhỏ bản đồ",
     "battle_wait": "Đang chờ kết quả trận đấu",
     "returned_home": "Đã trở về làng",
+}
+_DEPLOYMENT_CATEGORIES = {
+    "troops": "Đang thả quân",
+    "siege": "Đang thả khí tài",
+    "heroes": "Đang thả tướng",
+    "spells": "Đang thả phép",
 }
 _CONTROLLER_MESSAGES = {
     "Paused": "Đã tạm dừng",
@@ -135,6 +143,10 @@ def _format_event_body(event: BotEvent) -> str:
             )
     if message == "Main Village deployment_started":
         return _format_deployment(event.details)
+    if message == "Main Village deployment_category":
+        category = event.details.get("category")
+        if isinstance(category, str) and category in _DEPLOYMENT_CATEGORIES:
+            return _DEPLOYMENT_CATEGORIES[category]
     if message == "Main Village opponent_skipped":
         skips = event.details.get("skips", "?")
         return f"Bỏ qua đối thủ lần {skips}: {_format_resources(event.details)}"

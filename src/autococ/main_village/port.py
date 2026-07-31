@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol, cast
 
@@ -16,6 +17,7 @@ from autococ.controller import CancellationToken, CancelledError
 from autococ.deployment.catalog import DeploymentCatalog
 from autococ.deployment.executor import DeploymentExecutor
 from autococ.deployment.models import DeploymentProgram, Direction
+from autococ.events import BotEvent, BotState, EventBus
 from autococ.main_village.models import MainObservation, MainScene
 from autococ.main_village.vision import MainVillageVision
 from autococ.vision.geometry import Point, Rect
@@ -36,9 +38,19 @@ class SafetyStop(RuntimeError):
 
 
 class DeviceInput(Protocol):
+    serial: str
+
     def capture_png(self) -> bytes: ...
 
     def tap(self, token: CancellationToken, x: int, y: int) -> None: ...
+
+    def pinch_in(
+        self,
+        token: CancellationToken,
+        *,
+        percent: int = 80,
+        steps: int = 10,
+    ) -> None: ...
 
     def press_back(self, token: CancellationToken) -> None: ...
 
@@ -66,6 +78,7 @@ class DeploymentExecutorInput(Protocol):
         program: DeploymentProgram,
         frame: NDArray[np.uint8],
         token: CancellationToken,
+        action_observer: Callable[[str], None] | None = None,
     ) -> None: ...
 
 
@@ -80,6 +93,7 @@ class MainVillageDevicePort:
         executor: DeploymentExecutor,
         settings: MainVillageSettings,
         direction: Direction,
+        events: EventBus,
         *,
         coordinate_profile: str | None = None,
         min_scene_confidence: float = MIN_SCENE_CONFIDENCE,
@@ -92,6 +106,7 @@ class MainVillageDevicePort:
         self._executor = cast(DeploymentExecutorInput, executor)
         self._settings = settings
         self._direction = direction
+        self._events = events
         self._coordinate_profile = coordinate_profile
         self._min_scene_confidence = min_scene_confidence
 
@@ -126,22 +141,56 @@ class MainVillageDevicePort:
 
     def deploy(self, token: CancellationToken) -> None:
         token.checkpoint()
-        png = self._session.capture_png()
-        observation = self._vision.observe(png)
+        initial_png = self._session.capture_png()
+        observation = self._vision.observe(initial_png)
         if (
             not self._is_trusted(observation)
             or observation.scene not in (MainScene.OPPONENT, MainScene.BATTLE)
         ):
             raise SafetyStop("Expected confirmed opponent or battle scene")
-        frame = self._decode_frame(png)
+
+        self._publish("zoom_started", serial=self._session.serial)
+        self._session.pinch_in(token, percent=80, steps=10)
+        token.wait(0.35)
+        self._session.pinch_in(token, percent=80, steps=10)
+        token.wait(1.0)
+        token.checkpoint()
+
+        post_zoom_png = self._session.capture_png()
+        post_zoom_observation = self._vision.observe(post_zoom_png)
+        if (
+            not self._is_trusted(post_zoom_observation)
+            or post_zoom_observation.scene not in (MainScene.OPPONENT, MainScene.BATTLE)
+        ):
+            raise SafetyStop("Expected confirmed post-zoom opponent or battle scene")
+        self._publish("zoom_completed", serial=self._session.serial)
+
+        frame = self._decode_frame(post_zoom_png)
         try:
             program = self._load_program()
-            self._executor.execute(program, frame, token)
+            self._executor.execute(
+                program,
+                frame,
+                token,
+                action_observer=lambda category: self._publish(
+                    "deployment_category",
+                    category=category,
+                ),
+            )
         except CancelledError:
             raise
         except Exception as error:
             detail = str(error).strip() or type(error).__name__
             raise SafetyStop(f"Validated deployment could not be executed: {detail}") from error
+
+    def _publish(self, phase: str, **details: object) -> None:
+        self._events.publish(
+            BotEvent(
+                state=BotState.RUNNING,
+                message=f"Main Village {phase}",
+                details={"phase": phase, **details},
+            )
+        )
 
     def return_home(self, token: CancellationToken) -> None:
         self._tap_for_scene(token, MainScene.RESULT, "result_return")

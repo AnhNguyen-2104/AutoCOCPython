@@ -60,6 +60,38 @@ def test_formats_known_main_village_resource_and_deployment_events_in_vietnamese
     assert "hướng top_left" in deployment_line
 
 
+def test_formats_zoom_and_deployment_category_phases_in_vietnamese() -> None:
+    assert "Đang thu nhỏ bản đồ" in format_activity_event(
+        _event(
+            "Main Village zoom_started",
+            details={"serial": "127.0.0.1:16384"},
+        ),
+        local_timezone=UTC,
+    )
+    assert "Đã thu nhỏ bản đồ" in format_activity_event(
+        _event(
+            "Main Village zoom_completed",
+            details={"serial": "127.0.0.1:16384"},
+        ),
+        local_timezone=UTC,
+    )
+
+    expected = {
+        "troops": "Đang thả quân",
+        "siege": "Đang thả khí tài",
+        "heroes": "Đang thả tướng",
+        "spells": "Đang thả phép",
+    }
+    for category, vietnamese in expected.items():
+        assert vietnamese in format_activity_event(
+            _event(
+                "Main Village deployment_category",
+                details={"category": category},
+            ),
+            local_timezone=UTC,
+        )
+
+
 def test_formats_skipped_opponents_without_mutating_details() -> None:
     details: dict[str, object] = {
         "skips": 3,
