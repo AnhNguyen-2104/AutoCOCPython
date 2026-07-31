@@ -201,6 +201,14 @@ class FakeRunner:
         self.events.append("launch_clash_of_clans")
 
 
+class FakeGestures:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int, int]] = []
+
+    def pinch_in(self, serial: str, *, percent: int = 80, steps: int = 10) -> None:
+        self.calls.append((serial, percent, steps))
+
+
 def test_session_reads_size_and_validates_png() -> None:
     session = DeviceSession(FakeRunner(), "127.0.0.1:7555")
 
@@ -263,6 +271,36 @@ def test_pre_cancelled_token_prevents_input() -> None:
         session.tap(token, 1, 1)
 
     assert runner.input_calls == []
+
+
+def test_pinch_uses_the_input_dispatch_lease_and_selected_serial() -> None:
+    gestures = FakeGestures()
+    session = DeviceSession(FakeRunner(), "127.0.0.1:7555", gestures=gestures)
+
+    session.pinch_in(RecordingToken([]))
+
+    assert gestures.calls == [("127.0.0.1:7555", 80, 10)]
+
+
+def test_pre_cancelled_token_prevents_pinch() -> None:
+    gestures = FakeGestures()
+    session = DeviceSession(FakeRunner(), "127.0.0.1:7555", gestures=gestures)
+
+    with pytest.raises(CancelledError):
+        session.pinch_in(RecordingToken([], cancelled=True))
+
+    assert gestures.calls == []
+
+
+def test_revoked_session_prevents_pinch() -> None:
+    gestures = FakeGestures()
+    session = DeviceSession(FakeRunner(), "127.0.0.1:7555", gestures=gestures)
+    session.revoke_input()
+
+    with pytest.raises(RuntimeError, match="revoked"):
+        session.pinch_in(RecordingToken([]))
+
+    assert gestures.calls == []
 
 
 def test_tap_rejects_coordinates_observed_before_a_pause_generation_change() -> None:

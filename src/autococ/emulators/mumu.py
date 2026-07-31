@@ -4,8 +4,9 @@ from subprocess import TimeoutExpired
 
 import psutil  # type: ignore[import-untyped]
 
+from autococ.adb.gestures import UiautomatorGestureAdapter
 from autococ.adb.runner import AdbRunner
-from autococ.adb.session import DeviceSession
+from autococ.adb.session import DeviceSession, GestureInput
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,9 +40,12 @@ class MuMuAdapter:
         self,
         runner: AdbRunner,
         port_provider: PortProvider = mumu_listening_ports,
+        *,
+        gestures: GestureInput | None = None,
     ) -> None:
         self.runner = runner
         self._port_provider = port_provider
+        self._gestures = gestures if gestures is not None else UiautomatorGestureAdapter()
 
     def discover(self, manual_endpoint: str | None = None) -> list[DeviceCandidate]:
         online = {
@@ -104,7 +108,7 @@ class MuMuAdapter:
     def connect(self, candidate: DeviceCandidate) -> DeviceSession:
         if not candidate.connected:
             self.runner.connect(candidate.endpoint)
-        return DeviceSession(self.runner, candidate.endpoint)
+        return DeviceSession(self.runner, candidate.endpoint, gestures=self._gestures)
 
 
 def select_mumu_candidate(candidates: list[DeviceCandidate]) -> DeviceCandidate:

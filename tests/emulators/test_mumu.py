@@ -1,7 +1,28 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from subprocess import TimeoutExpired
 
 from autococ.adb.runner import AdbDevice, CommandResult
 from autococ.emulators.mumu import DeviceCandidate, MuMuAdapter
+
+
+class FakeGestures:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int, int]] = []
+
+    def pinch_in(self, serial: str, *, percent: int = 80, steps: int = 10) -> None:
+        self.calls.append((serial, percent, steps))
+
+
+class AuthorizedToken:
+    @contextmanager
+    def input_dispatch_lease(
+        self,
+        *,
+        observation_generation: int | None = None,
+    ) -> Iterator[bool]:
+        del observation_generation
+        yield True
 
 
 class FakeRunner:
@@ -146,3 +167,19 @@ def test_discover_online_skips_timed_out_listener_and_keeps_valid_endpoint() -> 
         DeviceCandidate("127.0.0.1:16384", connected=True, source="process")
     ]
     assert runner.connected == ["127.0.0.1:7555", "127.0.0.1:16384"]
+
+
+def test_connect_shares_injected_gestures_between_sessions() -> None:
+    runner = FakeRunner()
+    gestures = FakeGestures()
+    adapter = MuMuAdapter(runner, gestures=gestures)
+    first = adapter.connect(DeviceCandidate("127.0.0.1:7555", True, "process"))
+    second = adapter.connect(DeviceCandidate("127.0.0.1:16384", True, "process"))
+
+    first.pinch_in(AuthorizedToken())
+    second.pinch_in(AuthorizedToken(), percent=50, steps=5)
+
+    assert gestures.calls == [
+        ("127.0.0.1:7555", 80, 10),
+        ("127.0.0.1:16384", 50, 5),
+    ]
