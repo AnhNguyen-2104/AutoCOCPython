@@ -19,7 +19,7 @@ from autococ.deployment.catalog import DeploymentCatalog
 from autococ.deployment.executor import DeploymentExecutor
 from autococ.deployment.models import DeploymentProgram, Direction
 from autococ.events import BotEvent, BotState, EventBus
-from autococ.main_village.models import MainObservation, MainScene
+from autococ.main_village.models import MainObservation, MainScene, ResultResources
 from autococ.main_village.vision import MainVillageVision
 from autococ.vision.geometry import Point, Rect
 
@@ -59,6 +59,8 @@ class DeviceInput(Protocol):
 
 class VisionInput(Protocol):
     def observe(self, png: bytes) -> MainObservation: ...
+
+    def read_result_resources(self, png: bytes) -> ResultResources: ...
 
 
 class DeploymentCatalogInput(Protocol):
@@ -116,6 +118,13 @@ class MainVillageDevicePort:
     def observe(self, token: CancellationToken) -> MainObservation:
         token.checkpoint()
         return self._vision.observe(self._session.capture_png())
+
+    def read_result_resources(self, token: CancellationToken) -> ResultResources:
+        token.checkpoint()
+        png = self._session.capture_png()
+        observation = self._vision.observe(png)
+        self._require_scene(observation, MainScene.RESULT)
+        return self._vision.read_result_resources(png)
 
     def scene_is_confirmed(self, observation: MainObservation) -> bool:
         """Report whether this observation clears this port's confidence gate."""

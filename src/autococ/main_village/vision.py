@@ -13,6 +13,7 @@ from autococ.main_village.models import (
     MainObservation,
     MainScene,
     OpponentResources,
+    ResultResources,
     SceneObservation,
     Viewport,
 )
@@ -28,6 +29,12 @@ _RESOURCE_RECTS = (GOLD_RECT, ELIXIR_RECT, DARK_RECT)
 _NORMALIZED_GLYPH_SIZE = 32
 _NORMALIZED_GLYPH_CONTENT = 26
 _MIN_AMBIGUITY_MARGIN = 0.08
+RESULT_PANEL_RECT = Rect(300, 180, 1300, 720)
+RESULT_ICON_WIDTH = 48
+RESULT_NUMBER_GAP = 8
+RESULT_NUMBER_WIDTH = 180
+RESULT_NUMBER_HALF_HEIGHT = 20
+RESULT_ANCHOR_MIN_CONFIDENCE = 0.85
 
 
 class ResourceDigitReader:
@@ -48,10 +55,10 @@ class ResourceDigitReader:
                 width=width,
                 height=height,
             )
-            reading = self._read_rect(
-                frame[rect.top : rect.bottom, rect.left : rect.right],
-                width_scale=width / REFERENCE_WIDTH,
-                height_scale=height / REFERENCE_HEIGHT,
+            icon_width = max(1, round(40 * width / REFERENCE_WIDTH))
+            reading = self.read_roi(
+                frame,
+                Rect(rect.left + icon_width, rect.top, rect.right, rect.bottom),
             )
             if reading is None:
                 return OpponentResources.unreadable()
@@ -69,17 +76,23 @@ class ResourceDigitReader:
             confidence=confidence,
         )
 
-    def _read_rect(
+    def read_roi(
         self,
-        roi: NDArray[np.uint8],
-        *,
-        width_scale: float,
-        height_scale: float,
+        frame: NDArray[np.uint8],
+        rect: Rect,
     ) -> tuple[int, list[float]] | None:
-        icon_width = max(1, round(40 * width_scale))
-        if roi.size == 0 or icon_width >= roi.shape[1]:
+        if frame.ndim != 3 or frame.size == 0:
             return None
-        gray = cv2.cvtColor(roi[:, icon_width:], cv2.COLOR_BGR2GRAY)
+        height, width = frame.shape[:2]
+        if not (
+            0 <= rect.left < rect.right <= width
+            and 0 <= rect.top < rect.bottom <= height
+        ):
+            return None
+        roi = frame[rect.top : rect.bottom, rect.left : rect.right]
+        width_scale = width / REFERENCE_WIDTH
+        height_scale = height / REFERENCE_HEIGHT
+        gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
         _, raw_mask = cv2.threshold(
             gray,
             0,
@@ -212,6 +225,117 @@ class ResourceDigitReader:
         return normalized
 
 
+class ResultResourceReader:
+    def __init__(
+        self,
+        assets: MainVillageAssetRegistry,
+        digit_reader: ResourceDigitReader,
+        *,
+        min_confidence: float = 0.85,
+    ) -> None:
+        if not math.isfinite(min_confidence) or not 0.0 <= min_confidence <= 1.0:
+            raise ValueError("min_confidence must be finite and between 0.0 and 1.0")
+        self._icons = assets.result_resource_templates()
+        self._digit_reader = digit_reader
+        self._min_confidence = min_confidence
+        self._geometry = ScreenGeometry(REFERENCE_WIDTH, REFERENCE_HEIGHT)
+
+    def read(self, frame: NDArray[np.uint8]) -> ResultResources:
+        if frame.ndim != 3 or frame.shape[2] != 3 or frame.size == 0:
+            return ResultResources.unreadable()
+        height, width = frame.shape[:2]
+        panel = self._geometry.rect_to_device(
+            RESULT_PANEL_RECT,
+            width=width,
+            height=height,
+        )
+        panel_frame = frame[panel.top : panel.bottom, panel.left : panel.right]
+        width_scale = width / REFERENCE_WIDTH
+        height_scale = height / REFERENCE_HEIGHT
+        values: dict[str, int] = {}
+        confidence_scores: list[float] = []
+
+        for role, icon in self._icons.items():
+            icon_width = max(1, round(RESULT_ICON_WIDTH * width_scale))
+            icon_height = max(
+                1,
+                round(icon.shape[0] * RESULT_ICON_WIDTH / icon.shape[1] * height_scale),
+            )
+            scaled_icon = cast(
+                NDArray[np.uint8],
+                cv2.resize(
+                    icon,
+                    (icon_width, icon_height),
+                    interpolation=cv2.INTER_AREA,
+                ),
+            )
+            anchors = self._find_anchors(panel_frame, scaled_icon)
+            if len(anchors) != 1:
+                diagnostic = max((anchor.score for anchor in anchors), default=0.0)
+                return ResultResources.unreadable(confidence=diagnostic)
+            anchor = anchors[0]
+            anchor_bounds = Rect(
+                anchor.bounds.left + panel.left,
+                anchor.bounds.top + panel.top,
+                anchor.bounds.right + panel.left,
+                anchor.bounds.bottom + panel.top,
+            )
+            number_left = anchor_bounds.right + round(RESULT_NUMBER_GAP * width_scale)
+            center_y = (anchor_bounds.top + anchor_bounds.bottom) // 2
+            number_rect = Rect(
+                number_left,
+                center_y - round(RESULT_NUMBER_HALF_HEIGHT * height_scale),
+                number_left + round(RESULT_NUMBER_WIDTH * width_scale),
+                center_y + round(RESULT_NUMBER_HALF_HEIGHT * height_scale),
+            )
+            reading = self._digit_reader.read_roi(frame, number_rect)
+            if reading is None:
+                return ResultResources.unreadable(confidence=anchor.score)
+            value, digit_scores = reading
+            resource_confidence = min(anchor.score, float(np.mean(digit_scores)))
+            if resource_confidence < self._min_confidence:
+                return ResultResources.unreadable(confidence=resource_confidence)
+            values[role] = value
+            confidence_scores.append(resource_confidence)
+
+        confidence = min(confidence_scores) if confidence_scores else 0.0
+        return ResultResources(
+            gold=values["gold"],
+            elixir=values["elixir"],
+            dark_elixir=values["dark_elixir"],
+            confidence=confidence,
+        )
+
+    def _find_anchors(
+        self,
+        panel: NDArray[np.uint8],
+        icon: NDArray[np.uint8],
+    ) -> list[Detection]:
+        if icon.shape[0] > panel.shape[0] or icon.shape[1] > panel.shape[1]:
+            return []
+        raw_scores = cv2.matchTemplate(panel, icon, cv2.TM_CCOEFF_NORMED)
+        scores = raw_scores.copy()
+        anchors: list[Detection] = []
+        while len(anchors) < 2:
+            _, score, _, location = cv2.minMaxLoc(scores)
+            if score < RESULT_ANCHOR_MIN_CONFIDENCE:
+                break
+            left, top = location
+            anchors.append(
+                Detection(
+                    score=float(score),
+                    center=Point(left + icon.shape[1] // 2, top + icon.shape[0] // 2),
+                    bounds=Rect(left, top, left + icon.shape[1], top + icon.shape[0]),
+                )
+            )
+            suppress_left = max(0, left - icon.shape[1] // 2)
+            suppress_top = max(0, top - icon.shape[0] // 2)
+            suppress_right = min(scores.shape[1], left + icon.shape[1] // 2 + 1)
+            suppress_bottom = min(scores.shape[0], top + icon.shape[0] // 2 + 1)
+            scores[suppress_top:suppress_bottom, suppress_left:suppress_right] = -1.0
+        return anchors
+
+
 class MainVillageVision:
     def __init__(
         self,
@@ -223,8 +347,18 @@ class MainVillageVision:
     ) -> None:
         self._templates = assets.validate()
         self._resource_reader = resource_reader
+        self._result_resource_reader = ResultResourceReader(assets, resource_reader)
         self._threshold = threshold
         self._matcher = matcher or TemplateMatcher()
+
+    def read_result_resources(self, png: bytes) -> ResultResources:
+        decoded_frame = cv2.imdecode(
+            np.frombuffer(png, dtype=np.uint8),
+            cv2.IMREAD_COLOR,
+        )
+        if decoded_frame is None or decoded_frame.size == 0:
+            return ResultResources.unreadable()
+        return self._result_resource_reader.read(cast(NDArray[np.uint8], decoded_frame))
 
     def observe(self, png: bytes) -> MainObservation:
         decoded_frame = cv2.imdecode(

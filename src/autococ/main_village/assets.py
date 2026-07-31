@@ -38,6 +38,13 @@ _SIEGE_TEMPLATE_FILENAMES = (
     "troop_launcher.png",
     "sky_wagon.png",
 )
+RESULT_RESOURCE_TEMPLATES: Mapping[str, str] = MappingProxyType(
+    {
+        "gold": "icon_gold.png",
+        "elixir": "icon_elixir.png",
+        "dark_elixir": "icon_de.png",
+    }
+)
 SPELL_TEMPLATE_FILENAMES = (
     "totem.png", "bang.png", "no.png", "dongdat.png", "hoisinh.png",
     "frost_spell.png", "healing_spell.png", "lightning_spell.png",
@@ -54,6 +61,7 @@ class MainVillageAssetRegistry:
         self._template_root = template_root
         self._templates: Mapping[str, NDArray[np.uint8]] | None = None
         self._deployment_templates: dict[str, NDArray[np.uint8]] = {}
+        self._result_resource_templates: Mapping[str, NDArray[np.uint8]] | None = None
 
     def validate(self) -> Mapping[str, NDArray[np.uint8]]:
         if self._templates is not None:
@@ -124,6 +132,16 @@ class MainVillageAssetRegistry:
         immutable = np.frombuffer(image.tobytes(), dtype=np.uint8).reshape(image.shape)
         self._deployment_templates[filename] = immutable
         return immutable
+
+    def result_resource_templates(self) -> Mapping[str, NDArray[np.uint8]]:
+        if self._result_resource_templates is None:
+            self._result_resource_templates = MappingProxyType(
+                {
+                    role: self.deployment_template(filename)
+                    for role, filename in RESULT_RESOURCE_TEMPLATES.items()
+                }
+            )
+        return self._result_resource_templates
 
     def deployment_hero_templates(self) -> dict[str, NDArray[np.uint8]]:
         return {

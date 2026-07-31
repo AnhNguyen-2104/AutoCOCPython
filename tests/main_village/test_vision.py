@@ -11,6 +11,7 @@ from autococ.main_village.assets import MainVillageAssetRegistry
 from autococ.main_village.models import (
     MainScene,
     OpponentResources,
+    ResultResources,
     SceneObservation,
     Viewport,
 )
@@ -20,6 +21,7 @@ from autococ.main_village.vision import (
     GOLD_RECT,
     MainVillageVision,
     ResourceDigitReader,
+    ResultResourceReader,
 )
 
 PROJECT_ROOT = Path(__file__).parents[2]
@@ -36,6 +38,62 @@ def _png(frame: np.ndarray) -> bytes:
     encoded, payload = cv2.imencode(".png", frame)
     assert encoded
     return payload.tobytes()
+
+
+def _paste_rgba(frame: np.ndarray, image: np.ndarray, *, left: int, top: int) -> None:
+    alpha = image[:, :, 3:4].astype(np.float32) / 255.0
+    background = frame[top : top + image.shape[0], left : left + image.shape[1]]
+    background[:] = (image[:, :, :3] * alpha + background * (1.0 - alpha)).astype(
+        np.uint8
+    )
+
+
+def _synthetic_result_frame(
+    gold: int = 123_456,
+    elixir: int = 234_567,
+    dark_elixir: int = 3_456,
+    *,
+    omit: str | None = None,
+    duplicate: str | None = None,
+    low_confidence_anchor: str | None = None,
+) -> np.ndarray:
+    frame = np.zeros((900, 1600, 3), dtype=np.uint8)
+    registry = MainVillageAssetRegistry(TEMPLATE_ROOT)
+    icons = registry.result_resource_templates()
+    values = {"gold": gold, "elixir": elixir, "dark_elixir": dark_elixir}
+    rows = {"gold": 270, "elixir": 390, "dark_elixir": 510}
+    icon_left = 500
+    icon_width = 48
+    gap = 8
+
+    for role, value in values.items():
+        if role == omit:
+            continue
+        icon = icons[role]
+        icon_height = round(icon.shape[0] * icon_width / icon.shape[1])
+        scaled_icon = cv2.resize(icon, (icon_width, icon_height), interpolation=cv2.INTER_AREA)
+        if role == low_confidence_anchor:
+            scaled_icon[:, round(icon_width * 0.75) :] = 0
+        top = rows[role]
+        frame[top : top + icon_height, icon_left : icon_left + icon_width] = scaled_icon
+        if role == duplicate:
+            frame[
+                top : top + icon_height,
+                icon_left + 260 : icon_left + 260 + icon_width,
+            ] = scaled_icon
+
+        digit_left = icon_left + icon_width + gap
+        center_y = top + icon_height // 2
+        for digit in str(value):
+            glyph = cv2.imread(
+                str(TEMPLATE_ROOT / "digits" / f"{digit}.png"),
+                cv2.IMREAD_UNCHANGED,
+            )
+            assert glyph is not None
+            glyph_top = center_y - glyph.shape[0] // 2
+            _paste_rgba(frame, glyph, left=digit_left, top=glyph_top)
+            digit_left += glyph.shape[1] + 3
+    return frame
 
 
 def _readable_low_confidence_glyph_frame() -> np.ndarray:
@@ -170,6 +228,94 @@ def test_observes_opponent_fixture_and_reads_loot(
     assert observation.resources.dark_elixir == 3_204
     assert observation.resources.confidence >= 0.85
     assert observation.action_centers["opponent_next"].x >= round(1600 * 0.65)
+
+
+def test_reads_all_result_resources_from_synthetic_icon_anchors() -> None:
+    reader = ResultResourceReader(
+        MainVillageAssetRegistry(TEMPLATE_ROOT),
+        ResourceDigitReader(TEMPLATE_ROOT / "digits"),
+    )
+
+    result = reader.read(_synthetic_result_frame())
+
+    assert result.gold == 123_456
+    assert result.elixir == 234_567
+    assert result.dark_elixir == 3_456
+    assert result.confidence >= 0.85
+    assert result.is_readable
+
+
+@pytest.mark.parametrize(
+    "frame",
+    [
+        _synthetic_result_frame(omit="dark_elixir"),
+        _synthetic_result_frame(duplicate="gold"),
+        _synthetic_result_frame(low_confidence_anchor="gold"),
+        np.empty((0, 0, 3), dtype=np.uint8),
+        np.zeros((900, 1600, 4), dtype=np.uint8),
+    ],
+    ids=[
+        "missing-anchor",
+        "duplicate-anchor",
+        "low-confidence-anchor",
+        "empty-frame",
+        "invalid-channels",
+    ],
+)
+def test_result_reader_fails_closed_for_unreadable_panels(frame: np.ndarray) -> None:
+    reader = ResultResourceReader(
+        MainVillageAssetRegistry(TEMPLATE_ROOT),
+        ResourceDigitReader(TEMPLATE_ROOT / "digits"),
+    )
+
+    assert not reader.read(frame).is_readable
+
+
+def test_result_reader_rejects_values_below_its_confidence_gate() -> None:
+    frame = _synthetic_result_frame()
+    candidates = ResultResourceReader(
+        MainVillageAssetRegistry(TEMPLATE_ROOT),
+        ResourceDigitReader(TEMPLATE_ROOT / "digits"),
+    ).read(frame)
+    reader = ResultResourceReader(
+        MainVillageAssetRegistry(TEMPLATE_ROOT),
+        ResourceDigitReader(TEMPLATE_ROOT / "digits"),
+        min_confidence=0.9,
+    )
+
+    assert candidates.is_readable
+    assert 0.85 <= candidates.confidence < 0.9
+    assert not reader.read(frame).is_readable
+
+
+def test_result_reader_never_reuses_opponent_available_loot() -> None:
+    frame = cv2.imread(
+        str(FIXTURE_ROOT / "opponent_1600x900.png"),
+        cv2.IMREAD_COLOR,
+    )
+    assert frame is not None
+    reader = ResultResourceReader(
+        MainVillageAssetRegistry(TEMPLATE_ROOT),
+        ResourceDigitReader(TEMPLATE_ROOT / "digits"),
+    )
+
+    result = reader.read(frame)
+
+    assert result == ResultResources.unreadable(confidence=result.confidence)
+
+
+def test_vision_decodes_result_png_once_and_delegates_to_result_reader() -> None:
+    vision = MainVillageVision(
+        MainVillageAssetRegistry(TEMPLATE_ROOT),
+        resource_reader=ResourceDigitReader(TEMPLATE_ROOT / "digits"),
+    )
+
+    result = vision.read_result_resources(_png(_synthetic_result_frame()))
+
+    assert result.gold == 123_456
+    assert result.elixir == 234_567
+    assert result.dark_elixir == 3_456
+    assert result.is_readable
 
 
 @pytest.mark.parametrize(

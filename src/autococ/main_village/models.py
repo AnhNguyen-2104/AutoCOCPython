@@ -40,6 +40,34 @@ class OpponentResources:
 
 
 @dataclass(frozen=True, slots=True)
+class ResultResources:
+    gold: int | None
+    elixir: int | None
+    dark_elixir: int | None
+    confidence: float
+
+    @classmethod
+    def unreadable(cls, *, confidence: float = 0.0) -> "ResultResources":
+        return cls(
+            gold=None,
+            elixir=None,
+            dark_elixir=None,
+            confidence=confidence,
+        )
+
+    @property
+    def is_readable(self) -> bool:
+        return (
+            self.gold is not None
+            and self.gold >= 0
+            and self.elixir is not None
+            and self.elixir >= 0
+            and self.dark_elixir is not None
+            and self.dark_elixir >= 0
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class Viewport:
     width: int
     height: int

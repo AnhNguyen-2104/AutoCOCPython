@@ -9,6 +9,7 @@ import autococ.main_village as main_village
 import autococ.main_village.assets as assets
 from autococ.main_village.assets import (
     REQUIRED_TEMPLATES,
+    RESULT_RESOURCE_TEMPLATES,
     MainVillageAssetRegistry,
 )
 
@@ -21,6 +22,11 @@ EXPECTED_TEMPLATES = {
     "result_return": "return_home.png",
     "army_title": "main_army_title.png",
     "army_attack": "main_army_attack.png",
+}
+EXPECTED_RESULT_RESOURCE_TEMPLATES = {
+    "gold": "icon_gold.png",
+    "elixir": "icon_elixir.png",
+    "dark_elixir": "icon_de.png",
 }
 
 
@@ -42,6 +48,24 @@ def template_root(tmp_path: Path) -> Iterator[Path]:
 
 def test_registry_requires_exact_project_owned_roles() -> None:
     assert REQUIRED_TEMPLATES == EXPECTED_TEMPLATES
+
+
+def test_registry_uses_exact_result_resource_icon_mapping() -> None:
+    assert RESULT_RESOURCE_TEMPLATES == EXPECTED_RESULT_RESOURCE_TEMPLATES
+
+
+def test_project_result_resource_icons_are_decoded_and_immutable() -> None:
+    project_root = Path(__file__).parents[2]
+    registry = MainVillageAssetRegistry(project_root / "assets" / "templates")
+
+    icons = registry.result_resource_templates()
+
+    assert set(icons) == set(EXPECTED_RESULT_RESOURCE_TEMPLATES)
+    assert all(icon.size > 0 for icon in icons.values())
+    with pytest.raises(TypeError):
+        icons["other"] = icons["gold"]  # type: ignore[index]
+    with pytest.raises(ValueError, match="read-only"):
+        icons["gold"][0, 0, 0] = 1
 
 
 def test_registry_requires_every_role(template_root: Path) -> None:

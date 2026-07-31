@@ -19,6 +19,7 @@ from autococ.main_village.models import (
     MainObservation,
     MainScene,
     OpponentResources,
+    ResultResources,
     SceneObservation,
     Viewport,
 )
@@ -99,14 +100,23 @@ class FakeVision:
         self,
         observations: dict[bytes, MainObservation],
         errors: dict[bytes, BaseException] | None = None,
+        result_resources: dict[bytes, ResultResources] | None = None,
     ) -> None:
         self._observations = observations
         self._errors = errors or {}
+        self._result_resources = result_resources or {}
+        self.observe_calls: list[bytes] = []
+        self.result_resource_calls: list[bytes] = []
 
     def observe(self, png: bytes) -> MainObservation:
+        self.observe_calls.append(png)
         if png in self._errors:
             raise self._errors[png]
         return self._observations[png]
+
+    def read_result_resources(self, png: bytes) -> ResultResources:
+        self.result_resource_calls.append(png)
+        return self._result_resources[png]
 
 
 class FakeCatalog:
@@ -192,9 +202,10 @@ def port_for(
     *,
     settings: MainVillageSettings | None = None,
     vision_errors: dict[bytes, BaseException] | None = None,
+    result_resources: dict[bytes, ResultResources] | None = None,
 ) -> tuple[MainVillageDevicePort, FakeSession, FakeCatalog, FakeExecutor, EventBus]:
     frames = deque(item[0] for item in scripted)
-    vision = FakeVision(dict(scripted), vision_errors)
+    vision = FakeVision(dict(scripted), vision_errors, result_resources)
     session = FakeSession(frames)
     catalog = FakeCatalog()
     executor = FakeExecutor(session.operations)
@@ -214,6 +225,63 @@ def port_for(
         executor,
         events,
     )
+
+
+def test_read_result_resources_uses_one_confirmed_result_capture_only() -> None:
+    png = frame(91)
+    opponent_values = OpponentResources(900_001, 900_002, 9_003, confidence=0.99)
+    actual = ResultResources(123_456, 234_567, 3_456, confidence=0.93)
+    port, session, _, _, _ = port_for(
+        [(png, observation(MainScene.RESULT, resources=opponent_values))],
+        result_resources={png: actual},
+    )
+    vision = port._vision
+
+    result = port.read_result_resources(FakeToken())
+
+    assert result == actual
+    assert result.gold != opponent_values.gold
+    assert session.operations == ["capture"]
+    assert vision.observe_calls == [png]
+    assert vision.result_resource_calls == [png]
+
+
+def test_unreadable_result_never_falls_back_to_observed_opponent_resources() -> None:
+    png = frame(93)
+    opponent_values = OpponentResources(900_001, 900_002, 9_003, confidence=0.99)
+    unreadable = ResultResources.unreadable(confidence=0.41)
+    port, _, _, _, _ = port_for(
+        [(png, observation(MainScene.RESULT, resources=opponent_values))],
+        result_resources={png: unreadable},
+    )
+
+    result = port.read_result_resources(FakeToken())
+
+    assert result == unreadable
+    assert not result.is_readable
+
+
+@pytest.mark.parametrize(
+    ("scene", "confidence"),
+    [(MainScene.HOME, 0.99), (MainScene.RESULT, 0.84)],
+)
+def test_read_result_resources_rejects_unconfirmed_result_before_ocr(
+    scene: MainScene,
+    confidence: float,
+) -> None:
+    png = frame(92)
+    port, session, _, _, _ = port_for(
+        [(png, observation(scene, confidence=confidence))],
+        result_resources={png: ResultResources(1, 2, 3, confidence=1.0)},
+    )
+    vision = port._vision
+
+    with pytest.raises(SafetyStop, match="confirmed result"):
+        port.read_result_resources(FakeToken())
+
+    assert session.operations == ["capture"]
+    assert vision.observe_calls == [png]
+    assert vision.result_resource_calls == []
 
 
 def test_home_clicks_only_its_matched_attack_center() -> None:
