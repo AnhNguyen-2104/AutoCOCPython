@@ -60,6 +60,9 @@ class FakeAssets:
     def deployment_hero_templates(self) -> dict[str, NDArray[np.uint8]]:
         return {}
 
+    def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+        return {}
+
 
 def icon_frame() -> tuple[NDArray[np.uint8], NDArray[np.uint8]]:
     frame = np.zeros((450, 800, 3), dtype=np.uint8)
@@ -300,3 +303,258 @@ def test_missing_all_hero_slots_skips_only_hero_action_and_deploys_troops() -> N
     ).execute(program, frame, FakeToken())
 
     assert session.taps == [(101, 401), (500, 300)]
+
+
+def test_all_siege_selects_detected_slot_before_deployment_point() -> None:
+    frame, siege_icon = icon_frame()
+
+    class SiegeAssets(FakeAssets):
+        def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {"wall-wrecker.png": siege_icon}
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "all-siege",
+            "coordinate_sets": {"@heroes": [[800, 450]]},
+            "actions": [{"type": "drop_siege", "siege_name": "all", "coords": "@heroes"}],
+        }
+    )
+    session = FakeSession()
+
+    DeploymentExecutor(session, SiegeAssets({})).execute(program, frame, FakeToken())
+
+    assert session.taps == [(101, 401), (400, 225)]
+
+
+def test_missing_all_siege_skips_only_siege_action_and_deploys_troops() -> None:
+    frame, troop_icon = icon_frame()
+    unavailable_siege = np.full((3, 3, 3), 127, dtype=np.uint8)
+
+    class UnavailableSiegeAssets(FakeAssets):
+        def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {"wall-wrecker.png": unavailable_siege}
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "optional-all-siege",
+            "coordinate_sets": {
+                "@heroes": [[800, 450]],
+                "@troops": [[1000, 600]],
+            },
+            "actions": [
+                {"type": "drop_siege", "siege_name": "all", "coords": "@heroes"},
+                {
+                    "type": "drop_troop",
+                    "troop_name": "dragon.png",
+                    "count": -1,
+                    "coords": "@troops",
+                },
+            ],
+        }
+    )
+    session = FakeSession()
+
+    DeploymentExecutor(
+        session,
+        UnavailableSiegeAssets({"dragon.png": troop_icon}),
+    ).execute(program, frame, FakeToken())
+
+    assert session.taps == [(101, 401), (500, 300)]
+
+
+def test_unreadable_all_siege_registry_fails_before_later_troop_taps() -> None:
+    frame, troop_icon = icon_frame()
+
+    class UnreadableSiegeAssets(FakeAssets):
+        def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+            raise ValueError("cannot load siege templates")
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "unreadable-all-siege",
+            "coordinate_sets": {
+                "@heroes": [[800, 450]],
+                "@troops": [[1000, 600]],
+            },
+            "actions": [
+                {"type": "drop_siege", "siege_name": "all", "coords": "@heroes"},
+                {
+                    "type": "drop_troop",
+                    "troop_name": "dragon.png",
+                    "count": -1,
+                    "coords": "@troops",
+                },
+            ],
+        }
+    )
+    session = FakeSession()
+
+    with pytest.raises(DeploymentSafetyError, match="siege"):
+        DeploymentExecutor(
+            session,
+            UnreadableSiegeAssets({"dragon.png": troop_icon}),
+        ).execute(program, frame, FakeToken())
+
+    assert session.taps == []
+
+
+def test_named_siege_must_be_in_siege_allowlist_before_any_tap() -> None:
+    frame, icon = icon_frame()
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "unallowlisted-siege",
+            "coordinate_sets": {"@heroes": [[800, 450]]},
+            "actions": [
+                {
+                    "type": "drop_siege",
+                    "siege_name": "dragon.png",
+                    "coords": "@heroes",
+                }
+            ],
+        }
+    )
+    session = FakeSession()
+
+    with pytest.raises(DeploymentSafetyError, match="siege"):
+        DeploymentExecutor(session, FakeAssets({"dragon.png": icon})).execute(
+            program, frame, FakeToken()
+        )
+
+    assert session.taps == []
+
+
+def test_named_siege_selects_allowlisted_detected_slot_before_deployment_point() -> None:
+    frame, siege_icon = icon_frame()
+
+    class SiegeAssets(FakeAssets):
+        def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {"wall-wrecker.png": siege_icon}
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "named-siege",
+            "coordinate_sets": {"@heroes": [[800, 450]]},
+            "actions": [
+                {
+                    "type": "drop_siege",
+                    "siege_name": "wall-wrecker.png",
+                    "coords": "@heroes",
+                }
+            ],
+        }
+    )
+    session = FakeSession()
+
+    DeploymentExecutor(session, SiegeAssets({})).execute(program, frame, FakeToken())
+
+    assert session.taps == [(101, 401), (400, 225)]
+
+
+def test_all_siege_rejects_multiple_custom_points_before_any_tap() -> None:
+    frame, siege_icon = icon_frame()
+
+    class SiegeAssets(FakeAssets):
+        def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {"wall-wrecker.png": siege_icon}
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "all-siege-multiple-points",
+            "actions": [
+                {
+                    "type": "drop_siege",
+                    "siege_name": "all",
+                    "coords": "@custom",
+                    "custom_points": [[800, 450], [1000, 600]],
+                }
+            ],
+        }
+    )
+    session = FakeSession()
+
+    with pytest.raises(DeploymentSafetyError, match="exactly one"):
+        DeploymentExecutor(session, SiegeAssets({})).execute(program, frame, FakeToken())
+
+    assert session.taps == []
+
+
+def test_named_siege_rejects_multiple_custom_points_before_any_tap() -> None:
+    frame, siege_icon = icon_frame()
+
+    class SiegeAssets(FakeAssets):
+        def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {"wall-wrecker.png": siege_icon}
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "named-siege-multiple-points",
+            "actions": [
+                {
+                    "type": "drop_siege",
+                    "siege_name": "wall-wrecker.png",
+                    "coords": "@custom",
+                    "custom_points": [[800, 450], [1000, 600]],
+                }
+            ],
+        }
+    )
+    session = FakeSession()
+
+    with pytest.raises(DeploymentSafetyError, match="exactly one"):
+        DeploymentExecutor(session, SiegeAssets({})).execute(program, frame, FakeToken())
+
+    assert session.taps == []
+
+
+def test_all_siege_deduplicates_templates_detected_at_same_center() -> None:
+    frame, siege_icon = icon_frame()
+
+    class DuplicateSiegeAssets(FakeAssets):
+        def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {
+                "wall-wrecker.png": siege_icon,
+                "battle-blimp.png": siege_icon.copy(),
+            }
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "duplicate-siege-center",
+            "coordinate_sets": {"@heroes": [[800, 450]]},
+            "actions": [{"type": "drop_siege", "siege_name": "all", "coords": "@heroes"}],
+        }
+    )
+    session = FakeSession()
+
+    DeploymentExecutor(session, DuplicateSiegeAssets({})).execute(program, frame, FakeToken())
+
+    assert session.taps == [(101, 401), (400, 225)]
+
+
+def test_all_siege_rejects_multiple_distinct_detected_slots_before_any_tap() -> None:
+    frame, wall_wrecker = icon_frame()
+    battle_blimp = wall_wrecker.copy()
+    battle_blimp[1, 1] = [0, 255, 0]
+    frame[400:403, 200:203] = battle_blimp
+
+    class MultipleSiegeAssets(FakeAssets):
+        def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+            return {
+                "wall-wrecker.png": wall_wrecker,
+                "battle-blimp.png": battle_blimp,
+            }
+
+    program = DeploymentProgram.model_validate(
+        {
+            "name": "multiple-siege-slots",
+            "coordinate_sets": {"@heroes": [[800, 450]]},
+            "actions": [{"type": "drop_siege", "siege_name": "all", "coords": "@heroes"}],
+        }
+    )
+    session = FakeSession()
+
+    with pytest.raises(DeploymentSafetyError, match="siege"):
+        DeploymentExecutor(session, MultipleSiegeAssets({})).execute(
+            program, frame, FakeToken()
+        )
+
+    assert session.taps == []

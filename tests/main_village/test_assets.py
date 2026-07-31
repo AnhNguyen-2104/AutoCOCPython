@@ -105,7 +105,7 @@ def test_project_army_review_templates_are_decoded_and_immutable() -> None:
 def test_deployment_hero_templates_cover_current_main_village_heroes(
     template_root: Path,
 ) -> None:
-    hero_filenames = {"gq.png", "gqg.png", "gk.png", "gr.png", "ght.png"}
+    hero_filenames = {"q.png", "qg.png", "k.png", "r.png", "dragon_duke.png", "ht.png"}
     image = np.array(
         [
             [[0, 0, 0], [255, 255, 255]],
@@ -119,6 +119,35 @@ def test_deployment_hero_templates_cover_current_main_village_heroes(
     templates = MainVillageAssetRegistry(template_root).deployment_hero_templates()
 
     assert set(templates) == hero_filenames
+
+
+def test_deployment_siege_templates_cover_current_main_village_sieges(
+    template_root: Path,
+) -> None:
+    siege_filenames = {
+        "wall_wrecker.png",
+        "battle_bimp.png",
+        "stone_slammer.png",
+        "siege_barracks.png",
+        "log_launcher.png",
+        "flame_flinger.png",
+        "battle_drill.png",
+        "troop_launcher.png",
+        "sky_wagon.png",
+    }
+    image = np.array(
+        [
+            [[0, 0, 0], [255, 255, 255]],
+            [[255, 255, 255], [0, 0, 0]],
+        ],
+        dtype=np.uint8,
+    )
+    for filename in siege_filenames:
+        assert cv2.imwrite(str(template_root / filename), image)
+
+    templates = MainVillageAssetRegistry(template_root).deployment_siege_templates()
+
+    assert set(templates) == siege_filenames
 
 
 def test_package_exports_task_interfaces() -> None:

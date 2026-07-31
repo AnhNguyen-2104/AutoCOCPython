@@ -29,6 +29,32 @@ def test_accepts_all_remaining_troops() -> None:
     assert program.actions[0].count == -1
 
 
+def test_accepts_all_siege_at_heroes() -> None:
+    program = DeploymentProgram.model_validate(
+        {"actions": [{"type": "drop_siege", "siege_name": "all", "coords": "@heroes"}]}
+    )
+
+    action = program.actions[0]
+    assert action.type == "drop_siege"
+    assert action.siege_name == "all"
+    assert action.coords == "@heroes"
+
+
+def test_rejects_path_like_siege_template_name() -> None:
+    with pytest.raises(ValidationError):
+        DeploymentProgram.model_validate(
+            {
+                "actions": [
+                    {
+                        "type": "drop_siege",
+                        "siege_name": "templates/siege.png",
+                        "coords": "@heroes",
+                    }
+                ]
+            }
+        )
+
+
 @pytest.mark.parametrize("time_ms", [-1, 30_001])
 def test_rejects_delay_outside_safe_range(time_ms: int) -> None:
     with pytest.raises(ValidationError):

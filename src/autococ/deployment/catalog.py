@@ -18,6 +18,7 @@ from autococ.deployment.models import (
     DeploymentProgram,
     Direction,
     DropHeroAction,
+    DropSiegeAction,
     DropSpellAction,
     DropTroopAction,
     UseAbilityAction,
@@ -77,7 +78,12 @@ class DeploymentCatalog:
             "freeze": "@freeze",
         }
         actions: list[
-            DropTroopAction | DropHeroAction | DropSpellAction | DelayAction | UseAbilityAction
+            DropTroopAction
+            | DropHeroAction
+            | DropSiegeAction
+            | DropSpellAction
+            | DelayAction
+            | UseAbilityAction
         ] = []
         for role, points in coordinates.items():
             if not points:
@@ -93,6 +99,9 @@ class DeploymentCatalog:
                 )
             elif role == "heroes":
                 actions.append(DropHeroAction(type="drop_hero", hero_name="all", coords="@heroes"))
+                actions.append(
+                    DropSiegeAction(type="drop_siege", siege_name="all", coords="@heroes")
+                )
             elif role in {"rage", "freeze"}:
                 actions.append(
                     DropSpellAction(
@@ -140,7 +149,7 @@ class DeploymentCatalog:
         except ValidationError as error:
             raise ValueError(f"Invalid custom combo: {combo_id}") from error
         requires_context = any(
-            isinstance(action, DropTroopAction | DropHeroAction | DropSpellAction)
+            isinstance(action, DropTroopAction | DropHeroAction | DropSiegeAction | DropSpellAction)
             and action.coords != "@custom"
             for action in program.actions
         )
@@ -232,7 +241,12 @@ class DeploymentCatalog:
     @staticmethod
     def _template_names(
         actions: Iterable[
-            DropTroopAction | DropHeroAction | DropSpellAction | DelayAction | UseAbilityAction
+            DropTroopAction
+            | DropHeroAction
+            | DropSiegeAction
+            | DropSpellAction
+            | DelayAction
+            | UseAbilityAction
         ],
     ) -> Iterable[str]:
         for action in actions:
@@ -244,6 +258,9 @@ class DeploymentCatalog:
             elif isinstance(action, DropHeroAction):
                 if action.hero_name != "all":
                     yield action.hero_name
+            elif isinstance(action, DropSiegeAction):
+                if action.siege_name != "all":
+                    yield action.siege_name
             elif isinstance(action, UseAbilityAction):
                 names = action.hero_names or [action.hero_name]
                 yield from (name for name in names if name != "all")

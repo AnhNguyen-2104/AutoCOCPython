@@ -19,7 +19,25 @@ REQUIRED_TEMPLATES: Mapping[str, str] = MappingProxyType(
         "army_attack": "main_army_attack.png",
     }
 )
-_HERO_TEMPLATE_FILENAMES = ("gq.png", "gqg.png", "gk.png", "gr.png", "ght.png")
+_HERO_TEMPLATE_FILENAMES = (
+    "q.png",
+    "qg.png",
+    "k.png",
+    "r.png",
+    "dragon_duke.png",
+    "ht.png",
+)
+_SIEGE_TEMPLATE_FILENAMES = (
+    "wall_wrecker.png",
+    "battle_bimp.png",
+    "stone_slammer.png",
+    "siege_barracks.png",
+    "log_launcher.png",
+    "flame_flinger.png",
+    "battle_drill.png",
+    "troop_launcher.png",
+    "sky_wagon.png",
+)
 
 
 class MainVillageAssetRegistry:
@@ -104,4 +122,10 @@ class MainVillageAssetRegistry:
         return {
             filename: self.deployment_template(filename)
             for filename in _HERO_TEMPLATE_FILENAMES
+        }
+
+    def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]:
+        return {
+            filename: self.deployment_template(filename)
+            for filename in _SIEGE_TEMPLATE_FILENAMES
         }
