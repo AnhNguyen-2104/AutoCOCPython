@@ -20,6 +20,7 @@ from autococ.deployment.models import (
     DeploymentAction,
     DeploymentProgram,
     DropHeroAction,
+    DropSiegeAction,
     DropSpellAction,
     DropTroopAction,
     UseAbilityAction,
@@ -66,6 +67,8 @@ class DeploymentAssets(Protocol):
 
     def deployment_hero_templates(self) -> dict[str, NDArray[np.uint8]]: ...
 
+    def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]: ...
+
 
 @dataclass(frozen=True, slots=True)
 class _PreparedAction:
@@ -106,7 +109,13 @@ class DeploymentExecutor:
             if isinstance(item.action, DelayAction):
                 token.wait(item.action.time_ms / 1000)
                 continue
-            if isinstance(item.action, DropHeroAction) and item.action.hero_name == "all":
+            deploys_each_detected_slot = (
+                isinstance(item.action, DropHeroAction)
+                and item.action.hero_name == "all"
+                or isinstance(item.action, DropSiegeAction)
+                and item.action.siege_name == "all"
+            )
+            if deploys_each_detected_slot:
                 for icon_center in item.icon_centers:
                     self._session.tap(token, icon_center.x, icon_center.y)
                     for point in item.points:
@@ -157,7 +166,7 @@ class DeploymentExecutor:
 
     @staticmethod
     def _reference_points(
-        action: DropTroopAction | DropHeroAction | DropSpellAction,
+        action: DropTroopAction | DropHeroAction | DropSiegeAction | DropSpellAction,
         program: DeploymentProgram,
     ) -> Sequence[Sequence[int]]:
         points: Sequence[Sequence[int]]
@@ -179,10 +188,44 @@ class DeploymentExecutor:
 
     def _icon_centers(
         self,
-        action: DropTroopAction | DropHeroAction | DropSpellAction | UseAbilityAction,
+        action: (
+            DropTroopAction
+            | DropHeroAction
+            | DropSiegeAction
+            | DropSpellAction
+            | UseAbilityAction
+        ),
         frame: NDArray[np.uint8],
         token: CancellationToken,
     ) -> tuple[Point, ...]:
+        if isinstance(action, DropSiegeAction):
+            try:
+                siege_templates = self._assets.deployment_siege_templates()
+            except (KeyError, OSError, ValueError) as error:
+                if action.siege_name == "all":
+                    return ()
+                raise DeploymentSafetyError(
+                    "Named siege is not an allowlisted siege slot"
+                ) from error
+            if action.siege_name == "all":
+                siege_centers = {
+                    center
+                    for template in siege_templates.values()
+                    if (center := self._find_in_bottom_bar(frame, template)) is not None
+                }
+                if len(siege_centers) > 1:
+                    raise DeploymentSafetyError("Multiple distinct siege slots detected")
+                return tuple(siege_centers)
+            if action.siege_name not in siege_templates:
+                raise DeploymentSafetyError("Named siege is not an allowlisted siege slot")
+            return (
+                self._find_template_center(
+                    action.siege_name,
+                    siege_templates[action.siege_name],
+                    frame,
+                    token,
+                ),
+            )
         uses_all_heroes = (
             isinstance(action, DropHeroAction)
             and action.hero_name == "all"
