@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
@@ -135,6 +135,7 @@ class FakeExecutor:
     operations: list[str]
     calls: list[tuple[DeploymentProgram, tuple[int, int]]] = field(default_factory=list)
     observer: Callable[[str], None] | None = None
+    event_observer: Callable[[str, Mapping[str, object]], None] | None = None
     error: Exception | None = None
 
     def execute(
@@ -143,10 +144,12 @@ class FakeExecutor:
         frame: np.ndarray,
         token: FakeToken,
         action_observer: Callable[[str], None] | None = None,
+        event_observer: Callable[[str, Mapping[str, object]], None] | None = None,
     ) -> None:
         token.checkpoint()
         self.operations.append("execute")
         self.observer = action_observer
+        self.event_observer = event_observer
         self.calls.append((candidate, (frame.shape[1], frame.shape[0])))
         if self.error is not None:
             raise self.error
@@ -315,6 +318,8 @@ def test_deploy_zooms_twice_settles_recaptures_then_executes() -> None:
     assert executor.calls == [(program(), (160, 90))]
     assert executor.observer is not None
     executor.observer("siege")
+    assert executor.event_observer is not None
+    executor.event_observer("spell_detected", {"spell_name": "haste_spell.png", "drop_number": 1})
     published = events.drain()
     assert [event.message for event in published] == [
         "Main Village zoom_started",
@@ -327,6 +332,7 @@ def test_deploy_zooms_twice_settles_recaptures_then_executes() -> None:
         "Main Village zoom_completed",
         "Main Village post_zoom_confirmed",
         "Main Village deployment_category",
+        "Main Village spell_detected",
     ]
     assert published[0].details["serial"] == session.serial
     assert published[3].details == {
@@ -341,6 +347,11 @@ def test_deploy_zooms_twice_settles_recaptures_then_executes() -> None:
         "scene": MainScene.OPPONENT.value,
     }
     assert published[9].details["category"] == "siege"
+    assert published[10].details == {
+        "phase": "spell_detected",
+        "spell_name": "haste_spell.png",
+        "drop_number": 1,
+    }
 
 
 def test_active_battle_loads_explicit_direction_and_executes_validated_program() -> None:

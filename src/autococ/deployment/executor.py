@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from io import BytesIO
@@ -31,6 +31,12 @@ _ICON_THRESHOLD = 0.85
 _BOTTOM_BAR_FRACTION = 0.28
 _ICON_AMBIGUITY_MARGIN = 0.03
 _DEPLOYMENT_INPUT_INTERVAL_S = 0.12
+MAX_SPELL_DROPS = 20
+ACTIVE_CARD_MIN_SATURATION = 50
+ACTIVE_CARD_MIN_COLORED_FRACTION = 0.20
+_FREEZE_SPELL_NAMES = frozenset({"bang.png", "frost_spell.png"})
+
+DeploymentEventObserver = Callable[[str, Mapping[str, object]], None]
 
 
 def _action_category(action: DeploymentAction) -> str | None:
@@ -62,6 +68,8 @@ class CancellationToken(Protocol):
 
 
 class DeviceInput(Protocol):
+    def capture_png(self) -> bytes: ...
+
     def tap(self, token: CancellationToken, x: int, y: int) -> None: ...
 
     def swipe(
@@ -82,12 +90,22 @@ class DeploymentAssets(Protocol):
 
     def deployment_siege_templates(self) -> dict[str, NDArray[np.uint8]]: ...
 
+    def deployment_spell_templates(self) -> dict[str, NDArray[np.uint8]]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _IconDetection:
+    name: str
+    center: Point
+    rect: Rect
+
 
 @dataclass(frozen=True, slots=True)
 class _PreparedAction:
     action: DeploymentAction
     icon_centers: tuple[Point, ...]
     points: tuple[Point, ...]
+    hero_detections: tuple[_IconDetection, ...] = ()
 
 
 class DeploymentExecutor:
@@ -112,6 +130,32 @@ class DeploymentExecutor:
         frame: NDArray[np.uint8],
         token: CancellationToken,
         action_observer: Callable[[str], None] | None = None,
+        event_observer: DeploymentEventObserver | None = None,
+    ) -> None:
+        def observe(phase: str, details: Mapping[str, object]) -> None:
+            if event_observer is not None:
+                event_observer(phase, details)
+
+        try:
+            self._execute(
+                program,
+                frame,
+                token,
+                action_observer=action_observer,
+                event_observer=observe,
+            )
+        except DeploymentSafetyError as error:
+            observe("deployment_safety_failed", {"reason": str(error)})
+            raise
+
+    def _execute(
+        self,
+        program: DeploymentProgram,
+        frame: NDArray[np.uint8],
+        token: CancellationToken,
+        *,
+        action_observer: Callable[[str], None] | None,
+        event_observer: DeploymentEventObserver,
     ) -> None:
         self._validate_frame(frame)
         token.checkpoint()
@@ -120,17 +164,32 @@ class DeploymentExecutor:
         prepared = self._prepare(program, frame, token)
         has_tapped = False
         current_category: str | None = None
+        deployed_heroes: list[_IconDetection] = []
 
         def paced_tap(point: Point) -> None:
             nonlocal has_tapped
             if has_tapped:
+                token.checkpoint()
                 token.wait(_DEPLOYMENT_INPUT_INTERVAL_S)
+            token.checkpoint()
             self._session.tap(token, point.x, point.y)
             has_tapped = True
 
-        for item in prepared:
+        for index, item in enumerate(prepared):
             token.checkpoint()
             if isinstance(item.action, DelayAction):
+                next_action = (
+                    prepared[index + 1].action if index + 1 < len(prepared) else None
+                )
+                if (
+                    isinstance(next_action, UseAbilityAction)
+                    and "all" in (next_action.hero_names or [next_action.hero_name])
+                ):
+                    event_observer(
+                        "hero_ability_wait",
+                        {"seconds": item.action.time_ms / 1000},
+                    )
+                token.checkpoint()
                 token.wait(item.action.time_ms / 1000)
                 continue
             category = _action_category(item.action)
@@ -138,6 +197,26 @@ class DeploymentExecutor:
                 if action_observer is not None:
                     action_observer(category)
                 current_category = category
+            if isinstance(item.action, DropSpellAction) and item.action.spell_name == "all":
+                self._deploy_all_spells(
+                    item.action,
+                    program,
+                    token,
+                    paced_tap,
+                    event_observer,
+                )
+                continue
+            if (
+                isinstance(item.action, UseAbilityAction)
+                and "all" in (item.action.hero_names or [item.action.hero_name])
+            ):
+                self._activate_deployed_heroes(
+                    deployed_heroes,
+                    token,
+                    paced_tap,
+                    event_observer,
+                )
+                continue
             deploys_each_detected_slot = (
                 isinstance(item.action, DropHeroAction)
                 and item.action.hero_name == "all"
@@ -145,15 +224,23 @@ class DeploymentExecutor:
                 and item.action.siege_name == "all"
             )
             if deploys_each_detected_slot:
-                for icon_center in item.icon_centers:
+                for detection_index, icon_center in enumerate(item.icon_centers):
                     paced_tap(icon_center)
                     for point in item.points:
                         paced_tap(point)
+                    if isinstance(item.action, DropHeroAction) and item.points:
+                        deployed_heroes.append(item.hero_detections[detection_index])
             else:
                 for icon_center in item.icon_centers:
                     paced_tap(icon_center)
                 for point in item.points:
                     paced_tap(point)
+                if (
+                    isinstance(item.action, DropHeroAction)
+                    and item.icon_centers
+                    and item.points
+                ):
+                    deployed_heroes.extend(item.hero_detections)
 
     def _prepare(
         self,
@@ -183,15 +270,92 @@ class DeploymentExecutor:
                 )
             for point in points:
                 self._validate_deployment_point(point, width, height, exclusions)
-            centers = self._icon_centers(action, frame, token)
+            hero_detections: tuple[_IconDetection, ...] = ()
+            if isinstance(action, DropSpellAction) and action.spell_name == "all":
+                self._load_spell_templates()
+                centers: tuple[Point, ...] = ()
+            elif (
+                isinstance(action, UseAbilityAction)
+                and "all" in (action.hero_names or [action.hero_name])
+            ):
+                self._load_hero_templates(required=True)
+                centers = ()
+            elif isinstance(action, DropHeroAction):
+                hero_detections = self._hero_detections(action, frame, token)
+                centers = tuple(detection.center for detection in hero_detections)
+            else:
+                centers = self._icon_centers(action, frame, token)
             if self._latest_discovery_frame is not frame:
                 latest = self._latest_discovery_frame
                 assert latest is not None
                 return self._prepare(program, latest, token)
             for center in centers:
                 self._validate_deployment_point(center, width, height, exclusions)
-            prepared.append(_PreparedAction(action, centers, points))
+            prepared.append(_PreparedAction(action, centers, points, hero_detections))
         return tuple(prepared)
+
+    def _load_spell_templates(self) -> dict[str, NDArray[np.uint8]]:
+        try:
+            templates = self._assets.deployment_spell_templates()
+        except (KeyError, OSError, ValueError) as error:
+            raise DeploymentSafetyError("Unable to load spell deployment templates") from error
+        if not templates:
+            raise DeploymentSafetyError("Spell deployment allowlist is empty")
+        return templates
+
+    def _load_hero_templates(
+        self, *, required: bool
+    ) -> dict[str, NDArray[np.uint8]]:
+        try:
+            templates = self._assets.deployment_hero_templates()
+        except (KeyError, OSError, ValueError) as error:
+            if not required:
+                return {}
+            raise DeploymentSafetyError("Hero action requires a detected hero slot") from error
+        if required and not templates:
+            raise DeploymentSafetyError("Hero action requires a detected hero slot")
+        return templates
+
+    def _hero_detections(
+        self,
+        action: DropHeroAction,
+        frame: NDArray[np.uint8],
+        token: CancellationToken,
+    ) -> tuple[_IconDetection, ...]:
+        templates = self._load_hero_templates(required=action.hero_name != "all")
+        if action.hero_name == "all":
+            detections = tuple(
+                detection
+                for name, template in templates.items()
+                if (
+                    detection := self._find_detection_in_bottom_bar(
+                        name, frame, template
+                    )
+                )
+                is not None
+            )
+            return tuple(sorted(detections, key=lambda detection: detection.center.x))
+        if action.hero_name not in templates:
+            raise DeploymentSafetyError("Named hero is not a detected hero slot")
+        center = self._find_template_center(
+            action.hero_name,
+            templates[action.hero_name],
+            frame,
+            token,
+        )
+        template = templates[action.hero_name]
+        return (
+            _IconDetection(
+                action.hero_name,
+                center,
+                Rect(
+                    center.x - template.shape[1] // 2,
+                    center.y - template.shape[0] // 2,
+                    center.x - template.shape[1] // 2 + template.shape[1],
+                    center.y - template.shape[0] // 2 + template.shape[0],
+                ),
+            ),
+        )
 
     @staticmethod
     def _reference_points(
@@ -308,6 +472,210 @@ class DeploymentExecutor:
         if any(name == "all" for name in names):
             raise DeploymentSafetyError("Hero action requires a detected hero slot")
         return names
+
+    def _capture_frame(self, token: CancellationToken) -> NDArray[np.uint8]:
+        token.checkpoint()
+        try:
+            png = self._session.capture_png()
+            with Image.open(BytesIO(png)) as image:
+                image.verify()
+            decoded = cv2.imdecode(np.frombuffer(png, dtype=np.uint8), cv2.IMREAD_COLOR)
+        except Exception as error:
+            raise DeploymentSafetyError(
+                "Battle frame capture could not be decoded safely"
+            ) from error
+        if decoded is None or decoded.size == 0:
+            raise DeploymentSafetyError("Battle frame capture could not be decoded safely")
+        frame = np.asarray(decoded, dtype=np.uint8)
+        self._validate_frame(frame)
+        expected = self._latest_discovery_frame
+        if expected is not None and frame.shape[:2] != expected.shape[:2]:
+            raise DeploymentSafetyError("Battle frame geometry changed during deployment")
+        return frame
+
+    def _active_spell_slots(
+        self,
+        frame: NDArray[np.uint8],
+        token: CancellationToken,
+    ) -> tuple[_IconDetection, ...]:
+        token.checkpoint()
+        detections: list[_IconDetection] = []
+        for name, template in self._load_spell_templates().items():
+            token.checkpoint()
+            detection = self._find_detection_in_bottom_bar(name, frame, template)
+            if detection is None or not self._is_colored_active_card(frame, detection.rect):
+                continue
+            overlaps_existing = any(
+                detection.rect.left < existing.rect.right
+                and existing.rect.left < detection.rect.right
+                and detection.rect.top < existing.rect.bottom
+                and existing.rect.top < detection.rect.bottom
+                for existing in detections
+            )
+            if not overlaps_existing:
+                detections.append(detection)
+        return tuple(sorted(detections, key=lambda detection: detection.center.x))
+
+    @staticmethod
+    def _is_colored_active_card(frame: NDArray[np.uint8], rect: Rect) -> bool:
+        if (
+            rect.left < 0
+            or rect.top < 0
+            or rect.right > frame.shape[1]
+            or rect.bottom > frame.shape[0]
+            or rect.left >= rect.right
+            or rect.top >= rect.bottom
+        ):
+            return False
+        card = frame[rect.top : rect.bottom, rect.left : rect.right]
+        hsv = cv2.cvtColor(card, cv2.COLOR_BGR2HSV)
+        saturation = hsv[:, :, 1]
+        colored_pixels = np.count_nonzero(
+            saturation >= ACTIVE_CARD_MIN_SATURATION
+        )
+        colored_fraction = float(colored_pixels) / float(saturation.size)
+        return colored_fraction >= ACTIVE_CARD_MIN_COLORED_FRACTION
+
+    def _deploy_all_spells(
+        self,
+        action: DropSpellAction,
+        program: DeploymentProgram,
+        token: CancellationToken,
+        paced_tap: Callable[[Point], None],
+        observer: DeploymentEventObserver,
+    ) -> None:
+        current = self._latest_discovery_frame
+        assert current is not None
+        height, width = current.shape[:2]
+        geometry = ScreenGeometry(REFERENCE_WIDTH, REFERENCE_HEIGHT)
+        exclusions = tuple(
+            geometry.rect_to_device(rect, width=width, height=height)
+            for rect in self._gem_exclusions
+        )
+        rage_points = tuple(
+            geometry.to_device(Point(x, y), width=width, height=height)
+            for x, y in self._reference_points(action, program)
+        )
+        freeze_source = program.coordinate_sets.get("@freeze")
+        freeze_points = (
+            tuple(
+                geometry.to_device(Point(x, y), width=width, height=height)
+                for x, y in freeze_source
+            )
+            if freeze_source
+            else rage_points
+        )
+        for point in (*rage_points, *freeze_points):
+            self._validate_deployment_point(point, width, height, exclusions)
+
+        observer("spell_rescan_started", {})
+        drop_count = 0
+        target_indexes = {"rage": 0, "freeze": 0}
+        while True:
+            frame = self._capture_frame(token)
+            slots = self._active_spell_slots(frame, token)
+            if not slots:
+                observer("spell_slots_depleted", {"drop_count": drop_count})
+                return
+            if drop_count >= MAX_SPELL_DROPS:
+                raise DeploymentSafetyError(
+                    f"Spell slot remained active after {MAX_SPELL_DROPS} drops"
+                )
+            selected = slots[0]
+            self._validate_deployment_point(
+                selected.center,
+                width,
+                height,
+                exclusions,
+            )
+            family = "freeze" if selected.name in _FREEZE_SPELL_NAMES else "rage"
+            targets = freeze_points if family == "freeze" else rage_points
+            target_index = target_indexes[family]
+            target = targets[target_index % len(targets)]
+            target_indexes[family] = target_index + 1
+            drop_count += 1
+            observer(
+                "spell_detected",
+                {"spell_name": selected.name, "drop_number": drop_count},
+            )
+            paced_tap(selected.center)
+            paced_tap(target)
+            token.checkpoint()
+            token.wait(_DEPLOYMENT_INPUT_INTERVAL_S)
+
+    def _activate_deployed_heroes(
+        self,
+        deployed: Sequence[_IconDetection],
+        token: CancellationToken,
+        paced_tap: Callable[[Point], None],
+        observer: DeploymentEventObserver,
+    ) -> None:
+        frame = self._capture_frame(token)
+        unique: dict[Point, _IconDetection] = {
+            detection.center: detection for detection in deployed
+        }
+        activated = 0
+        skipped = 0
+        for detection in sorted(unique.values(), key=lambda item: item.center.x):
+            token.checkpoint()
+            if not self._is_colored_active_card(frame, detection.rect):
+                skipped += 1
+                continue
+            paced_tap(detection.center)
+            activated += 1
+        observer(
+            "hero_ability_completed",
+            {"activated": activated, "skipped": skipped},
+        )
+
+    def _find_detection_in_bottom_bar(
+        self,
+        name: str,
+        frame: NDArray[np.uint8],
+        template: NDArray[np.uint8],
+    ) -> _IconDetection | None:
+        height = frame.shape[0]
+        top = round(height * (1 - _BOTTOM_BAR_FRACTION))
+        bottom_bar = frame[top:, :]
+        if template.ndim != 3 or template.shape[2] != 3 or template.size == 0:
+            raise DeploymentSafetyError(f"Invalid deployment template: {name}")
+        if template.shape[0] > bottom_bar.shape[0] or template.shape[1] > bottom_bar.shape[1]:
+            return None
+        if np.ptp(template) == 0:
+            return None
+        try:
+            result = cv2.matchTemplate(bottom_bar, template, cv2.TM_CCOEFF_NORMED)
+        except cv2.error as error:
+            raise DeploymentSafetyError(f"Invalid deployment template: {name}") from error
+        candidates = np.argwhere(result >= _ICON_THRESHOLD)
+        if candidates.size == 0:
+            return None
+        scored = sorted(
+            ((float(result[y, x]), int(x), int(y)) for y, x in candidates),
+            reverse=True,
+        )
+        best_score, best_x, best_y = scored[0]
+        for score, x, y in scored[1:]:
+            distinct = (
+                abs(x - best_x) >= template.shape[1]
+                or abs(y - best_y) >= template.shape[0]
+            )
+            if distinct and best_score - score <= _ICON_AMBIGUITY_MARGIN:
+                raise DeploymentSafetyError("Deployment icon match is ambiguous")
+        rect = Rect(
+            best_x,
+            best_y + top,
+            best_x + template.shape[1],
+            best_y + top + template.shape[0],
+        )
+        return _IconDetection(
+            name,
+            Point(
+                best_x + template.shape[1] // 2,
+                best_y + top + template.shape[0] // 2,
+            ),
+            rect,
+        )
 
     def _find_icon_center(
         self,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import NoReturn, Protocol, cast
 
@@ -81,6 +81,7 @@ class DeploymentExecutorInput(Protocol):
         frame: NDArray[np.uint8],
         token: CancellationToken,
         action_observer: Callable[[str], None] | None = None,
+        event_observer: Callable[[str, Mapping[str, object]], None] | None = None,
     ) -> None: ...
 
 
@@ -217,6 +218,10 @@ class MainVillageDevicePort:
                 action_observer=lambda category: self._publish(
                     "deployment_category",
                     category=category,
+                ),
+                event_observer=lambda phase, details: self._publish(
+                    phase,
+                    **details,  # type: ignore[arg-type]
                 ),
             )
         except CancelledError:
