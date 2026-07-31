@@ -98,6 +98,18 @@ def test_formats_errors_without_truncation_and_keeps_unknown_messages_visible() 
     )
 
 
+def test_formats_wrapped_deployment_safety_cause_without_truncation() -> None:
+    message = (
+        "Validated deployment could not be executed: "
+        "Missing or low-confidence deployment icon: dragon.png"
+    )
+
+    line = format_activity_event(_event(message, state=BotState.ERROR), local_timezone=VIETNAM)
+
+    assert line.endswith(message)
+    assert "..." not in line
+
+
 def test_record_appends_daily_utf8_lines_in_event_order(tmp_path: Path) -> None:
     journal = ActivityJournal(tmp_path, local_timezone=VIETNAM)
     first = _event("Started main_village")

@@ -140,7 +140,8 @@ class MainVillageDevicePort:
         except CancelledError:
             raise
         except Exception as error:
-            raise SafetyStop("Validated deployment could not be executed") from error
+            detail = str(error).strip() or type(error).__name__
+            raise SafetyStop(f"Validated deployment could not be executed: {detail}") from error
 
     def return_home(self, token: CancellationToken) -> None:
         self._tap_for_scene(token, MainScene.RESULT, "result_return")

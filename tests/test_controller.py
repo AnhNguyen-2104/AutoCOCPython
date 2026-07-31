@@ -48,6 +48,25 @@ def test_worker_exception_leaves_controller_in_terminal_error_state() -> None:
     ]
 
 
+def test_controller_publishes_complete_deployment_safety_cause_without_truncation() -> None:
+    events = EventBus()
+    controller = BotController(events)
+    error = (
+        "Validated deployment could not be executed: "
+        "Missing or low-confidence deployment icon: dragon.png"
+    )
+
+    def worker(mode: BotMode, token: CancellationToken) -> None:
+        raise RuntimeError(error)
+
+    controller.start(BotMode.MAIN_VILLAGE, worker)
+    controller.join(timeout=1)
+
+    terminal = events.drain()[-1]
+    assert terminal.state is BotState.ERROR
+    assert terminal.message == error
+
+
 def test_stop_recovers_a_controller_after_worker_error() -> None:
     events = EventBus()
     controller = BotController(events)

@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from autococ.config.models import MainVillageSettings
+from autococ.deployment.executor import DeploymentSafetyError
 from autococ.deployment.models import DeploymentProgram, Direction
 from autococ.main_village.models import (
     MainObservation,
@@ -87,10 +88,13 @@ class FakeCatalog:
 @dataclass
 class FakeExecutor:
     calls: list[tuple[DeploymentProgram, tuple[int, int]]] = field(default_factory=list)
+    error: Exception | None = None
 
     def execute(self, candidate: DeploymentProgram, frame: np.ndarray, token: FakeToken) -> None:
         token.checkpoint()
         self.calls.append((candidate, (frame.shape[1], frame.shape[0])))
+        if self.error is not None:
+            raise self.error
 
 
 def program() -> DeploymentProgram:
@@ -241,6 +245,22 @@ def test_active_battle_loads_explicit_direction_and_executes_validated_program()
     assert session.taps == []
     assert catalog.builtin_calls == [("electro_dragon", Direction.TOP_RIGHT)]
     assert executor.calls == [(program(), (160, 90))]
+
+
+def test_deployment_safety_error_keeps_the_safe_cause_without_device_input() -> None:
+    png = frame(58)
+    port, session, _, executor = port_for([(png, observation(MainScene.OPPONENT))])
+    executor.error = DeploymentSafetyError("Missing or low-confidence deployment icon: dragon.png")
+
+    with pytest.raises(
+        SafetyStop,
+        match="^Validated deployment could not be executed: "
+        "Missing or low-confidence deployment icon: dragon\\.png$",
+    ):
+        port.deploy(FakeToken())
+
+    assert session.taps == []
+    assert session.backs == 0
 
 
 def test_low_confidence_active_battle_causes_zero_deployment_input() -> None:

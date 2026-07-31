@@ -128,7 +128,11 @@ class MainVillageEngine:
                 self._run_opponent_search(token)
             else:
                 self._run_opponent_search(token, initial=first_matchmaking_scene)
-            self._publish("deployment_started")
+            self._publish(
+                "deployment_started",
+                combo=self._settings.combo_name,
+                direction=self._settings.deployment_direction.value,
+            )
             self._transition(token, self._port.deploy)
             self._publish("battle_wait")
             result = self._wait_for(token, MainScene.RESULT, BATTLE_RESULT_TIMEOUT_S)
@@ -155,12 +159,13 @@ class MainVillageEngine:
             if opponent is None:
                 opponent = self._wait_for(token, MainScene.OPPONENT, OPPONENT_TIMEOUT_S)
             self._require_scene(opponent, MainScene.OPPONENT)
+            details = self._resource_details(opponent)
             if meets_resource_thresholds(opponent.resources, self._settings):
-                self._publish("opponent_accepted")
+                self._publish("opponent_accepted", **details)
                 return
             self._transition(token, self._port.skip_opponent)
             skips += 1
-            self._publish("opponent_skipped", skips=skips)
+            self._publish("opponent_skipped", **details, skips=skips)
             if skips >= self._max_opponent_skips:
                 raise SafetyStop("Opponent skip limit reached")
             opponent = None
@@ -197,7 +202,20 @@ class MainVillageEngine:
         ):
             raise SafetyStop(f"Expected confirmed {expected.value} scene")
 
-    def _publish(self, phase: str, **details: int) -> None:
+    def _resource_details(self, observation: MainObservation) -> dict[str, object]:
+        resources = observation.resources
+        return {
+            "gold": resources.gold,
+            "elixir": resources.elixir,
+            "dark_elixir": resources.dark_elixir,
+            "resource_confidence": resources.confidence,
+            "min_gold": self._settings.min_gold,
+            "min_elixir": self._settings.min_elixir,
+            "min_dark_elixir": self._settings.min_dark_elixir,
+            "min_gold_elixir_sum": self._settings.min_gold_elixir_sum,
+        }
+
+    def _publish(self, phase: str, **details: object) -> None:
         self._events.publish(
             BotEvent(
                 state=BotState.RUNNING,

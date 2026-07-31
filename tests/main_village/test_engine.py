@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 import pytest
 
 from autococ.config.models import MainVillageSettings
-from autococ.events import EventBus
+from autococ.events import BotEvent, EventBus
 from autococ.main_village.engine import MainVillageEngine, SafetyStop
 from autococ.main_village.models import (
     MainObservation,
@@ -134,6 +134,10 @@ def phases(events: EventBus) -> list[str]:
     return [event.details["phase"] for event in events.drain()]
 
 
+def event_for_phase(events: list[BotEvent], phase: str) -> BotEvent:
+    return next(event for event in events if event.details["phase"] == phase)
+
+
 def test_legacy_direct_opponent_is_reused_without_a_second_capture() -> None:
     port = FakePort(
         deque(
@@ -170,6 +174,53 @@ def test_legacy_direct_opponent_is_reused_without_a_second_capture() -> None:
         "battle_wait",
         "returned_home",
     ]
+
+
+def test_accepted_opponent_event_explains_resources_and_deployment() -> None:
+    port = FakePort(
+        deque(
+            [
+                observation(MainScene.HOME),
+                observation(MainScene.MATCH_MENU),
+                accepted_opponent(),
+                observation(MainScene.RESULT),
+                observation(MainScene.HOME),
+            ]
+        ),
+        deque([True]),
+    )
+    events = EventBus()
+    settings = MainVillageSettings()
+
+    MainVillageEngine(port, settings, events).run(FakeToken())
+
+    published = events.drain()
+    accepted = event_for_phase(published, "opponent_accepted")
+    deployment = event_for_phase(published, "deployment_started")
+    assert [event.details["phase"] for event in published] == [
+        "home_verified",
+        "matchmaking",
+        "opponent_accepted",
+        "deployment_started",
+        "battle_wait",
+        "returned_home",
+    ]
+    assert accepted.details == {
+        "phase": "opponent_accepted",
+        "gold": 500_000,
+        "elixir": 500_000,
+        "dark_elixir": 100,
+        "resource_confidence": 0.95,
+        "min_gold": settings.min_gold,
+        "min_elixir": settings.min_elixir,
+        "min_dark_elixir": settings.min_dark_elixir,
+        "min_gold_elixir_sum": settings.min_gold_elixir_sum,
+    }
+    assert deployment.details == {
+        "phase": "deployment_started",
+        "combo": settings.combo_name,
+        "direction": settings.deployment_direction.value,
+    }
 
 
 def test_confirms_army_review_before_searching_for_the_first_opponent() -> None:
@@ -233,8 +284,57 @@ def test_skips_rejected_opponents_until_one_is_accepted() -> None:
 
     engine(port, events).run(FakeToken())
 
+    published = events.drain()
+    skipped = event_for_phase(published, "opponent_skipped")
+
     assert port.calls.count("skip_opponent") == 1
-    assert phases(events)[2:4] == ["opponent_skipped", "opponent_accepted"]
+    assert [event.details["phase"] for event in published][2:4] == [
+        "opponent_skipped",
+        "opponent_accepted",
+    ]
+    assert skipped.details == {
+        "phase": "opponent_skipped",
+        "gold": 499_999,
+        "elixir": 500_000,
+        "dark_elixir": 100,
+        "resource_confidence": 0.95,
+        "min_gold": 500_000,
+        "min_elixir": 500_000,
+        "min_dark_elixir": 100,
+        "min_gold_elixir_sum": 1_000_000,
+        "skips": 1,
+    }
+
+
+def test_unreadable_opponent_event_keeps_none_values_and_resource_confidence() -> None:
+    port = FakePort(
+        deque(
+            [
+                observation(MainScene.HOME),
+                observation(MainScene.MATCH_MENU),
+                observation(MainScene.OPPONENT, confidence=0.91),
+            ]
+        ),
+        deque([True]),
+    )
+    events = EventBus()
+
+    with pytest.raises(SafetyStop, match="skip limit"):
+        engine(port, events, max_opponent_skips=1).run(FakeToken())
+
+    skipped = event_for_phase(events.drain(), "opponent_skipped")
+    assert skipped.details == {
+        "phase": "opponent_skipped",
+        "gold": None,
+        "elixir": None,
+        "dark_elixir": None,
+        "resource_confidence": 0.91,
+        "min_gold": 500_000,
+        "min_elixir": 500_000,
+        "min_dark_elixir": 100,
+        "min_gold_elixir_sum": 1_000_000,
+        "skips": 1,
+    }
 
 
 def test_reaching_skip_limit_stops_before_another_opponent_is_requested() -> None:
