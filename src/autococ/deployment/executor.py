@@ -654,11 +654,6 @@ class DeploymentExecutor:
             target = targets[target_index % len(targets)]
             if not paced_observed_tap(selected.center, observation_generation):
                 continue
-            frame, observation_generation = self._fresh_battle_frame(
-                battle_frame_provider,
-                token,
-                allow_opponent=False,
-            )
             self._validate_deployment_point(
                 target,
                 frame.shape[1],
@@ -683,8 +678,6 @@ class DeploymentExecutor:
                 "spell_detected",
                 {"spell_name": selected.name, "drop_number": drop_count},
             )
-            token.checkpoint()
-            token.wait(_DEPLOYMENT_INPUT_INTERVAL_S)
 
     def _activate_deployed_heroes(
         self,
@@ -698,9 +691,7 @@ class DeploymentExecutor:
             detection.center: detection for detection in deployed
         }
         pending = sorted(unique.values(), key=lambda item: item.center.x)
-        templates = self._load_hero_templates(required=True)
         activated = 0
-        skipped = 0
         first_capture = True
         while first_capture or pending:
             first_capture = False
@@ -714,20 +705,10 @@ class DeploymentExecutor:
             retry: list[_IconDetection] = []
             for index, deployed_detection in enumerate(pending):
                 token.checkpoint()
-                template = templates.get(deployed_detection.name)
-                current = (
-                    self._find_detection_in_bottom_bar(
-                        deployed_detection.name,
-                        frame,
-                        template,
-                    )
-                    if template is not None
-                    else None
-                )
-                if current is None or not self._is_colored_active_card(frame, current.rect):
-                    skipped += 1
-                    continue
-                if paced_observed_tap(current.center, observation_generation):
+                if paced_observed_tap(
+                    deployed_detection.center,
+                    observation_generation,
+                ):
                     activated += 1
                     continue
                 retry.append(deployed_detection)
@@ -736,7 +717,7 @@ class DeploymentExecutor:
             pending = retry
         observer(
             "hero_ability_completed",
-            {"activated": activated, "skipped": skipped},
+            {"activated": activated, "skipped": 0},
         )
 
     def _find_detection_in_bottom_bar(
