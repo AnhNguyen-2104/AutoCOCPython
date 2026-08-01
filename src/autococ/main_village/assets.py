@@ -136,12 +136,39 @@ class MainVillageAssetRegistry:
 
     def result_resource_templates(self) -> Mapping[str, NDArray[np.uint8]]:
         if self._result_resource_templates is None:
-            self._result_resource_templates = MappingProxyType(
-                {
-                    role: self.deployment_template(filename)
-                    for role, filename in RESULT_RESOURCE_TEMPLATES.items()
-                }
-            )
+            root = self._template_root.resolve(strict=True)
+            decoded: dict[str, NDArray[np.uint8]] = {}
+            for role, filename in RESULT_RESOURCE_TEMPLATES.items():
+                candidate = root / filename
+                try:
+                    if candidate.is_symlink():
+                        raise ValueError
+                    resolved = candidate.resolve(strict=True)
+                    resolved.relative_to(root)
+                    payload = resolved.read_bytes()
+                except (OSError, ValueError) as error:
+                    raise ValueError(
+                        f"Invalid result resource template: {filename}"
+                    ) from error
+                image = cv2.imdecode(
+                    np.frombuffer(payload, dtype=np.uint8),
+                    cv2.IMREAD_UNCHANGED,
+                )
+                if (
+                    image is None
+                    or image.size == 0
+                    or image.ndim != 3
+                    or image.shape[2] != 4
+                ):
+                    raise ValueError(
+                        f"Unreadable result resource template: {filename}"
+                    )
+                immutable = np.frombuffer(
+                    image.tobytes(),
+                    dtype=np.uint8,
+                ).reshape(image.shape)
+                decoded[role] = immutable
+            self._result_resource_templates = MappingProxyType(decoded)
         return self._result_resource_templates
 
     def deployment_hero_templates(self) -> dict[str, NDArray[np.uint8]]:

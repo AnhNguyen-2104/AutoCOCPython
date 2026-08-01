@@ -264,12 +264,35 @@ def test_read_result_resources_uses_one_confirmed_result_capture_only() -> None:
     assert vision.result_resource_calls == [png]
 
 
+def test_read_result_resources_retries_a_transient_unreadable_result() -> None:
+    animated_png = frame(91)
+    stable_png = frame(92)
+    unreadable = ResultResources.unreadable(confidence=0.81)
+    actual = ResultResources(123_456, 234_567, 3_456, confidence=0.93)
+    port, session, _, _, _ = port_for(
+        [
+            (animated_png, observation(MainScene.RESULT)),
+            (stable_png, observation(MainScene.RESULT)),
+        ],
+        result_resources={animated_png: unreadable, stable_png: actual},
+    )
+    token = FakeToken()
+
+    result = port.read_result_resources(token)
+
+    assert result == actual
+    assert session.operations == ["capture", "capture"]
+    assert token.waits == [0.5]
+    assert port._vision.observe_calls == [animated_png, stable_png]
+    assert port._vision.result_resource_calls == [animated_png, stable_png]
+
+
 def test_unreadable_result_never_falls_back_to_observed_opponent_resources() -> None:
     png = frame(93)
     opponent_values = OpponentResources(900_001, 900_002, 9_003, confidence=0.99)
     unreadable = ResultResources.unreadable(confidence=0.41)
     port, _, _, _, _ = port_for(
-        [(png, observation(MainScene.RESULT, resources=opponent_values))],
+        [(png, observation(MainScene.RESULT, resources=opponent_values))] * 4,
         result_resources={png: unreadable},
     )
 

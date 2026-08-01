@@ -40,14 +40,33 @@ FIXTURE_HASHES = {
 class _RecordingDigitReader:
     def __init__(self) -> None:
         self.rois: list[Rect] = []
+        self.thresholds: list[int | None] = []
 
     def read_roi(
         self,
         frame: np.ndarray,
         rect: Rect,
+        *,
+        binary_threshold: int | None = None,
     ) -> tuple[int, list[float]]:
         self.rois.append(rect)
+        self.thresholds.append(binary_threshold)
         return 1, [1.0]
+
+
+class _ScriptedDigitReader:
+    def __init__(self, scores: list[float]) -> None:
+        self._scores = iter(scores)
+
+    def read_roi(
+        self,
+        frame: np.ndarray,
+        rect: Rect,
+        *,
+        binary_threshold: int | None = None,
+    ) -> tuple[int, list[float]]:
+        del frame, rect, binary_threshold
+        return 1, [next(self._scores)]
 
 
 class _ScriptedAnchorResultReader(ResultResourceReader):
@@ -88,10 +107,14 @@ def _synthetic_result_frame(
     omit: str | None = None,
     duplicate: str | None = None,
     low_confidence_anchor: str | None = None,
+    background: tuple[int, int, int] = (0, 0, 0),
 ) -> np.ndarray:
-    frame = np.zeros((900, 1600, 3), dtype=np.uint8)
-    registry = MainVillageAssetRegistry(TEMPLATE_ROOT)
-    icons = registry.result_resource_templates()
+    frame = np.full((900, 1600, 3), background, dtype=np.uint8)
+    icon_files = {
+        "gold": "icon_gold.png",
+        "elixir": "icon_elixir.png",
+        "dark_elixir": "icon_de.png",
+    }
     values = {"gold": gold, "elixir": elixir, "dark_elixir": dark_elixir}
     rows = {"gold": 270, "elixir": 390, "dark_elixir": 510}
     icon_left = 500
@@ -101,18 +124,19 @@ def _synthetic_result_frame(
     for role, value in values.items():
         if role == omit:
             continue
-        icon = icons[role]
+        icon = cv2.imread(
+            str(TEMPLATE_ROOT / icon_files[role]),
+            cv2.IMREAD_UNCHANGED,
+        )
+        assert icon is not None and icon.shape[2] == 4
         icon_height = round(icon.shape[0] * icon_width / icon.shape[1])
         scaled_icon = cv2.resize(icon, (icon_width, icon_height), interpolation=cv2.INTER_AREA)
         if role == low_confidence_anchor:
             scaled_icon[:, round(icon_width * 0.75) :] = 0
         top = rows[role]
-        frame[top : top + icon_height, icon_left : icon_left + icon_width] = scaled_icon
+        _paste_rgba(frame, scaled_icon, left=icon_left, top=top)
         if role == duplicate:
-            frame[
-                top : top + icon_height,
-                icon_left + 260 : icon_left + 260 + icon_width,
-            ] = scaled_icon
+            _paste_rgba(frame, scaled_icon, left=icon_left + 260, top=top)
 
         digit_left = icon_left + icon_width + gap
         center_y = top + icon_height // 2
@@ -277,6 +301,32 @@ def test_reads_all_result_resources_from_synthetic_icon_anchors() -> None:
     assert result.is_readable
 
 
+def test_reads_result_resources_from_transparent_assets_on_colored_panel() -> None:
+    reader = ResultResourceReader(
+        MainVillageAssetRegistry(TEMPLATE_ROOT),
+        ResourceDigitReader(TEMPLATE_ROOT / "digits"),
+    )
+
+    result = reader.read(_synthetic_result_frame(background=(40, 70, 110)))
+
+    assert result.gold == 123_456
+    assert result.elixir == 234_567
+    assert result.dark_elixir == 3_456
+    assert result.is_readable
+
+
+def test_result_reader_rejects_one_weak_resource_row() -> None:
+    reader = ResultResourceReader(
+        MainVillageAssetRegistry(TEMPLATE_ROOT),
+        cast(ResourceDigitReader, _ScriptedDigitReader([1.0, 1.0, 0.60])),
+    )
+
+    result = reader.read(_synthetic_result_frame(background=(40, 70, 110)))
+
+    assert not result.is_readable
+    assert result.confidence == pytest.approx(0.60)
+
+
 @pytest.mark.parametrize(
     "frame",
     [
@@ -312,11 +362,11 @@ def test_result_reader_rejects_values_below_its_confidence_gate() -> None:
     reader = ResultResourceReader(
         MainVillageAssetRegistry(TEMPLATE_ROOT),
         ResourceDigitReader(TEMPLATE_ROOT / "digits"),
-        min_confidence=0.9,
+        min_confidence=0.97,
     )
 
     assert candidates.is_readable
-    assert 0.85 <= candidates.confidence < 0.9
+    assert 0.85 <= candidates.confidence < 0.97
     assert not reader.read(frame).is_readable
 
 

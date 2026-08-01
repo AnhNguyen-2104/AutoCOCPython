@@ -33,6 +33,8 @@ POLL_INTERVAL_S = 2.0
 NAVIGATION_TIMEOUT_S = 30.0
 OPPONENT_TIMEOUT_S = 45.0
 BATTLE_RESULT_TIMEOUT_S = 240.0
+RESULT_RESOURCE_READ_ATTEMPTS = 4
+RESULT_RESOURCE_RETRY_INTERVAL_S = 0.5
 MAX_OPPONENT_SKIPS = 100
 ARMY_RECHECK_S = 15.0
 ARMY_WAIT_TIMEOUT_S = 3600.0
@@ -126,11 +128,18 @@ class MainVillageDevicePort:
         return self._vision.observe(self._session.capture_png())
 
     def read_result_resources(self, token: CancellationToken) -> ResultResources:
-        token.checkpoint()
-        png = self._session.capture_png()
-        observation = self._vision.observe(png)
-        self._require_scene(observation, MainScene.RESULT)
-        return self._vision.read_result_resources(png)
+        result = ResultResources.unreadable()
+        for attempt in range(RESULT_RESOURCE_READ_ATTEMPTS):
+            token.checkpoint()
+            png = self._session.capture_png()
+            observation = self._vision.observe(png)
+            self._require_scene(observation, MainScene.RESULT)
+            result = self._vision.read_result_resources(png)
+            if result.is_readable:
+                return result
+            if attempt + 1 < RESULT_RESOURCE_READ_ATTEMPTS:
+                token.wait(RESULT_RESOURCE_RETRY_INTERVAL_S)
+        return result
 
     def scene_is_confirmed(self, observation: MainObservation) -> bool:
         """Report whether this observation clears this port's confidence gate."""

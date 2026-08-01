@@ -88,12 +88,15 @@ class ReplaySession:
 @dataclass
 class ReplayVision:
     observations: deque[MainObservation]
+    result_resources: ResultResources = field(
+        default_factory=lambda: ResultResources(0, 0, 0, confidence=1.0)
+    )
 
     def observe(self, _png: bytes) -> MainObservation:
         return self.observations.popleft()
 
     def read_result_resources(self, _png: bytes) -> ResultResources:
-        return ResultResources.unreadable()
+        return self.result_resources
 
 
 class FakeAssets:

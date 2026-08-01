@@ -31,6 +31,7 @@ _ICON_THRESHOLD = 0.85
 _BOTTOM_BAR_FRACTION = 0.28
 _ICON_AMBIGUITY_MARGIN = 0.03
 _DEPLOYMENT_INPUT_INTERVAL_S = 0.12
+_SPELL_DEPLETION_CONFIRM_INTERVAL_S = 0.25
 MAX_SPELL_DROPS = 20
 ACTIVE_CARD_MIN_SATURATION = 50
 ACTIVE_CARD_MIN_COLORED_FRACTION = 0.20
@@ -635,8 +636,17 @@ class DeploymentExecutor:
             )
             slots = self._active_spell_slots(frame, token)
             if not slots:
-                observer("spell_slots_depleted", {"drop_count": drop_count})
-                return
+                token.checkpoint()
+                token.wait(_SPELL_DEPLETION_CONFIRM_INTERVAL_S)
+                frame, observation_generation = self._fresh_battle_frame(
+                    battle_frame_provider,
+                    token,
+                    allow_opponent=not deployment_input_started(),
+                )
+                slots = self._active_spell_slots(frame, token)
+                if not slots:
+                    observer("spell_slots_depleted", {"drop_count": drop_count})
+                    return
             if drop_count >= MAX_SPELL_DROPS:
                 raise DeploymentSafetyError(
                     f"Spell slot remained active after {MAX_SPELL_DROPS} drops"

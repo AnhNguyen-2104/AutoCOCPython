@@ -35,6 +35,7 @@ RESULT_ICON_WIDTH = 48
 RESULT_NUMBER_GAP = 8
 RESULT_NUMBER_WIDTH = 180
 RESULT_NUMBER_HALF_HEIGHT = 20
+RESULT_DIGIT_BINARY_THRESHOLD = 100
 
 
 class ResourceDigitReader:
@@ -80,6 +81,8 @@ class ResourceDigitReader:
         self,
         frame: NDArray[np.uint8],
         rect: Rect,
+        *,
+        binary_threshold: int | None = None,
     ) -> tuple[int, list[float]] | None:
         if frame.ndim != 3 or frame.size == 0:
             return None
@@ -93,11 +96,19 @@ class ResourceDigitReader:
         width_scale = width / REFERENCE_WIDTH
         height_scale = height / REFERENCE_HEIGHT
         gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+        if binary_threshold is None:
+            threshold_value = 0
+            threshold_mode = cv2.THRESH_BINARY | cv2.THRESH_OTSU
+        else:
+            if not 0 <= binary_threshold <= 255:
+                raise ValueError("binary_threshold must be between 0 and 255")
+            threshold_value = binary_threshold
+            threshold_mode = cv2.THRESH_BINARY
         _, raw_mask = cv2.threshold(
             gray,
-            0,
+            threshold_value,
             255,
-            cv2.THRESH_BINARY | cv2.THRESH_OTSU,
+            threshold_mode,
         )
         mask = cast(NDArray[np.uint8], raw_mask)
         count, labels, stats, _ = cv2.connectedComponentsWithStats(
@@ -293,11 +304,15 @@ class ResultResourceReader:
                 and panel.top <= number_rect.top < number_rect.bottom <= panel.bottom
             ):
                 return ResultResources.unreadable(confidence=anchor.score)
-            reading = self._digit_reader.read_roi(frame, number_rect)
+            reading = self._digit_reader.read_roi(
+                frame,
+                number_rect,
+                binary_threshold=RESULT_DIGIT_BINARY_THRESHOLD,
+            )
             if reading is None:
                 return ResultResources.unreadable(confidence=anchor.score)
-            value, digit_scores = reading
-            resource_confidence = min(anchor.score, float(np.mean(digit_scores)))
+            value, reading_scores = reading
+            resource_confidence = min(anchor.score, float(np.mean(reading_scores)))
             if resource_confidence < self._min_confidence:
                 return ResultResources.unreadable(confidence=resource_confidence)
             values[role] = value
@@ -316,10 +331,28 @@ class ResultResourceReader:
         panel: NDArray[np.uint8],
         icon: NDArray[np.uint8],
     ) -> list[Detection]:
-        if icon.shape[0] > panel.shape[0] or icon.shape[1] > panel.shape[1]:
+        if (
+            icon.ndim != 3
+            or icon.shape[2] != 4
+            or icon.shape[0] > panel.shape[0]
+            or icon.shape[1] > panel.shape[1]
+        ):
             return []
-        raw_scores = cv2.matchTemplate(panel, icon, cv2.TM_CCOEFF_NORMED)
-        scores = raw_scores.copy()
+        template = icon[:, :, :3]
+        alpha_mask = icon[:, :, 3]
+        raw_scores = cv2.matchTemplate(
+            panel,
+            template,
+            cv2.TM_SQDIFF_NORMED,
+            mask=alpha_mask,
+        )
+        scores = np.nan_to_num(
+            1.0 - raw_scores,
+            copy=False,
+            nan=-1.0,
+            posinf=-1.0,
+            neginf=-1.0,
+        )
         anchors: list[Detection] = []
         while len(anchors) < 2:
             _, score, _, location = cv2.minMaxLoc(scores)

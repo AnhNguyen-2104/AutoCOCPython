@@ -782,7 +782,7 @@ def test_all_spells_rescans_until_only_grey_slots_remain() -> None:
         ]
     )
     session = ScriptedCaptureSession(
-        frames=deque(map(encode_png, (active, active, depleted)))
+        frames=deque(map(encode_png, (active, active, depleted, depleted)))
     )
     events: list[tuple[str, Mapping[str, object]]] = []
 
@@ -811,12 +811,42 @@ def test_all_spells_rescans_until_only_grey_slots_remain() -> None:
     assert events[-1] == ("spell_slots_depleted", {"drop_count": 2})
 
 
+def test_all_spells_does_not_stop_on_one_transient_empty_scan() -> None:
+    freeze = card_template(13)
+    active = battle_bar_frame([(100, freeze)])
+    empty = battle_bar_frame([])
+    session = ScriptedCaptureSession(
+        frames=deque(map(encode_png, (active, empty, active, empty, empty)))
+    )
+    events: list[tuple[str, Mapping[str, object]]] = []
+
+    DeploymentExecutor(
+        session,
+        DynamicAssets(spells={"bang.png": freeze}),
+    ).execute(
+        all_spell_program(freeze=[[1200, 600]]),
+        np.zeros_like(active),
+        FakeToken(),
+        event_observer=lambda phase, details: events.append((phase, details)),
+        battle_frame_provider=session.battle_frame,
+    )
+
+    assert session.taps == [
+        (106, 396),
+        (600, 300),
+        (106, 396),
+        (600, 300),
+    ]
+    assert session.capture_count == 5
+    assert events[-1] == ("spell_slots_depleted", {"drop_count": 2})
+
+
 def test_all_spells_deduplicates_alias_templates_at_one_center() -> None:
     spell = card_template(20)
     active = battle_bar_frame([(100, spell)])
     depleted = battle_bar_frame([])
     session = ScriptedCaptureSession(
-        frames=deque(map(encode_png, (active, depleted)))
+        frames=deque(map(encode_png, (active, depleted, depleted)))
     )
 
     DeploymentExecutor(
@@ -853,7 +883,7 @@ def test_all_spells_reuses_the_detected_frame_for_the_target_tap() -> None:
     )
 
     assert session.taps == [(106, 396), (400, 150)]
-    assert session.capture_count == 2
+    assert session.capture_count == 3
 
 
 def test_all_spells_does_not_add_an_extra_delay_after_each_drop() -> None:
@@ -861,7 +891,7 @@ def test_all_spells_does_not_add_an_extra_delay_after_each_drop() -> None:
     active = battle_bar_frame([(100, spell)])
     depleted = battle_bar_frame([])
     session = ScriptedCaptureSession(
-        frames=deque(map(encode_png, (active, depleted)))
+        frames=deque(map(encode_png, (active, depleted, depleted)))
     )
     token = FakeToken()
 
@@ -875,7 +905,7 @@ def test_all_spells_does_not_add_an_extra_delay_after_each_drop() -> None:
         battle_frame_provider=session.battle_frame,
     )
 
-    assert token.waits == [0.12]
+    assert token.waits == [0.12, 0.25]
 
 
 def test_all_spells_selects_distinct_cards_from_left_to_right() -> None:
@@ -885,7 +915,7 @@ def test_all_spells_selects_distinct_cards_from_left_to_right() -> None:
     right_only = battle_bar_frame([(300, right_spell)])
     depleted = battle_bar_frame([])
     session = ScriptedCaptureSession(
-        frames=deque(map(encode_png, (both, right_only, depleted)))
+        frames=deque(map(encode_png, (both, right_only, depleted, depleted)))
     )
 
     DeploymentExecutor(
@@ -910,8 +940,9 @@ def test_all_spells_selects_distinct_cards_from_left_to_right() -> None:
 def test_freeze_family_spells_use_freeze_targets(spell_name: str) -> None:
     spell = card_template(40)
     active = battle_bar_frame([(100, spell)])
+    depleted = battle_bar_frame([])
     session = ScriptedCaptureSession(
-        frames=deque(map(encode_png, (active, battle_bar_frame([]))))
+        frames=deque(map(encode_png, (active, depleted, depleted)))
     )
 
     DeploymentExecutor(
@@ -932,7 +963,7 @@ def test_non_freeze_spell_targets_cycle_through_rage_points() -> None:
     active = battle_bar_frame([(100, spell)])
     depleted = battle_bar_frame([])
     session = ScriptedCaptureSession(
-        frames=deque(map(encode_png, (*([active] * 3), depleted)))
+        frames=deque(map(encode_png, (*([active] * 3), depleted, depleted)))
     )
 
     DeploymentExecutor(
@@ -955,7 +986,7 @@ def test_all_spells_recaptures_after_generation_rejects_the_detected_card() -> N
     fresh = battle_bar_frame([(300, fresh_haste)])
     depleted = battle_bar_frame([])
     session = ScriptedCaptureSession(
-        frames=deque(map(encode_png, (stale, fresh, depleted))),
+        frames=deque(map(encode_png, (stale, fresh, depleted, depleted))),
         observed_results=deque([False, True, True]),
     )
     token = FakeToken()
@@ -981,7 +1012,7 @@ def test_all_spells_recaptures_after_generation_rejects_the_detected_card() -> N
         (306, 396, 1),
         (400, 150, 1),
     ]
-    assert session.provider_allow_opponent == [True, True, False]
+    assert session.provider_allow_opponent == [True, True, False, False]
 
 
 def test_all_spells_capture_decode_failure_fails_closed_and_reports_event() -> None:
