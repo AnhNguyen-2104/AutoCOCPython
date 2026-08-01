@@ -54,6 +54,8 @@ class MainVillagePort(Protocol):
         timeout_s: float,
     ) -> MainObservation: ...
 
+    def observe(self, token: CancellationToken) -> MainObservation: ...
+
     def open_attack(self, token: CancellationToken) -> None: ...
 
     def find_match(self, token: CancellationToken) -> bool: ...
@@ -70,6 +72,7 @@ class MainVillagePort(Protocol):
 
 
 T = TypeVar("T")
+OPPONENT_RESOURCE_RETRY_INTERVAL_S = 0.5
 
 
 class MainVillageEngine:
@@ -188,6 +191,15 @@ class MainVillageEngine:
             if opponent is None:
                 opponent = self._wait_for(token, MainScene.OPPONENT, OPPONENT_TIMEOUT_S)
             self._require_scene(opponent, MainScene.OPPONENT)
+            if (
+                opponent.resources.gold is None
+                or opponent.resources.elixir is None
+                or opponent.resources.dark_elixir is None
+            ):
+                self._publish("opponent_resource_retry")
+                token.wait(OPPONENT_RESOURCE_RETRY_INTERVAL_S)
+                opponent = self._port.observe(token)
+                self._require_scene(opponent, MainScene.OPPONENT)
             details = self._resource_details(opponent)
             if meets_resource_thresholds(opponent.resources, self._settings):
                 self._publish("opponent_accepted", **details)

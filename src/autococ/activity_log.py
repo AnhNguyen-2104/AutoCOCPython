@@ -19,6 +19,7 @@ _MAIN_VILLAGE_PHASES = {
     "waiting_army": "Đang chờ quân sẵn sàng",
     "matchmaking": "Đang tìm đối thủ",
     "army_review_confirmed": "Đã xác nhận quân đội",
+    "opponent_resource_retry": "Tài nguyên chưa đọc được, đang đọc lại lần 2",
     "opponent_accepted": "Đối thủ đạt ngưỡng, chuẩn bị thả quân",
     "zoom_started": "Đang thu nhỏ bản đồ",
     "zoom_completed": "Đã thu nhỏ bản đồ",

@@ -203,6 +203,18 @@ def test_formats_skipped_opponents_without_mutating_details() -> None:
     assert event.details == details
 
 
+def test_formats_opponent_resource_retry_in_vietnamese() -> None:
+    line = format_activity_event(
+        _event(
+            "Main Village opponent_resource_retry",
+            details={"phase": "opponent_resource_retry"},
+        ),
+        local_timezone=UTC,
+    )
+
+    assert line == "[05:41:02] INFO  Tài nguyên chưa đọc được, đang đọc lại lần 2"
+
+
 @pytest.mark.parametrize(
     ("phase", "details", "expected", "forbidden"),
     [

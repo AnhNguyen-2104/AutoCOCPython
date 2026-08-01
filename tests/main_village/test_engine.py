@@ -58,6 +58,10 @@ class FakePort:
         self.calls.append(f"wait:{expected.value}:{timeout_s}")
         return self.observations.popleft()
 
+    def observe(self, token: FakeToken) -> MainObservation:
+        self.calls.append("observe")
+        return self.observations.pop()
+
     def wait_for_scene_departure(
         self,
         token: FakeToken,
@@ -533,6 +537,7 @@ def test_unreadable_opponent_event_keeps_none_values_and_resource_confidence() -
                 observation(MainScene.MATCH_MENU),
                 observation(MainScene.OPPONENT, confidence=0.91),
                 observation(MainScene.BATTLE),
+                observation(MainScene.OPPONENT, confidence=0.91),
             ]
         ),
         deque([True]),
@@ -555,6 +560,78 @@ def test_unreadable_opponent_event_keeps_none_values_and_resource_confidence() -
         "min_gold_elixir_sum": 1_000_000,
         "skips": 1,
     }
+
+
+def test_unreadable_opponent_is_retried_once_before_acceptance() -> None:
+    initial = observation(
+        MainScene.OPPONENT,
+        gold=700_000,
+        elixir=None,
+        dark_elixir=400,
+    )
+    fresh = observation(
+        MainScene.OPPONENT,
+        gold=600_000,
+        elixir=600_000,
+        dark_elixir=200,
+    )
+    port = FakePort(deque([observation(MainScene.BATTLE), accepted_opponent(), fresh]))
+    events = EventBus()
+    token = FakeToken()
+
+    engine(port, events)._run_opponent_search(token, initial=initial)
+
+    assert port.calls == ["observe"]
+    assert token.waits == [0.5]
+    assert "skip_opponent" not in port.calls
+    assert [event.details["phase"] for event in events.drain()] == [
+        "opponent_resource_retry",
+        "opponent_accepted",
+    ]
+
+
+def test_two_unreadable_opponent_frames_are_skipped_without_old_values() -> None:
+    initial = observation(
+        MainScene.OPPONENT,
+        confidence=0.91,
+        gold=700_000,
+        elixir=None,
+        dark_elixir=400,
+    )
+    retry = observation(
+        MainScene.OPPONENT,
+        confidence=0.88,
+        gold=None,
+        elixir=600_000,
+        dark_elixir=None,
+    )
+    port = FakePort(deque([observation(MainScene.BATTLE), retry]))
+    events = EventBus()
+    token = FakeToken()
+
+    with pytest.raises(SafetyStop, match="skip limit"):
+        engine(port, events, max_opponent_skips=1)._run_opponent_search(
+            token,
+            initial=initial,
+        )
+
+    skipped = event_for_phase(events.drain(), "opponent_skipped")
+    assert port.calls.count("observe") == 1
+    assert port.calls.count("skip_opponent") == 1
+    assert skipped.details["gold"] is None
+    assert skipped.details["elixir"] == 600_000
+    assert skipped.details["dark_elixir"] is None
+    assert skipped.details["resource_confidence"] == 0.88
+
+
+def test_readable_opponent_has_no_retry_delay() -> None:
+    port = FakePort(deque())
+    token = FakeToken()
+
+    engine(port, EventBus())._run_opponent_search(token, initial=accepted_opponent())
+
+    assert "observe" not in port.calls
+    assert token.waits == []
 
 
 def test_reaching_skip_limit_stops_before_another_opponent_is_requested() -> None:
