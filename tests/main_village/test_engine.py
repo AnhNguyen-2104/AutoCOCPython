@@ -60,7 +60,7 @@ class FakePort:
 
     def observe(self, token: FakeToken) -> MainObservation:
         self.calls.append("observe")
-        return self.observations.pop()
+        return self.observations.popleft()
 
     def wait_for_scene_departure(
         self,
@@ -536,8 +536,8 @@ def test_unreadable_opponent_event_keeps_none_values_and_resource_confidence() -
                 observation(MainScene.HOME),
                 observation(MainScene.MATCH_MENU),
                 observation(MainScene.OPPONENT, confidence=0.91),
-                observation(MainScene.BATTLE),
                 observation(MainScene.OPPONENT, confidence=0.91),
+                observation(MainScene.BATTLE),
             ]
         ),
         deque([True]),
@@ -575,7 +575,7 @@ def test_unreadable_opponent_is_retried_once_before_acceptance() -> None:
         elixir=600_000,
         dark_elixir=200,
     )
-    port = FakePort(deque([observation(MainScene.BATTLE), accepted_opponent(), fresh]))
+    port = FakePort(deque([fresh]))
     events = EventBus()
     token = FakeToken()
 
@@ -605,7 +605,7 @@ def test_two_unreadable_opponent_frames_are_skipped_without_old_values() -> None
         elixir=600_000,
         dark_elixir=None,
     )
-    port = FakePort(deque([observation(MainScene.BATTLE), retry]))
+    port = FakePort(deque([retry, observation(MainScene.BATTLE)]))
     events = EventBus()
     token = FakeToken()
 
@@ -632,6 +632,33 @@ def test_readable_opponent_has_no_retry_delay() -> None:
 
     assert "observe" not in port.calls
     assert token.waits == []
+
+
+@pytest.mark.parametrize(
+    "fresh",
+    [
+        observation(MainScene.OPPONENT, confidence=0.1),
+        observation(MainScene.BATTLE),
+    ],
+    ids=("untrusted", "not-opponent"),
+)
+def test_unreadable_opponent_retry_safety_stops_on_invalid_fresh_scene(
+    fresh: MainObservation,
+) -> None:
+    initial = observation(
+        MainScene.OPPONENT,
+        gold=700_000,
+        elixir=None,
+        dark_elixir=400,
+    )
+    port = FakePort(deque([fresh]))
+    events = EventBus()
+
+    with pytest.raises(SafetyStop, match="confirmed opponent"):
+        engine(port, events)._run_opponent_search(FakeToken(), initial=initial)
+
+    assert port.calls == ["observe"]
+    assert phases(events) == ["opponent_resource_retry"]
 
 
 def test_reaching_skip_limit_stops_before_another_opponent_is_requested() -> None:

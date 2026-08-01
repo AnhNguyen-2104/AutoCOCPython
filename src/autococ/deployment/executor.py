@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -34,6 +35,7 @@ _DEPLOYMENT_INPUT_INTERVAL_S = 0.08
 _SPELL_BATCH_INPUT_INTERVAL_S = 0.06
 _SPELL_BATCH_CONFIRM_INTERVAL_S = 0.5
 _SPELL_COUNT_BINARY_THRESHOLD = 100
+_SPELL_COUNT_MIN_CONFIDENCE = 0.85
 _SPELL_DEPLETION_CONFIRM_INTERVAL_S = 0.25
 MAX_SPELL_DROPS = 20
 ACTIVE_CARD_MIN_SATURATION = 50
@@ -640,7 +642,12 @@ class DeploymentExecutor:
             )
             if reading is None:
                 continue
-            value, _scores = reading
+            value, scores = reading
+            if not scores or any(
+                not math.isfinite(score) or score < _SPELL_COUNT_MIN_CONFIDENCE
+                for score in scores
+            ):
+                return None
             if 1 <= value <= MAX_SPELL_DROPS and (index == 1 or value >= 10):
                 return value
         return None

@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -11,6 +12,7 @@ from numpy.typing import NDArray
 
 from autococ.deployment.executor import DeploymentExecutor, DeploymentSafetyError
 from autococ.deployment.models import DeploymentProgram
+from autococ.main_village.vision import ResourceDigitReader
 from autococ.vision.geometry import Rect
 
 
@@ -20,6 +22,7 @@ class FakeToken:
     cancel_after_wait: bool = False
     waits: list[float] = field(default_factory=list)
     generation: int = 0
+    timeline: list[tuple[str, object]] | None = None
 
     def checkpoint(self) -> None:
         if self.cancelled:
@@ -28,6 +31,8 @@ class FakeToken:
     def wait(self, seconds: float) -> None:
         self.checkpoint()
         self.waits.append(seconds)
+        if self.timeline is not None:
+            self.timeline.append(("wait", seconds))
         self.cancelled = self.cancel_after_wait
 
     def checkpoint_generation(self) -> int:
@@ -41,10 +46,13 @@ class FakeSession:
     swipes: list[tuple[int, int, int, int, int]] = field(default_factory=list)
     observed_results: deque[bool] = field(default_factory=deque)
     observed_attempts: list[tuple[int, int, int]] = field(default_factory=list)
+    timeline: list[tuple[str, object]] | None = None
 
     def tap(self, token: FakeToken, x: int, y: int) -> None:
         token.checkpoint()
         self.taps.append((x, y))
+        if self.timeline is not None:
+            self.timeline.append(("tap", (x, y)))
 
     def tap_observed(
         self,
@@ -61,6 +69,8 @@ class FakeSession:
             token.generation += 1
             return False
         self.taps.append((x, y))
+        if self.timeline is not None:
+            self.timeline.append(("tap", (x, y)))
         return True
 
     def swipe(
@@ -162,6 +172,8 @@ class ScriptedCaptureSession(FakeSession):
 
     def capture_png(self) -> bytes:
         self.capture_count += 1
+        if self.timeline is not None:
+            self.timeline.append(("capture", self.capture_count))
         return self.frames.popleft()
 
     def battle_frame(
@@ -194,6 +206,27 @@ class ScriptedSpellCountReader:
         del frame, binary_threshold
         self.rois.append(rect)
         return self.readings.popleft()
+
+
+class RecordingResourceDigitReader(ResourceDigitReader):
+    def __init__(self, digit_root: Path) -> None:
+        super().__init__(digit_root)
+        self.rois: list[Rect] = []
+        self.thresholds: list[int | None] = []
+        self.readings: list[tuple[int, list[float]] | None] = []
+
+    def read_roi(
+        self,
+        frame: NDArray[np.uint8],
+        rect: Rect,
+        *,
+        binary_threshold: int | None = None,
+    ) -> tuple[int, list[float]] | None:
+        self.rois.append(rect)
+        self.thresholds.append(binary_threshold)
+        reading = super().read_roi(frame, rect, binary_threshold=binary_threshold)
+        self.readings.append(reading)
+        return reading
 
 
 class DynamicAssets(FakeAssets):
@@ -832,10 +865,12 @@ def test_all_spells_selects_once_and_casts_readable_quantity_before_recapture() 
     freeze = card_template(113)
     active = battle_bar_frame([(100, freeze)])
     depleted = battle_bar_frame([])
+    timeline: list[tuple[str, object]] = []
     session = ScriptedCaptureSession(
-        frames=deque(map(encode_png, (active, depleted, depleted)))
+        frames=deque(map(encode_png, (active, depleted, depleted))),
+        timeline=timeline,
     )
-    token = FakeToken()
+    token = FakeToken(timeline=timeline)
     events: list[tuple[str, Mapping[str, object]]] = []
 
     DeploymentExecutor(
@@ -859,8 +894,22 @@ def test_all_spells_selects_once_and_casts_readable_quantity_before_recapture() 
     ]
     assert session.capture_count == 3
     assert len([event for event in events if event[0] == "spell_detected"]) == 4
-    assert token.waits.count(0.06) == 4
-    assert token.waits.count(0.5) == 1
+    assert timeline == [
+        ("capture", 1),
+        ("tap", (106, 396)),
+        ("wait", 0.06),
+        ("tap", (400, 150)),
+        ("wait", 0.06),
+        ("tap", (500, 150)),
+        ("wait", 0.06),
+        ("tap", (400, 150)),
+        ("wait", 0.06),
+        ("tap", (500, 150)),
+        ("wait", 0.5),
+        ("capture", 2),
+        ("wait", 0.25),
+        ("capture", 3),
+    ]
 
 
 def test_spell_count_tries_two_digits_then_one_digit() -> None:
@@ -876,6 +925,107 @@ def test_spell_count_tries_two_digits_then_one_digit() -> None:
 
     assert executor._read_spell_count(active, detection) == 4
     assert reader.rois == [Rect(70, 355, 110, 388), Rect(86, 355, 110, 388)]
+
+
+def test_spell_count_accepts_a_confident_two_digit_quantity() -> None:
+    freeze = card_template(117)
+    active = battle_bar_frame([(100, freeze)])
+    reader = ScriptedSpellCountReader(deque([(12, [0.85, 0.85])]))
+    executor = DeploymentExecutor(
+        FakeSession(),
+        DynamicAssets(spells={"bang.png": freeze}),
+        spell_count_reader=reader,
+    )
+    detection = executor._active_spell_slots(active, FakeToken())[0]
+
+    assert executor._read_spell_count(active, detection) == 12
+    assert reader.rois == [Rect(70, 355, 110, 388)]
+
+
+@pytest.mark.parametrize(
+    "scores",
+    ([0.84], [], [float("nan")], [float("inf")]),
+    ids=("low-score", "empty-scores", "nan-score", "infinite-score"),
+)
+def test_untrusted_spell_count_scores_use_single_cast_fallback(
+    scores: list[float],
+) -> None:
+    freeze = card_template(116)
+    active = battle_bar_frame([(100, freeze)])
+    depleted = battle_bar_frame([])
+    session = ScriptedCaptureSession(
+        frames=deque(map(encode_png, (active, depleted, depleted)))
+    )
+    reader = ScriptedSpellCountReader(
+        deque([(4, scores.copy()), (4, scores.copy())])
+    )
+
+    DeploymentExecutor(
+        session,
+        DynamicAssets(spells={"bang.png": freeze}),
+        spell_count_reader=reader,
+    ).execute(
+        all_spell_program(freeze=[[800, 300]]),
+        np.zeros_like(active),
+        FakeToken(),
+        battle_frame_provider=session.battle_frame,
+    )
+
+    assert session.taps == [(106, 396), (400, 150)]
+    assert session.capture_count == 3
+    assert reader.rois == [Rect(70, 355, 110, 388)]
+
+
+def test_fixture_backed_x4_badge_uses_real_reader_geometry_and_threshold() -> None:
+    freeze = card_template(118)
+    active = np.zeros((900, 1600, 3), dtype=np.uint8)
+    active[780:792, 200:212] = freeze
+    digit_root = Path(__file__).parents[2] / "assets" / "templates" / "digits"
+    glyph = cv2.imread(str(digit_root / "4.png"), cv2.IMREAD_UNCHANGED)
+    assert glyph is not None and glyph.shape == (24, 18, 4)
+    gray = cv2.cvtColor(glyph[:, :, :3], cv2.COLOR_BGR2GRAY)
+    mask = np.where((gray > 100) & (glyph[:, :, 3] > 0), 255, 0).astype(np.uint8)
+    # The fixture has one detached anti-aliased pixel; join it so the runtime
+    # connected-component reader sees the complete fixture silhouette.
+    cv2.line(mask, (15, 19), (17, 21), 255, 1)
+    active[750:774, 190:208] = mask[:, :, None]
+    cv2.line(active, (174, 756), (180, 762), (255, 255, 255), 1)
+    cv2.line(active, (180, 756), (174, 762), (255, 255, 255), 1)
+    depleted = np.zeros_like(active)
+    session = ScriptedCaptureSession(
+        frames=deque(map(encode_png, (active, depleted, depleted)))
+    )
+    reader = RecordingResourceDigitReader(digit_root)
+
+    DeploymentExecutor(
+        session,
+        DynamicAssets(spells={"bang.png": freeze}),
+        spell_count_reader=reader,
+    ).execute(
+        all_spell_program(freeze=[[800, 300], [1000, 300]]),
+        np.zeros_like(active),
+        FakeToken(),
+        battle_frame_provider=session.battle_frame,
+    )
+
+    assert reader.rois[:2] == [
+        Rect(170, 745, 210, 778),
+        Rect(186, 745, 210, 778),
+    ]
+    assert reader.thresholds[:2] == [100, 100]
+    assert all(
+        reading is not None
+        and reading[0] == 4
+        and all(score >= 0.85 for score in reading[1])
+        for reading in reader.readings[:2]
+    )
+    assert session.taps == [
+        (206, 786),
+        (800, 300),
+        (1000, 300),
+        (800, 300),
+        (1000, 300),
+    ]
 
 
 def test_all_spells_unreadable_quantity_falls_back_to_one_cast_and_rescan() -> None:
@@ -899,6 +1049,114 @@ def test_all_spells_unreadable_quantity_falls_back_to_one_cast_and_rescan() -> N
 
     assert session.taps == [(106, 396), (400, 150)]
     assert session.capture_count == 3
+
+
+@pytest.mark.parametrize(
+    ("dispatch_results", "expected_taps", "expected_attempts"),
+    [
+        (deque([False]), [], [(106, 396, 0)]),
+        (
+            deque([True, False]),
+            [(106, 396)],
+            [(106, 396, 0), (400, 150, 0)],
+        ),
+    ],
+    ids=("card-rejected", "target-rejected"),
+)
+def test_readable_spell_batch_stops_after_rejected_dispatch(
+    dispatch_results: deque[bool],
+    expected_taps: list[tuple[int, int]],
+    expected_attempts: list[tuple[int, int, int]],
+) -> None:
+    freeze = card_template(119)
+    active = battle_bar_frame([(100, freeze)])
+    depleted = battle_bar_frame([])
+    session = ScriptedCaptureSession(
+        frames=deque(map(encode_png, (active, depleted, depleted))),
+        observed_results=dispatch_results,
+    )
+    events: list[tuple[str, Mapping[str, object]]] = []
+
+    DeploymentExecutor(
+        session,
+        DynamicAssets(spells={"bang.png": freeze}),
+        spell_count_reader=ScriptedSpellCountReader(
+            deque([(4, [1.0]), (4, [1.0])])
+        ),
+    ).execute(
+        all_spell_program(freeze=[[800, 300]]),
+        np.zeros_like(active),
+        FakeToken(),
+        event_observer=lambda phase, details: events.append((phase, details)),
+        battle_frame_provider=session.battle_frame,
+    )
+
+    assert session.taps == expected_taps
+    assert session.observed_attempts == expected_attempts
+    assert session.capture_count == 3
+    assert not [event for event in events if event[0] == "spell_detected"]
+
+
+def test_readable_spell_batch_cancellation_between_casts_stops_later_input() -> None:
+    class CancelBetweenCastsToken(FakeToken):
+        def wait(self, seconds: float) -> None:
+            super().wait(seconds)
+            if len(self.waits) == 2:
+                self.cancelled = True
+
+    freeze = card_template(120)
+    active = battle_bar_frame([(100, freeze)])
+    session = ScriptedCaptureSession(frames=deque([encode_png(active)]))
+    token = CancelBetweenCastsToken()
+
+    with pytest.raises(RuntimeError, match="cancelled"):
+        DeploymentExecutor(
+            session,
+            DynamicAssets(spells={"bang.png": freeze}),
+            spell_count_reader=ScriptedSpellCountReader(
+                deque([(4, [1.0]), (4, [1.0])])
+            ),
+        ).execute(
+            all_spell_program(freeze=[[800, 300], [1000, 300]]),
+            np.zeros_like(active),
+            token,
+            battle_frame_provider=session.battle_frame,
+        )
+
+    assert token.waits == [0.06, 0.06]
+    assert session.taps == [(106, 396), (400, 150)]
+    assert session.observed_attempts == [(106, 396, 0), (400, 150, 0)]
+    assert session.capture_count == 1
+
+
+def test_readable_spell_batch_rejects_cumulative_overflow_before_card_selection() -> None:
+    freeze = card_template(121)
+    active = battle_bar_frame([(100, freeze)])
+    session = ScriptedCaptureSession(
+        frames=deque(map(encode_png, (active, active)))
+    )
+    reader = ScriptedSpellCountReader(
+        deque([(19, [1.0, 1.0]), (2, [1.0]), (2, [1.0])])
+    )
+
+    with pytest.raises(DeploymentSafetyError, match="batch would exceed 20"):
+        DeploymentExecutor(
+            session,
+            DynamicAssets(spells={"bang.png": freeze}),
+            spell_count_reader=reader,
+        ).execute(
+            all_spell_program(freeze=[[800, 300]]),
+            np.zeros_like(active),
+            FakeToken(),
+            battle_frame_provider=session.battle_frame,
+        )
+
+    assert session.capture_count == 2
+    assert session.observed_attempts == [
+        (106, 396, 0),
+        *[(400, 150, 0)] * 19,
+    ]
+    assert len(session.taps) == 20
 
 
 def test_all_spells_does_not_stop_on_one_transient_empty_scan() -> None:
