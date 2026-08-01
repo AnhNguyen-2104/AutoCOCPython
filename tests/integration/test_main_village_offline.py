@@ -268,7 +268,7 @@ def test_offline_runtime_replays_skip_accept_deploy_battle_and_return_home() -> 
         ("tap", 500, 300),
         ("tap", 750, 100),
     ]
-    assert token.waits == [0.35, 1.0, 0.12, 0.12]
+    assert token.waits == [0.35, 1.0, 0.08, 0.08]
     gem = Rect(750, 0, 800, 50)
     assert all(
         not (gem.left <= action[1] < gem.right and gem.top <= action[2] < gem.bottom)
