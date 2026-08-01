@@ -215,6 +215,7 @@ def build_main_village_factory(base_dir: Path) -> MainVillageFactory:
             session,
             assets,
             gem_exclusions=MAIN_VILLAGE_GEM_EXCLUSIONS,
+            spell_count_reader=resource_reader,
         )
         port = MainVillageDevicePort(
             session,

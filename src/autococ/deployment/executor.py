@@ -30,7 +30,10 @@ from autococ.vision.geometry import Point, Rect, ScreenGeometry
 _ICON_THRESHOLD = 0.85
 _BOTTOM_BAR_FRACTION = 0.28
 _ICON_AMBIGUITY_MARGIN = 0.03
-_DEPLOYMENT_INPUT_INTERVAL_S = 0.12
+_DEPLOYMENT_INPUT_INTERVAL_S = 0.08
+_SPELL_BATCH_INPUT_INTERVAL_S = 0.06
+_SPELL_BATCH_CONFIRM_INTERVAL_S = 0.5
+_SPELL_COUNT_BINARY_THRESHOLD = 100
 _SPELL_DEPLETION_CONFIRM_INTERVAL_S = 0.25
 MAX_SPELL_DROPS = 20
 ACTIVE_CARD_MIN_SATURATION = 50
@@ -105,6 +108,16 @@ class DeploymentAssets(Protocol):
     def deployment_spell_templates(self) -> dict[str, NDArray[np.uint8]]: ...
 
 
+class SpellCountReader(Protocol):
+    def read_roi(
+        self,
+        frame: NDArray[np.uint8],
+        rect: Rect,
+        *,
+        binary_threshold: int | None = None,
+    ) -> tuple[int, list[float]] | None: ...
+
+
 class BattleFrameProvider(Protocol):
     def __call__(
         self,
@@ -138,10 +151,12 @@ class DeploymentExecutor:
         assets: DeploymentAssets,
         *,
         gem_exclusions: Sequence[Rect] = (),
+        spell_count_reader: SpellCountReader | None = None,
     ) -> None:
         self._session = session
         self._assets = assets
         self._gem_exclusions = tuple(gem_exclusions)
+        self._spell_count_reader = spell_count_reader
         self._discovery_swipes = 0
         self._latest_discovery_frame: NDArray[np.uint8] | None = None
 
@@ -199,11 +214,15 @@ class DeploymentExecutor:
             self._session.tap(token, point.x, point.y)
             has_tapped = True
 
-        def paced_observed_tap(point: Point, observation_generation: int) -> bool:
+        def observed_tap_with_interval(
+            point: Point,
+            observation_generation: int,
+            interval_s: float,
+        ) -> bool:
             nonlocal has_tapped
             if has_tapped:
                 token.checkpoint()
-                token.wait(_DEPLOYMENT_INPUT_INTERVAL_S)
+                token.wait(interval_s)
             token.checkpoint()
             dispatched = self._session.tap_observed(
                 token,
@@ -214,6 +233,20 @@ class DeploymentExecutor:
             if dispatched:
                 has_tapped = True
             return dispatched
+
+        def paced_observed_tap(point: Point, generation: int) -> bool:
+            return observed_tap_with_interval(
+                point,
+                generation,
+                _DEPLOYMENT_INPUT_INTERVAL_S,
+            )
+
+        def rapid_spell_tap(point: Point, generation: int) -> bool:
+            return observed_tap_with_interval(
+                point,
+                generation,
+                _SPELL_BATCH_INPUT_INTERVAL_S,
+            )
 
         for index, item in enumerate(prepared):
             token.checkpoint()
@@ -243,6 +276,7 @@ class DeploymentExecutor:
                     program,
                     token,
                     paced_observed_tap,
+                    rapid_spell_tap,
                     event_observer,
                     battle_frame_provider,
                     deployment_input_started=lambda: has_tapped,
@@ -571,6 +605,46 @@ class DeploymentExecutor:
                 detections.append(detection)
         return tuple(sorted(detections, key=lambda detection: detection.center.x))
 
+    def _read_spell_count(
+        self,
+        frame: NDArray[np.uint8],
+        detection: _IconDetection,
+    ) -> int | None:
+        if self._spell_count_reader is None:
+            return None
+        height, width = frame.shape[:2]
+        candidates = (
+            Rect(
+                detection.rect.right - 42,
+                detection.rect.top - 35,
+                detection.rect.right - 2,
+                detection.rect.top - 2,
+            ),
+            Rect(
+                detection.rect.right - 26,
+                detection.rect.top - 35,
+                detection.rect.right - 2,
+                detection.rect.top - 2,
+            ),
+        )
+        for index, rect in enumerate(candidates):
+            if not (
+                0 <= rect.left < rect.right <= width
+                and 0 <= rect.top < rect.bottom <= height
+            ):
+                continue
+            reading = self._spell_count_reader.read_roi(
+                frame,
+                rect,
+                binary_threshold=_SPELL_COUNT_BINARY_THRESHOLD,
+            )
+            if reading is None:
+                continue
+            value, _scores = reading
+            if 1 <= value <= MAX_SPELL_DROPS and (index == 1 or value >= 10):
+                return value
+        return None
+
     @staticmethod
     def _is_colored_active_card(frame: NDArray[np.uint8], rect: Rect) -> bool:
         if (
@@ -597,6 +671,7 @@ class DeploymentExecutor:
         program: DeploymentProgram,
         token: CancellationToken,
         paced_observed_tap: Callable[[Point, int], bool],
+        rapid_spell_tap: Callable[[Point, int], bool],
         observer: DeploymentEventObserver,
         battle_frame_provider: BattleFrameProvider | None,
         deployment_input_started: Callable[[], bool],
@@ -662,6 +737,33 @@ class DeploymentExecutor:
             targets = freeze_points if family == "freeze" else rage_points
             target_index = target_indexes[family]
             target = targets[target_index % len(targets)]
+            spell_count = self._read_spell_count(frame, selected)
+            if spell_count is not None:
+                if drop_count + spell_count > MAX_SPELL_DROPS:
+                    raise DeploymentSafetyError(
+                        f"Spell batch would exceed {MAX_SPELL_DROPS} drops"
+                    )
+                if rapid_spell_tap(selected.center, observation_generation):
+                    for _ in range(spell_count):
+                        target = targets[target_index % len(targets)]
+                        self._validate_deployment_point(
+                            target,
+                            frame.shape[1],
+                            frame.shape[0],
+                            exclusions,
+                        )
+                        if not rapid_spell_tap(target, observation_generation):
+                            break
+                        target_index += 1
+                        target_indexes[family] = target_index
+                        drop_count += 1
+                        observer(
+                            "spell_detected",
+                            {"spell_name": selected.name, "drop_number": drop_count},
+                        )
+                token.checkpoint()
+                token.wait(_SPELL_BATCH_CONFIRM_INTERVAL_S)
+                continue
             if not paced_observed_tap(selected.center, observation_generation):
                 continue
             self._validate_deployment_point(

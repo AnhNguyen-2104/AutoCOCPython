@@ -179,6 +179,23 @@ class ScriptedCaptureSession(FakeSession):
         return np.asarray(decoded, dtype=np.uint8), generation
 
 
+@dataclass
+class ScriptedSpellCountReader:
+    readings: deque[tuple[int, list[float]] | None]
+    rois: list[Rect] = field(default_factory=list)
+
+    def read_roi(
+        self,
+        frame: NDArray[np.uint8],
+        rect: Rect,
+        *,
+        binary_threshold: int | None = None,
+    ) -> tuple[int, list[float]] | None:
+        del frame, binary_threshold
+        self.rois.append(rect)
+        return self.readings.popleft()
+
+
 class DynamicAssets(FakeAssets):
     def __init__(
         self,
@@ -229,7 +246,7 @@ def test_selects_bottom_bar_icon_before_scaled_deployment_points() -> None:
     assert all(0 <= x < 800 and 0 <= y < 450 for x, y in session.taps)
 
 
-def test_executor_waits_120_ms_between_consecutive_deployment_inputs() -> None:
+def test_executor_waits_80_ms_between_consecutive_deployment_inputs() -> None:
     frame, icon = icon_frame()
     session = FakeSession()
     token = FakeToken()
@@ -238,7 +255,7 @@ def test_executor_waits_120_ms_between_consecutive_deployment_inputs() -> None:
         troop_program(), frame, token
     )
 
-    assert token.waits == [0.12] * (len(session.taps) - 1)
+    assert token.waits == [0.08] * (len(session.taps) - 1)
 
 
 def test_executor_reports_each_category_once_in_execution_order() -> None:
@@ -811,6 +828,79 @@ def test_all_spells_rescans_until_only_grey_slots_remain() -> None:
     assert events[-1] == ("spell_slots_depleted", {"drop_count": 2})
 
 
+def test_all_spells_selects_once_and_casts_readable_quantity_before_recapture() -> None:
+    freeze = card_template(113)
+    active = battle_bar_frame([(100, freeze)])
+    depleted = battle_bar_frame([])
+    session = ScriptedCaptureSession(
+        frames=deque(map(encode_png, (active, depleted, depleted)))
+    )
+    token = FakeToken()
+    events: list[tuple[str, Mapping[str, object]]] = []
+
+    DeploymentExecutor(
+        session,
+        DynamicAssets(spells={"bang.png": freeze}),
+        spell_count_reader=ScriptedSpellCountReader(deque([None, (4, [1.0])])),
+    ).execute(
+        all_spell_program(freeze=[[800, 300], [1000, 300]]),
+        np.zeros_like(active),
+        token,
+        event_observer=lambda phase, details: events.append((phase, details)),
+        battle_frame_provider=session.battle_frame,
+    )
+
+    assert session.taps == [
+        (106, 396),
+        (400, 150),
+        (500, 150),
+        (400, 150),
+        (500, 150),
+    ]
+    assert session.capture_count == 3
+    assert len([event for event in events if event[0] == "spell_detected"]) == 4
+    assert token.waits.count(0.06) == 4
+    assert token.waits.count(0.5) == 1
+
+
+def test_spell_count_tries_two_digits_then_one_digit() -> None:
+    freeze = card_template(114)
+    active = battle_bar_frame([(100, freeze)])
+    reader = ScriptedSpellCountReader(deque([None, (4, [1.0])]))
+    executor = DeploymentExecutor(
+        FakeSession(),
+        DynamicAssets(spells={"bang.png": freeze}),
+        spell_count_reader=reader,
+    )
+    detection = executor._active_spell_slots(active, FakeToken())[0]
+
+    assert executor._read_spell_count(active, detection) == 4
+    assert reader.rois == [Rect(70, 355, 110, 388), Rect(86, 355, 110, 388)]
+
+
+def test_all_spells_unreadable_quantity_falls_back_to_one_cast_and_rescan() -> None:
+    freeze = card_template(115)
+    active = battle_bar_frame([(100, freeze)])
+    depleted = battle_bar_frame([])
+    session = ScriptedCaptureSession(
+        frames=deque(map(encode_png, (active, depleted, depleted)))
+    )
+
+    DeploymentExecutor(
+        session,
+        DynamicAssets(spells={"bang.png": freeze}),
+        spell_count_reader=ScriptedSpellCountReader(deque([None, None])),
+    ).execute(
+        all_spell_program(freeze=[[800, 300]]),
+        np.zeros_like(active),
+        FakeToken(),
+        battle_frame_provider=session.battle_frame,
+    )
+
+    assert session.taps == [(106, 396), (400, 150)]
+    assert session.capture_count == 3
+
+
 def test_all_spells_does_not_stop_on_one_transient_empty_scan() -> None:
     freeze = card_template(13)
     active = battle_bar_frame([(100, freeze)])
@@ -905,7 +995,7 @@ def test_all_spells_does_not_add_an_extra_delay_after_each_drop() -> None:
         battle_frame_provider=session.battle_frame,
     )
 
-    assert token.waits == [0.12, 0.25]
+    assert token.waits == [0.08, 0.25]
 
 
 def test_all_spells_selects_distinct_cards_from_left_to_right() -> None:

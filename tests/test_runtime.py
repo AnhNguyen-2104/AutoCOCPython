@@ -111,6 +111,7 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
     base_dir = cast(Path, tmp_path)
     session = cast(object, object())
     calls: dict[str, object] = {}
+    digit_reader = object()
 
     monkeypatch.setattr(
         entry_point,
@@ -120,7 +121,7 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
     monkeypatch.setattr(
         entry_point,
         "ResourceDigitReader",
-        lambda root: calls.update(digits=root) or object(),
+        lambda root: calls.update(digits=root) or digit_reader,
     )
     monkeypatch.setattr(entry_point, "ResultResourceReader", lambda *_args: object())
     monkeypatch.setattr(entry_point, "MainVillageVision", lambda _assets, **_kwargs: object())
@@ -131,6 +132,7 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
         lambda received_session, _assets, **kwargs: calls.update(
             executor_session=received_session,
             gem_exclusions=kwargs.get("gem_exclusions"),
+            spell_count_reader=kwargs.get("spell_count_reader"),
         )
         or object(),
     )
@@ -161,6 +163,7 @@ def test_main_village_factory_uses_project_assets_and_the_exact_connected_sessio
     assert calls["digits"] == base_dir / "assets" / "templates" / "digits"
     assert calls["executor_session"] is session
     assert calls["gem_exclusions"] == (Rect(1500, 0, 1600, 100),)
+    assert calls["spell_count_reader"] is digit_reader
     assert calls["port_session"] is session
     assert calls["direction"] == "bottom_right"
     assert calls["port_events"] is events
