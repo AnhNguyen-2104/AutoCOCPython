@@ -9,17 +9,17 @@ explicitly armed.
 2. Connect through the verified **Thiết bị MuMuPlayer** dropdown.
 3. Leave **Cho phép thao tác trực tiếp** unchecked and verify the screenshot,
    detected scene, and matched centers. This is the read-only stage.
-4. Check live input and run one battle with `max_battles=1`. The current
-   dashboard composition stops after one confirmed returned-home cycle, which
+4. Check live input and check **Chỉ chạy 1 trận rồi dừng** before pressing
+   Start. The dashboard stops after one confirmed returned-home cycle, which
    is the required one-battle validation gate.
 5. Verify, in order: Attack, Find a Match, loot reading, skip/accept,
    deployment, battle result, and Return Home.
 6. Stop immediately if any matched center is incorrect. Keep MuMuPlayer open
    and retain the diagnostic screenshot and logs; do not retry with live input
    until the detection issue is understood.
-7. Only after the one-battle gate passes, set **Số trận mỗi lần chạy** to `0`
-   and start again to enable continuous farming. Any positive value remains a
-   bounded run of that many battles.
+7. Only after the one-battle gate passes, uncheck **Chỉ chạy 1 trận rồi dừng**
+   and start again to enable continuous farming. The checkbox is binary:
+   checked runs one battle; unchecked runs continuously.
 
 Before a live run, a read-only preflight is available:
 

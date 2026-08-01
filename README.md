@@ -17,8 +17,9 @@ operator has connected through the verified device dropdown and explicitly
 checked **Cho phép thao tác trực tiếp (cho phép chạm/vuốt)**. Disconnecting or
 losing verification revokes that permission. Start snapshots the configuration;
 Pause, Resume, and Stop operate through the dashboard controls.
-**Số trận mỗi lần chạy** defaults to `1` for the one-battle validation gate;
-set it to `0` only after that gate to request continuous farming.
+Main Village defaults to continuous farming. For the required first validation
+run, check **Chỉ chạy 1 trận rồi dừng** before pressing Start. Uncheck it only
+after that one-battle gate succeeds.
 
 Builder Base runtime is available behind the same explicit live-input arm, but
 it is only replay-verified offline; a live Builder Base battle has not been
