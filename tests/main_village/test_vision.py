@@ -404,6 +404,23 @@ def test_missing_next_prevents_opponent_scene(vision: MainVillageVision) -> None
     assert vision.observe(_png(frame)).scene is MainScene.BATTLE
 
 
+def test_observes_active_battle_from_surrender_button(
+    vision: MainVillageVision,
+) -> None:
+    frame = np.zeros((900, 1600, 3), dtype=np.uint8)
+    surrender = cv2.imread(str(TEMPLATE_ROOT / "surrender.png"), cv2.IMREAD_COLOR)
+    assert surrender is not None
+    frame[
+        700 : 700 + surrender.shape[0],
+        20 : 20 + surrender.shape[1],
+    ] = surrender
+
+    observation = vision.observe(_png(frame))
+
+    assert observation.scene is MainScene.BATTLE
+    assert observation.scene_confidence >= 0.85
+
+
 def test_return_home_takes_precedence_over_star_templates(
     vision: MainVillageVision,
 ) -> None:

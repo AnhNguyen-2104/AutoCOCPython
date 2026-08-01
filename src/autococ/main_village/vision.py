@@ -423,6 +423,12 @@ class MainVillageVision:
             width=width,
             height=height,
         )
+        surrender = self._find(
+            lower_left,
+            "battle_surrender",
+            width=width,
+            height=height,
+        )
         if next_button is not None and end_battle is not None:
             return (
                 SceneObservation(
@@ -435,6 +441,8 @@ class MainVillageVision:
             )
         if end_battle is not None:
             return SceneObservation(MainScene.BATTLE, end_battle.score), {}, False, False
+        if surrender is not None:
+            return SceneObservation(MainScene.BATTLE, surrender.score), {}, False, False
 
         army_title_region = frame[: round(height * 0.25), : round(width * 0.45)]
         army_attack_top = round(height * 0.65)

@@ -14,6 +14,7 @@ REQUIRED_TEMPLATES: Mapping[str, str] = MappingProxyType(
         "match_find_disabled": "find_match_n.png",
         "opponent_next": "next_button.png",
         "battle_end": "end_battle.png",
+        "battle_surrender": "surrender.png",
         "result_return": "return_home.png",
         "army_title": "main_army_title.png",
         "army_attack": "main_army_attack.png",
